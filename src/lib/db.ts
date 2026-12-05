@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { getSessionCookie } from "./auth";
+import { decryptSensitiveField, hashSessionToken } from "./crypto";
 import { createInitialFallbackState } from "./seed-fallback";
 import type {
   Account,
@@ -98,7 +99,7 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
       color: r.color || "#14b8a6",
       card_network: r.card_network || (r.role === "savings" ? "savings" : "bancontact"),
       card_tier: r.card_tier || "classic",
-      iban: r.iban || "",
+      iban: decryptSensitiveField(r.iban),
       card_last4: r.card_last4 || "",
       sort_order: Number(r.sort_order ?? 0),
     }));
@@ -174,13 +175,14 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
     const token = await getSessionCookie();
     let user: UserProfile | null = createInitialFallbackState().user;
     if (token) {
+      const hashedToken = hashSessionToken(token);
       const sessRes = await pool.query(
         `SELECT u.id, u.email, u.display_name, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
          FROM user_sessions s
          JOIN users u ON u.id = s.user_id
-         WHERE s.token = $1 AND s.expires_at > NOW()
+         WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
          LIMIT 1`,
-        [token]
+        [hashedToken, token]
       );
       if (sessRes.rows[0]) {
         const u = sessRes.rows[0];

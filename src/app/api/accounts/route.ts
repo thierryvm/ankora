@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
+import { encryptSensitiveField } from "@/lib/crypto";
 import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
 
 const CreateAccountSchema = z.object({
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
     if (await isDatabaseReady()) {
       const pool = getPool();
       const countRes = await pool.query("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM accounts");
+      const encryptedIban = encryptSensitiveField(body.iban);
       await pool.query(
         `INSERT INTO accounts (name, role, institution, balance, color, card_network, card_tier, iban, card_last4, sort_order)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -46,7 +48,7 @@ export async function POST(request: Request) {
           body.color,
           body.card_network,
           body.card_tier,
-          body.iban,
+          encryptedIban,
           body.card_last4,
           Number(countRes.rows[0].next_order),
         ]
@@ -82,6 +84,8 @@ export async function PATCH(request: Request) {
     const body = PatchAccountSchema.parse(await request.json());
 
     if (await isDatabaseReady()) {
+      const encryptedIban =
+        body.iban !== undefined ? encryptSensitiveField(body.iban) : null;
       await getPool().query(
         `UPDATE accounts
          SET name = COALESCE($1, name),
@@ -102,7 +106,7 @@ export async function PATCH(request: Request) {
           body.color ?? null,
           body.card_network ?? null,
           body.card_tier ?? null,
-          body.iban ?? null,
+          encryptedIban,
           body.card_last4 ?? null,
           body.id,
         ]

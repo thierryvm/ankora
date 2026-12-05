@@ -18,7 +18,12 @@ import {
   Pencil,
   Trash2,
   PiggyBank,
+  HelpCircle,
+  Download,
+  FileText,
+  ChevronRight,
 } from "lucide-react";
+import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
@@ -30,6 +35,7 @@ import type { AccountRole, BootstrapPayload, CardNetwork, CardTier, ThemeMode } 
 interface ProfileSheetProps {
   open: boolean;
   onClose: () => void;
+  onOpenGuide?: () => void;
   data: BootstrapPayload;
   onUpdateSettings: (patch: {
     app_name?: string;
@@ -121,6 +127,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
 export function ProfileSheet({
   open,
   onClose,
+  onOpenGuide,
   data,
   onUpdateSettings,
   onUpdateProfile,
@@ -195,6 +202,29 @@ export function ProfileSheet({
       exceedsBudget: planned > maxSafe,
     };
   }, [summary, savingsMode, savingsAmount, savingsPercent]);
+
+  const handleExportRgpdJson = () => {
+    const safeExport = {
+      exported_at: new Date().toISOString(),
+      app: data.settings.app_name,
+      user: data.user,
+      settings: data.settings,
+      accounts: data.accounts,
+      recurring_items: data.recurringItems,
+      commitments: data.commitments,
+      transactions: data.transactions,
+    };
+    const blob = new Blob([JSON.stringify(safeExport, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Ankora_Export_RGPD_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashSaved("Export RGPD téléchargé (JSON)");
+  };
 
   const initials = (data.user?.display_name ?? "AN")
     .split(" ")
@@ -920,6 +950,45 @@ export function ProfileSheet({
                 {authMode === "register" ? "Créer mon compte sécurisé" : "Me connecter"}
               </button>
             </form>
+
+            <div className="apple-card space-y-2.5 p-4">
+              <p className="text-[13px] font-semibold">Conformité RGPD & Aide</p>
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenGuide}
+                  className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.99]"
+                >
+                  <span className="flex items-center gap-2">
+                    <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" />
+                    Guide interactif (Passkey, 2FA, lissage…)
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleExportRgpdJson}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.99]"
+              >
+                <span className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Exporter toutes mes données (JSON · RGPD)
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </button>
+              <Link
+                href="/confidentialite"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Confidentialité, Sécurité & RGPD
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+            </div>
 
             <button
               type="button"
