@@ -103,6 +103,95 @@ export const SMART_CATEGORIES: SmartCategory[] = [
   },
 ];
 
+export interface FrequentMerchant {
+  name: string;
+  category: string;
+  emoji: string;
+  country?: "BE" | "FR" | "LU" | "DE";
+}
+
+export const FREQUENT_MERCHANTS: FrequentMerchant[] = [
+  // Belgique — Courses & Supermarchés
+  { name: "Colruyt", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Intermarché", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Delhaize", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "AD Delhaize", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Carrefour", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Carrefour Market", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Lidl", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Aldi", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Okay", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Spar", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Bio-Planet", category: "Courses", emoji: "🥬", country: "BE" },
+  { name: "Match", category: "Courses", emoji: "🛒", country: "BE" },
+  { name: "Boulangerie", category: "Courses", emoji: "🥖", country: "BE" },
+  { name: "Boucherie", category: "Courses", emoji: "🥩", country: "BE" },
+
+  // France — Courses & Maison
+  { name: "E.Leclerc", category: "Courses", emoji: "🛒", country: "FR" },
+  { name: "Auchan", category: "Courses", emoji: "🛒", country: "FR" },
+  { name: "Grand Frais", category: "Courses", emoji: "🥬", country: "FR" },
+  { name: "Super U", category: "Courses", emoji: "🛒", country: "FR" },
+  { name: "Picard", category: "Courses", emoji: "❄️", country: "FR" },
+  { name: "Leroy Merlin", category: "Maison & Shopping", emoji: "🔨", country: "FR" },
+  { name: "Boulanger", category: "Maison & Shopping", emoji: "🔌", country: "FR" },
+
+  // Luxembourg — Courses & Stations
+  { name: "Cactus", category: "Courses", emoji: "🌵", country: "LU" },
+  { name: "Pall Center", category: "Courses", emoji: "🛒", country: "LU" },
+  { name: "Knauf Shopping", category: "Maison & Shopping", emoji: "🛍️", country: "LU" },
+  { name: "Massen", category: "Courses", emoji: "🛒", country: "LU" },
+  { name: "Aral", category: "Carburant & Mobilité", emoji: "⛽", country: "LU" },
+  { name: "Esso", category: "Carburant & Mobilité", emoji: "⛽", country: "LU" },
+  { name: "Shell", category: "Carburant & Mobilité", emoji: "⛽", country: "LU" },
+
+  // Allemagne — Courses, Droguerie & Bricolage
+  { name: "REWE", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "EDEKA", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "Kaufland", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "dm-drogerie", category: "Santé", emoji: "🧴", country: "DE" },
+  { name: "Rossmann", category: "Santé", emoji: "🧴", country: "DE" },
+  { name: "Netto", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "Penny", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "Globus", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "Hit", category: "Courses", emoji: "🛒", country: "DE" },
+  { name: "OBI", category: "Maison & Shopping", emoji: "🔨", country: "DE" },
+  { name: "Hornbach", category: "Maison & Shopping", emoji: "🔨", country: "DE" },
+  { name: "Bauhaus", category: "Maison & Shopping", emoji: "🔨", country: "DE" },
+
+  // Carburant & Mobilité (BE/EU)
+  { name: "TotalEnergies", category: "Carburant & Mobilité", emoji: "⛽", country: "BE" },
+  { name: "Dats 24", category: "Carburant & Mobilité", emoji: "⛽", country: "BE" },
+  { name: "Q8", category: "Carburant & Mobilité", emoji: "⛽", country: "BE" },
+  { name: "Lukoil", category: "Carburant & Mobilité", emoji: "⛽", country: "BE" },
+  { name: "Gabriëls", category: "Carburant & Mobilité", emoji: "⛽", country: "BE" },
+  { name: "Parking", category: "Carburant & Mobilité", emoji: "🅿️", country: "BE" },
+  { name: "SNCB", category: "Carburant & Mobilité", emoji: "🚆", country: "BE" },
+  { name: "TEC", category: "Carburant & Mobilité", emoji: "🚌", country: "BE" },
+
+  // Santé, Maison, Shopping & Restos (BE)
+  { name: "Pharmacie", category: "Santé", emoji: "💊", country: "BE" },
+  { name: "Médecin", category: "Santé", emoji: "🩺", country: "BE" },
+  { name: "Kruidvat", category: "Santé", emoji: "🧴", country: "BE" },
+  { name: "Action", category: "Maison & Shopping", emoji: "🛍️", country: "BE" },
+  { name: "Brico", category: "Maison & Shopping", emoji: "🔨", country: "BE" },
+  { name: "Hubo", category: "Maison & Shopping", emoji: "🔨", country: "BE" },
+  { name: "Gamma", category: "Maison & Shopping", emoji: "🔨", country: "BE" },
+  { name: "Trafic", category: "Maison & Shopping", emoji: "🛍️", country: "BE" },
+  { name: "Ikea", category: "Maison & Shopping", emoji: "🪑", country: "BE" },
+  { name: "Mediamarkt", category: "Maison & Shopping", emoji: "💻", country: "BE" },
+  { name: "Vanden Borre", category: "Maison & Shopping", emoji: "🔌", country: "BE" },
+  { name: "Krëfel", category: "Maison & Shopping", emoji: "🔌", country: "BE" },
+  { name: "Decathlon", category: "Maison & Shopping", emoji: "🏃", country: "BE" },
+  { name: "Tom&Co", category: "Maison & Shopping", emoji: "🐾", country: "BE" },
+  { name: "Aveve", category: "Maison & Shopping", emoji: "🌱", country: "BE" },
+  { name: "Amazon", category: "Maison & Shopping", emoji: "📦" },
+  { name: "Friterie", category: "Restos & Sorties", emoji: "🍟", country: "BE" },
+  { name: "Quick", category: "Restos & Sorties", emoji: "🍔", country: "BE" },
+  { name: "Restaurant", category: "Restos & Sorties", emoji: "🍽️", country: "BE" },
+  { name: "Café / Bar", category: "Restos & Sorties", emoji: "☕", country: "BE" },
+];
+
 export function detectSmartCategory(text: string): SmartCategory | null {
   const normalized = text
     .toLowerCase()

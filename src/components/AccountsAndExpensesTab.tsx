@@ -292,9 +292,9 @@ export function AccountsAndExpensesTab({
           <button
             type="button"
             onClick={openNewAccount}
-            className="flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-3.5 py-2 text-[12px] font-semibold text-white transition active:scale-95"
+            className="apple-btn-primary flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-semibold"
           >
-            <Plus className="h-3.5 w-3.5" /> Compte
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Compte
           </button>
         </div>
       </div>
@@ -613,7 +613,7 @@ export function AccountsAndExpensesTab({
         )}
       </section>
 
-      {/* BottomSheet Compte */}
+      {/* BottomSheet Compte — harmonisé Apple Liquid Glass */}
       <BottomSheet
         open={accountSheetOpen}
         onClose={() => setAccountSheetOpen(false)}
@@ -621,21 +621,40 @@ export function AccountsAndExpensesTab({
         subtitle="Belfius, Revolut, épargne ou compte secondaire"
       >
         <form onSubmit={handleSaveAccount} className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Nom du compte</label>
-            <input
-              type="text"
-              required
-              placeholder="Ex. Belfius Principal, Revolut..."
-              value={accName}
-              onChange={(e) => setAccName(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
+          <div className="apple-hero p-4 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              Solde actuel du compte
+            </p>
+            <div className="mt-1 flex items-center justify-center gap-1">
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={accBalanceStr}
+                onChange={(e) => setAccBalanceStr(e.target.value)}
+                className="display-figure w-44 bg-transparent text-center text-[36px] font-bold text-[var(--text-primary)] focus:outline-none"
+              />
+              <span className="text-[22px] font-semibold text-[var(--text-muted)]">€</span>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Rôle</label>
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Nom du compte
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex. Belfius Principal, Revolut..."
+                value={accName}
+                onChange={(e) => setAccName(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Rôle</label>
               <AppleSelect
                 value={accRole}
                 onChange={(v) => setAccRole(v as AccountRole)}
@@ -647,8 +666,9 @@ export function AccountsAndExpensesTab({
                 ]}
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Banque</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Banque</label>
               <input
                 type="text"
                 placeholder="Belfius, Revolut..."
@@ -657,18 +677,6 @@ export function AccountsAndExpensesTab({
                 className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Solde actuel (€)</label>
-            <input
-              type="text"
-              inputMode="decimal"
-              required
-              value={accBalanceStr}
-              onChange={(e) => setAccBalanceStr(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[16px] font-semibold tabular-nums"
-            />
           </div>
 
           <BankColorPicker
@@ -688,7 +696,7 @@ export function AccountsAndExpensesTab({
                   await onDeleteAccount(editingAccount.id);
                   setAccountSheetOpen(false);
                 }}
-                className="rounded-[14px] bg-[var(--red-soft)] px-4 py-3 text-[14px] font-semibold text-[var(--red)]"
+                className="rounded-[15px] border border-[var(--red)]/25 bg-[var(--red-soft)] px-4 py-3 text-[14px] font-semibold text-[var(--red)]"
               >
                 Supprimer
               </button>
@@ -696,7 +704,7 @@ export function AccountsAndExpensesTab({
             <button
               type="submit"
               disabled={savingAcc}
-              className="flex-1 rounded-[14px] bg-[var(--brand)] py-3 text-[15px] font-semibold text-white"
+              className="apple-btn-primary flex-1 rounded-[15px] py-3 text-[15px] font-semibold"
             >
               {savingAcc ? "Enregistrement..." : "Enregistrer"}
             </button>
@@ -763,7 +771,7 @@ export function AccountsAndExpensesTab({
                 type="button"
                 disabled={importingCsv}
                 onClick={confirmCsvImport}
-                className="w-full rounded-[14px] bg-[var(--brand)] py-3 text-[14px] font-semibold text-white"
+                className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
               >
                 {importingCsv ? "Import en cours..." : `Importer les ${csvPreview.length} opérations`}
               </button>

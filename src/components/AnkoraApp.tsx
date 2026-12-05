@@ -446,6 +446,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         open={quickOpen}
         onClose={() => setQuickOpen(false)}
         accounts={data.accounts}
+        transactions={data.transactions}
         onSubmit={async (payload: {
           title: string;
           amount: number;

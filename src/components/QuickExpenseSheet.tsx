@@ -1,19 +1,26 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Sparkles, Calendar, StickyNote, Receipt, ArrowLeftRight, ChevronDown } from "lucide-react";
+import { Sparkles, Calendar, StickyNote, Receipt, ArrowLeftRight, ChevronDown, Plus } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { BankLogo } from "./BankLogos";
 import { formatEur, TAX_CATEGORIES } from "@/lib/budget";
-import { detectSmartCategory, SMART_CATEGORIES } from "@/lib/smart-categories";
-import type { Account, TransactionKind } from "@/lib/types";
+import {
+  detectSmartCategory,
+  FREQUENT_MERCHANTS,
+  getCategoryMeta,
+  SMART_CATEGORIES,
+  type FrequentMerchant,
+} from "@/lib/smart-categories";
+import type { Account, Transaction, TransactionKind } from "@/lib/types";
 
 interface QuickExpenseSheetProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
+  transactions?: Transaction[];
   onSubmit: (payload: {
     title: string;
     amount: number;
@@ -30,7 +37,13 @@ interface QuickExpenseSheetProps {
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
 
-export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickExpenseSheetProps) {
+export function QuickExpenseSheet({
+  open,
+  onClose,
+  accounts,
+  transactions = [],
+  onSubmit,
+}: QuickExpenseSheetProps) {
   const defaultExpenseAccount =
     accounts.find((a) => a.role === "daily")?.id ??
     accounts.find((a) => a.role === "main")?.id ??
@@ -52,13 +65,86 @@ export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickEx
   const [taxCategory, setTaxCategory] = useState<string>("");
   const [receiptLabel, setReceiptLabel] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // Catégories disponibles : par défaut + toutes les catégories personnalisées apprises de l'historique
+  const availableCategories = useMemo(() => {
+    const defaultIds = new Set(SMART_CATEGORIES.map((c) => c.id));
+    const extras = new Set<string>(customCategories);
+    for (const tx of transactions) {
+      if (tx.kind === "expense" && tx.category && !defaultIds.has(tx.category)) {
+        extras.add(tx.category);
+      }
+    }
+    return [
+      ...SMART_CATEGORIES.map((c) => ({ id: c.id, emoji: c.emoji })),
+      ...Array.from(extras).map((name) => ({ id: name, emoji: "🏷️" })),
+    ];
+  }, [transactions, customCategories]);
+
+  // Apprentissage prioritaire depuis vos habitudes réelles, sinon détection intelligente BE/FR/LU/DE
+  const learnedFromHistory = useMemo(() => {
+    const q = title.trim().toLowerCase();
+    if (q.length < 2) return null;
+    const match = transactions.find(
+      (t) => t.kind === "expense" && t.title.trim().toLowerCase() === q
+    );
+    return match ? match.category : null;
+  }, [title, transactions]);
 
   const detected = useMemo(() => detectSmartCategory(`${title} ${notes}`), [title, notes]);
   const activeCategory =
     manualCategory ??
+    learnedFromHistory ??
     detected?.id ??
     (kind === "income" ? "Revenus" : kind === "transfer" ? "Virement interne" : "Vie courante");
+
+  // Fusionne l'historique personnel + base d'enseignes BE / FR / LU / DE (priorité préfixe)
+  const allMerchants = useMemo<FrequentMerchant[]>(() => {
+    const seen = new Set<string>();
+    const list: FrequentMerchant[] = [];
+
+    for (const tx of transactions) {
+      if (tx.kind !== "expense") continue;
+      const clean = tx.title.trim();
+      const key = clean.toLowerCase();
+      if (!clean || seen.has(key)) continue;
+      seen.add(key);
+      const meta = getCategoryMeta(tx.category);
+      list.push({ name: clean, category: tx.category, emoji: meta.emoji });
+    }
+
+    for (const m of FREQUENT_MERCHANTS) {
+      const key = m.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(m);
+    }
+    return list;
+  }, [transactions]);
+
+  const suggestedMerchants = useMemo(() => {
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
+    const q = norm(title);
+    if (!q) return allMerchants.slice(0, 12);
+
+    const starts: FrequentMerchant[] = [];
+    const contains: FrequentMerchant[] = [];
+    for (const m of allMerchants) {
+      const n = norm(m.name);
+      if (n.startsWith(q)) starts.push(m);
+      else if (n.includes(q)) contains.push(m);
+    }
+    return [...starts, ...contains].slice(0, 10);
+  }, [title, allMerchants]);
 
   const addQuickAmount = (delta: number) => {
     const current = Number(amountStr.replace(",", ".")) || 0;
@@ -171,23 +257,68 @@ export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickEx
           </div>
         </div>
 
-        {/* Libellé + auto-détection intelligente */}
-        <div className="space-y-1.5">
-          <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-            Magasin, motif ou libellé
-          </label>
-          <input
-            type="text"
-            placeholder="Ex. Colruyt, TotalEnergies essence, Pharmacie..."
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="apple-input w-full px-4 py-3 text-[15px]"
-          />
-          {detected && kind === "expense" && !manualCategory && (
+        {/* Carte Libellé + Marchands fréquents pré-chargés en 1 tap */}
+        <div className="apple-card space-y-3 p-4">
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              Magasin, motif ou libellé
+            </label>
+            <input
+              type="text"
+              placeholder={
+                kind === "expense"
+                  ? "Tapez ou choisissez ci-dessous (Colruyt, Intermarché...)"
+                  : kind === "income"
+                    ? "Ex. Salaire, Remboursement, Prime..."
+                    : "Ex. Virement épargne, Revolut..."
+              }
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              className="apple-input w-full px-4 py-3 text-[15px]"
+            />
+          </div>
+
+          {kind === "expense" && suggestedMerchants.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                {title.trim() ? "Suggestions instantanées" : "Enseignes fréquentes (1 tap)"}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestedMerchants.map((m) => {
+                  const selected = title.trim().toLowerCase() === m.name.toLowerCase();
+                  return (
+                    <button
+                      key={m.name}
+                      type="button"
+                      onClick={() => {
+                        setTitle(m.name);
+                        setManualCategory(m.category);
+                      }}
+                      className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-semibold transition active:scale-95 ${
+                        selected
+                          ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <span>{m.emoji}</span>
+                      <span>{m.name}</span>
+                      {m.country && (
+                        <span className="text-[9px] font-bold opacity-55">{m.country}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {(learnedFromHistory || detected) && kind === "expense" && !manualCategory && (
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-soft)] px-3 py-1 text-[12px] font-medium text-[var(--brand-strong)]">
               <Sparkles className="h-3.5 w-3.5" />
-              Catégorie détectée : {detected.emoji} {detected.label}
+              {learnedFromHistory
+                ? `Appris de vos habitudes : ${learnedFromHistory}`
+                : `Catégorie détectée : ${detected!.emoji} ${detected!.label}`}
             </div>
           )}
         </div>
@@ -271,14 +402,50 @@ export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickEx
           </div>
         )}
 
-        {/* Grille tactile des catégories (dépenses) */}
+        {/* Grille tactile des catégories + création sur mesure */}
         {kind === "expense" && (
-          <div className="space-y-2">
-            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-              Catégorie
-            </label>
+          <div className="apple-card space-y-2.5 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Catégorie (modifiable ou personnalisée)
+              </label>
+              <button
+                type="button"
+                onClick={() => setCreatingCat((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]"
+              >
+                <Plus className="h-3 w-3" /> Nouvelle
+              </button>
+            </div>
+
+            {creatingCat && (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Ex. Animaux, Bricolage, Sport..."
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  className="apple-input flex-1 px-3 py-2 text-[13px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = newCatName.trim();
+                    if (!clean) return;
+                    setCustomCategories((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    setManualCategory(clean);
+                    setNewCatName("");
+                    setCreatingCat(false);
+                  }}
+                  className="apple-btn-primary rounded-[12px] px-3.5 py-2 text-[12px] font-semibold"
+                >
+                  Ajouter
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {SMART_CATEGORIES.map((cat) => {
+              {availableCategories.map((cat) => {
                 const selected = activeCategory === cat.id;
                 return (
                   <button

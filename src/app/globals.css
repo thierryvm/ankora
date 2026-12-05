@@ -144,6 +144,23 @@ body {
     inset 0 1px 0 var(--border-specular);
 }
 
+.apple-sheet {
+  background: rgba(16, 18, 24, 0.88);
+  backdrop-filter: blur(34px) saturate(195%);
+  -webkit-backdrop-filter: blur(34px) saturate(195%);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    0 30px 70px -15px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 var(--border-specular);
+}
+
+[data-theme="light"] .apple-sheet {
+  background: rgba(246, 247, 251, 0.94);
+  box-shadow:
+    0 26px 60px -18px rgba(15, 23, 42, 0.28),
+    inset 0 1px 0 #ffffff;
+}
+
 .apple-segmented {
   background-color: rgba(0, 0, 0, 0.42);
   border: 1px solid var(--border-strong);
