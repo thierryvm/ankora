@@ -10,7 +10,7 @@ import {
   Anchor,
 } from "lucide-react";
 import { OverviewTab } from "./OverviewTab";
-import { BillsAndSmoothingTab } from "./BillsAndSmoothingTab";
+import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import { AccountsAndExpensesTab } from "./AccountsAndExpensesTab";
 import { CommitmentsAndTaxesTab } from "./CommitmentsAndTaxesTab";
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
@@ -57,14 +57,14 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (res.ok) {
-      const next = (await res.json()) as BootstrapPayload;
+      const next = (await res.json()) as BootstrapPayload & { lastActionMeta?: UndoPaidMeta };
       if (next && next.settings) {
         setData(next);
       }
-      return { ok: true as const };
+      return { ok: true as const, meta: next?.lastActionMeta ?? null };
     }
     const errBody = await res.json().catch(() => ({ error: "Erreur réseau" }));
-    return { ok: false as const, error: errBody.error as string };
+    return { ok: false as const, error: errBody.error as string, meta: null };
   };
 
   const initials = (data.user?.display_name ?? "TH")
@@ -229,8 +229,27 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onFundProvisionMonth={async (id) => {
                   await mutate("/api/recurring", "PATCH", { id, action: "fund_month" });
                 }}
+                onUnfundProvisionMonth={async (id) => {
+                  await mutate("/api/recurring", "PATCH", { id, action: "unfund_month" });
+                }}
                 onMarkProvisionPaid={async (id) => {
-                  await mutate("/api/recurring", "PATCH", { id, action: "mark_paid" });
+                  const res = await mutate("/api/recurring", "PATCH", { id, action: "mark_paid" });
+                  return res.meta;
+                }}
+                onUndoMarkProvisionPaid={async (meta) => {
+                  await mutate("/api/recurring", "PATCH", {
+                    id: meta.itemId,
+                    action: "undo_mark_paid",
+                    restore_provisioned: meta.previousProvisioned,
+                    restore_due_date: meta.previousDueDate,
+                    undo_transaction_id: meta.createdTransactionId,
+                  });
+                }}
+                onUpdateRecurring={async (payload) => {
+                  await mutate("/api/recurring", "PATCH", {
+                    action: "update",
+                    ...payload,
+                  });
                 }}
                 onCreateRecurring={async (payload: {
                   title: string;

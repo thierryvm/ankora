@@ -6,10 +6,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  Minus,
+  Pencil,
   Trash2,
   CalendarClock,
   Sparkles,
   CheckCheck,
+  RotateCcw,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
@@ -24,14 +27,24 @@ import {
   TAX_CATEGORIES,
   toMonthlyAmount,
 } from "@/lib/budget";
-import type { BootstrapPayload, Frequency, RecurringKind } from "@/lib/types";
+import type { BootstrapPayload, Frequency, RecurringItem, RecurringKind } from "@/lib/types";
+
+export interface UndoPaidMeta {
+  itemId: string;
+  title: string;
+  previousProvisioned: number;
+  previousDueDate: string | null;
+  createdTransactionId: string | null;
+}
 
 interface BillsAndSmoothingTabProps {
   data: BootstrapPayload;
   onToggleRecurringPaid: (id: string, yearMonth: string) => Promise<void>;
   onToggleCommitmentPaid: (id: string, yearMonth: string) => Promise<void>;
   onFundProvisionMonth: (id: string) => Promise<void>;
-  onMarkProvisionPaid: (id: string) => Promise<void>;
+  onUnfundProvisionMonth: (id: string) => Promise<void>;
+  onMarkProvisionPaid: (id: string) => Promise<UndoPaidMeta | null>;
+  onUndoMarkProvisionPaid: (meta: UndoPaidMeta) => Promise<void>;
   onCreateRecurring: (payload: {
     title: string;
     kind: RecurringKind;
@@ -41,6 +54,18 @@ interface BillsAndSmoothingTabProps {
     provision_account_id: string | null;
     provisioned_so_far: number;
     due_day: number;
+    next_due_date: string | null;
+    category: string;
+    tax_category: string | null;
+    notes: string;
+  }) => Promise<void>;
+  onUpdateRecurring: (payload: {
+    id: string;
+    title: string;
+    amount: number;
+    frequency: Frequency;
+    due_day: number;
+    provisioned_so_far: number;
     next_due_date: string | null;
     category: string;
     tax_category: string | null;
@@ -69,16 +94,21 @@ export function BillsAndSmoothingTab({
   onToggleRecurringPaid,
   onToggleCommitmentPaid,
   onFundProvisionMonth,
+  onUnfundProvisionMonth,
   onMarkProvisionPaid,
+  onUndoMarkProvisionPaid,
   onCreateRecurring,
+  onUpdateRecurring,
   onDeleteRecurring,
 }: BillsAndSmoothingTabProps) {
   const now = new Date();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth()); // 0..11
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
+  const [undoBanner, setUndoBanner] = useState<UndoPaidMeta | null>(null);
 
-  // Formulaire ajout
+  // Formulaire ajout / édition
   const [kind, setKind] = useState<RecurringKind>("smoothed_provision");
   const [title, setTitle] = useState("");
   const [amountStr, setAmountStr] = useState("");
@@ -101,18 +131,24 @@ export function BillsAndSmoothingTab({
   };
 
   const incomes = useMemo(
-    () => data.recurringItems.filter((i) => i.kind === "income" && i.active),
+    () =>
+      data.recurringItems
+        .filter((i) => i.kind === "income" && i.active)
+        .sort((a, b) => a.title.localeCompare(b.title)),
     [data.recurringItems]
   );
   const monthlyBills = useMemo(
     () =>
       data.recurringItems
         .filter((i) => i.kind === "fixed_bill" && i.active)
-        .sort((a, b) => a.due_day - b.due_day),
+        .sort((a, b) => a.due_day - b.due_day || a.title.localeCompare(b.title)),
     [data.recurringItems]
   );
   const smoothedItems = useMemo(
-    () => data.recurringItems.filter((i) => i.kind === "smoothed_provision" && i.active),
+    () =>
+      data.recurringItems
+        .filter((i) => i.kind === "smoothed_provision" && i.active)
+        .sort((a, b) => a.title.localeCompare(b.title)),
     [data.recurringItems]
   );
   const activeCommitments = useMemo(
@@ -120,7 +156,6 @@ export function BillsAndSmoothingTab({
     [data.commitments]
   );
 
-  // Calculs "CE MOIS" comme dans le pointage d'Ankora
   const monthlyStats = useMemo(() => {
     let totalDue = 0;
     let remainingDue = 0;
@@ -164,6 +199,36 @@ export function BillsAndSmoothingTab({
     };
   }, [monthlyBills, activeCommitments, smoothedItems, yearMonth]);
 
+  const openCreateSheet = (presetKind: RecurringKind) => {
+    setEditingItem(null);
+    setKind(presetKind);
+    setTitle("");
+    setAmountStr("");
+    setFrequency(presetKind === "smoothed_provision" ? "annual" : "monthly");
+    setDueDay("15");
+    setNextDueDate("");
+    setProvisionedStr("0");
+    setCategory(presetKind === "income" ? "Revenus" : "Impôts & Admin");
+    setTaxCategory("");
+    setNotes("");
+    setSheetOpen(true);
+  };
+
+  const openEditSheet = (item: RecurringItem) => {
+    setEditingItem(item);
+    setKind(item.kind);
+    setTitle(item.title);
+    setAmountStr(String(item.amount));
+    setFrequency(item.frequency);
+    setDueDay(String(item.due_day));
+    setNextDueDate(item.next_due_date ?? "");
+    setProvisionedStr(String(item.provisioned_so_far));
+    setCategory(item.category);
+    setTaxCategory(item.tax_category ?? "");
+    setNotes(item.notes);
+    setSheetOpen(true);
+  };
+
   const handleMarkPastDue = async () => {
     const todayDay = new Date().getDate();
     for (const bill of monthlyBills) {
@@ -173,35 +238,61 @@ export function BillsAndSmoothingTab({
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleMarkPaidWithUndo = async (id: string) => {
+    const meta = await onMarkProvisionPaid(id);
+    if (meta) {
+      setUndoBanner(meta);
+    }
+  };
+
+  const handleUndoNow = async () => {
+    if (!undoBanner) return;
+    const copy = undoBanner;
+    setUndoBanner(null);
+    await onUndoMarkProvisionPaid(copy);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(amountStr.replace(",", "."));
-    const prov = Number(provisionedStr.replace(",", ".")) || 0;
+    const prov = Math.max(0, Number(provisionedStr.replace(",", ".")) || 0);
     if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
 
-    const mainId = data.accounts.find((a) => a.role === "main")?.id ?? null;
-    const savId = data.accounts.find((a) => a.role === "savings")?.id ?? null;
+    const parsedDueDay = Math.min(31, Math.max(1, Number(dueDay) || 1));
 
     setSaving(true);
     try {
-      await onCreateRecurring({
-        title: title.trim(),
-        kind,
-        amount,
-        frequency: kind === "smoothed_provision" ? frequency : "monthly",
-        account_id: mainId,
-        provision_account_id: kind === "smoothed_provision" ? savId : null,
-        provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
-        due_day: Math.min(31, Math.max(1, Number(dueDay) || 1)),
-        next_due_date: nextDueDate || null,
-        category,
-        tax_category: taxCategory || null,
-        notes: notes.trim(),
-      });
-      setTitle("");
-      setAmountStr("");
-      setProvisionedStr("0");
-      setNotes("");
+      if (editingItem) {
+        await onUpdateRecurring({
+          id: editingItem.id,
+          title: title.trim(),
+          amount,
+          frequency: kind === "smoothed_provision" ? frequency : "monthly",
+          due_day: parsedDueDay,
+          provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
+          next_due_date: nextDueDate || null,
+          category,
+          tax_category: taxCategory || null,
+          notes: notes.trim(),
+        });
+      } else {
+        const mainId = data.accounts.find((a) => a.role === "main")?.id ?? null;
+        const savId = data.accounts.find((a) => a.role === "savings")?.id ?? null;
+        await onCreateRecurring({
+          title: title.trim(),
+          kind,
+          amount,
+          frequency: kind === "smoothed_provision" ? frequency : "monthly",
+          account_id: mainId,
+          provision_account_id: kind === "smoothed_provision" ? savId : null,
+          provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
+          due_day: parsedDueDay,
+          next_due_date: nextDueDate || null,
+          category,
+          tax_category: taxCategory || null,
+          notes: notes.trim(),
+        });
+      }
       setSheetOpen(false);
     } finally {
       setSaving(false);
@@ -216,6 +307,36 @@ export function BillsAndSmoothingTab({
 
   return (
     <div className="space-y-4 pb-6">
+      {/* Bandeau Toast d'annulation après "Marquer payée" */}
+      {undoBanner && (
+        <div className="animate-sheet flex items-center justify-between gap-3 rounded-[18px] border border-[var(--gold)]/40 bg-[var(--gold-soft)] px-4 py-3 text-[13px]">
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-[var(--gold)]">
+              « {undoBanner.title} » marquée payée
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Cagnotte remise à 0 et prochaine échéance avancée.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndoNow}
+              className="flex items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-black transition active:scale-95"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Annuler
+            </button>
+            <button
+              type="button"
+              onClick={() => setUndoBanner(null)}
+              className="rounded-full px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* En-tête + Navigateur de mois Apple */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
@@ -242,7 +363,7 @@ export function BillsAndSmoothingTab({
 
         <button
           type="button"
-          onClick={() => setSheetOpen(true)}
+          onClick={() => openCreateSheet("fixed_bill")}
           className="flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-teal-500/20 transition active:scale-95"
         >
           <Plus className="h-4 w-4" /> Ajouter
@@ -292,28 +413,45 @@ export function BillsAndSmoothingTab({
       <section className="apple-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
           <h3 className="text-[14px] font-semibold">Rentrées mensuelles</h3>
-          <span className="text-[13px] font-semibold text-[var(--green)] tabular-nums">
-            +{formatEur(incomes.reduce((s, i) => s + toMonthlyAmount(i.amount, i.frequency), 0))}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-semibold text-[var(--green)] tabular-nums">
+              +{formatEur(incomes.reduce((s, i) => s + toMonthlyAmount(i.amount, i.frequency), 0))}
+            </span>
+            <button
+              type="button"
+              onClick={() => openCreateSheet("income")}
+              className="rounded-full bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
+            >
+              + Rentrée
+            </button>
+          </div>
         </div>
         <div className="divide-y divide-[var(--border-subtle)]">
           {incomes.map((inc) => (
             <div key={inc.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div>
-                <p className="text-[14px] font-medium">{inc.title}</p>
-                <p className="text-[12px] text-[var(--text-secondary)]">
+              <div className="min-w-0">
+                <p className="truncate text-[14px] font-medium">{inc.title}</p>
+                <p className="truncate text-[12px] text-[var(--text-secondary)]">
                   Le {inc.due_day} du mois {inc.notes ? `· ${inc.notes}` : ""}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <span className="text-[14px] font-semibold text-[var(--green)] tabular-nums">
                   +{formatEur(inc.amount)}
                 </span>
                 <button
                   type="button"
+                  onClick={() => openEditSheet(inc)}
+                  aria-label="Modifier"
+                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onDeleteRecurring(inc.id)}
                   aria-label="Supprimer"
-                  className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
+                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -386,6 +524,14 @@ export function BillsAndSmoothingTab({
 
                 <button
                   type="button"
+                  onClick={() => openEditSheet(bill)}
+                  aria-label="Modifier"
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onDeleteRecurring(bill.id)}
                   aria-label="Supprimer"
                   className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
@@ -444,19 +590,27 @@ export function BillsAndSmoothingTab({
 
       {/* Section 4 : Lissage des factures non mensuelles (Trimestriel / Annuel) */}
       <section className="apple-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3.5">
           <div className="flex items-center gap-2">
-            <CalendarClock className="h-4 w-4 text-[var(--brand-strong)]" />
+            <CalendarClock className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
             <div>
               <h3 className="text-[14px] font-semibold">Provisions lissées (Épargne)</h3>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Effort mensuel mis de côté :{" "}
+                Effort mensuel :{" "}
                 <strong className="text-[var(--brand-strong)] tabular-nums">
                   {formatEur(monthlyStats.smoothedMonthlyEffort)} / mois
                 </strong>
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openCreateSheet("smoothed_provision")}
+            className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--brand-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" /> Taxe / charge
+          </button>
         </div>
 
         <div className="divide-y divide-[var(--border-subtle)]">
@@ -466,25 +620,26 @@ export function BillsAndSmoothingTab({
             return (
               <div key={item.id} className="space-y-2.5 p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[15px] font-semibold">{item.title}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold">{item.title}</p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
                       {FREQUENCY_LABELS[item.frequency]} ({formatEur(item.amount)}) · Échéance{" "}
                       {formatShortDate(item.next_due_date)}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className="inline-block rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--brand-strong)] tabular-nums">
-                      {formatEur(monthly)} / mois
-                    </span>
-                  </div>
+                  <span className="shrink-0 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[12px] font-semibold text-[var(--brand-strong)] tabular-nums">
+                    {formatEur(monthly)} / mois
+                  </span>
                 </div>
 
                 {/* Jauge de provisionnement */}
                 <div>
                   <div className="mb-1 flex justify-between text-[12px] tabular-nums">
                     <span className="text-[var(--text-secondary)]">
-                      Provisionné : <strong className="text-[var(--text-primary)]">{formatEur(item.provisioned_so_far)}</strong>
+                      Provisionné :{" "}
+                      <strong className="text-[var(--text-primary)]">
+                        {formatEur(item.provisioned_so_far)}
+                      </strong>
                     </span>
                     <span className="text-[var(--text-muted)]">
                       {pct} % sur {formatEur(item.amount)}
@@ -493,34 +648,60 @@ export function BillsAndSmoothingTab({
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
                     <div
                       style={{ width: `${pct}%` }}
-                      className="h-full rounded-full bg-[var(--brand)] transition-all duration-300"
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        pct >= 100 ? "bg-[var(--green)]" : "bg-[var(--brand)]"
+                      }`}
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-0.5">
+                {/* Contrôles complets : -1 mois, +1 mois, Marquer payée, Modifier, Supprimer */}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => onFundProvisionMonth(item.id)}
-                    className="rounded-[10px] bg-[var(--bg-control)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition active:scale-95"
+                    disabled={item.provisioned_so_far <= 0}
+                    onClick={() => onUnfundProvisionMonth(item.id)}
+                    aria-label="Retirer un mois"
+                    className="flex items-center gap-1 rounded-[10px] bg-[var(--bg-control)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition active:scale-95 disabled:opacity-40"
                   >
-                    +1 mois ({formatEur(monthly)})
+                    <Minus className="h-3 w-3" /> 1 mois
                   </button>
+
                   <button
                     type="button"
-                    onClick={() => onMarkProvisionPaid(item.id)}
-                    className="rounded-[10px] bg-[var(--brand-soft)] px-3 py-1.5 text-[12px] font-medium text-[var(--brand-strong)] transition active:scale-95"
+                    disabled={item.provisioned_so_far >= item.amount}
+                    onClick={() => onFundProvisionMonth(item.id)}
+                    className="flex items-center gap-1 rounded-[10px] bg-[var(--bg-control)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition active:scale-95 disabled:opacity-40"
+                  >
+                    <Plus className="h-3 w-3 text-[var(--brand-strong)]" /> 1 mois ({formatEur(monthly)})
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleMarkPaidWithUndo(item.id)}
+                    className="rounded-[10px] bg-[var(--brand-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
                   >
                     Marquer payée
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteRecurring(item.id)}
-                    aria-label="Supprimer"
-                    className="ml-auto p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+
+                  <div className="ml-auto flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditSheet(item)}
+                      aria-label="Modifier cette taxe"
+                      className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRecurring(item.id)}
+                      aria-label="Supprimer cette taxe"
+                      className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -564,36 +745,42 @@ export function BillsAndSmoothingTab({
         </div>
       </section>
 
-      {/* BottomSheet d'ajout */}
+      {/* BottomSheet d'ajout OU d'édition complète */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title="Ajouter un flux récurrent"
-        subtitle="Rentrée, facture mensuelle ou charge à lisser"
+        title={editingItem ? `Modifier « ${editingItem.title} »` : "Ajouter un flux récurrent"}
+        subtitle={
+          editingItem
+            ? "Ajustez librement le montant, la date d'échéance ou la cagnotte déjà provisionnée"
+            : "Rentrée, facture mensuelle ou charge à lisser"
+        }
       >
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-3 rounded-[14px] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
-            {(
-              [
-                { id: "smoothed_provision", label: "À lisser" },
-                { id: "fixed_bill", label: "Mensuelle" },
-                { id: "income", label: "Rentrée" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setKind(opt.id)}
-                className={`rounded-[10px] py-2 transition ${
-                  kind === opt.id
-                    ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-                    : "text-[var(--text-secondary)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {!editingItem && (
+            <div className="grid grid-cols-3 rounded-[14px] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
+              {(
+                [
+                  { id: "smoothed_provision", label: "À lisser" },
+                  { id: "fixed_bill", label: "Mensuelle" },
+                  { id: "income", label: "Rentrée" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setKind(opt.id)}
+                  className={`rounded-[10px] py-2 transition ${
+                    kind === opt.id
+                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
+                      : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-1">
             <label className="text-[12px] text-[var(--text-secondary)]">Nom</label>
@@ -613,7 +800,7 @@ export function BillsAndSmoothingTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Montant (€)</label>
               <input
@@ -659,7 +846,8 @@ export function BillsAndSmoothingTab({
             <div className="flex items-center gap-2 rounded-[14px] bg-[var(--brand-soft)] px-3.5 py-2.5 text-[13px] text-[var(--brand-strong)]">
               <Sparkles className="h-4 w-4 shrink-0" />
               <span>
-                Effort mensuel lissé : <strong className="tabular-nums">{formatEur(previewMonthly)} / mois</strong>
+                Effort mensuel lissé :{" "}
+                <strong className="tabular-nums">{formatEur(previewMonthly)} / mois</strong>
               </span>
             </div>
           )}
@@ -667,7 +855,9 @@ export function BillsAndSmoothingTab({
           {kind === "smoothed_provision" && (
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-[12px] text-[var(--text-secondary)]">Prochaine échéance</label>
+                <label className="text-[12px] text-[var(--text-secondary)]">
+                  Prochaine date d&apos;échéance
+                </label>
                 <AppleDatePicker
                   value={nextDueDate}
                   onChange={setNextDueDate}
@@ -676,7 +866,9 @@ export function BillsAndSmoothingTab({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[12px] text-[var(--text-secondary)]">Déjà provisionné (€)</label>
+                <label className="text-[12px] text-[var(--text-secondary)]">
+                  Montant déjà provisionné (€) — corrigeable manuellement
+                </label>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -731,7 +923,11 @@ export function BillsAndSmoothingTab({
             disabled={saving}
             className="w-full rounded-[16px] bg-[var(--brand)] py-3.5 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-60"
           >
-            {saving ? "Enregistrement..." : "Ajouter au budget"}
+            {saving
+              ? "Enregistrement..."
+              : editingItem
+                ? "Enregistrer les modifications"
+                : "Ajouter au budget"}
           </button>
         </form>
       </BottomSheet>

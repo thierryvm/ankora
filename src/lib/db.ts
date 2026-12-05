@@ -69,11 +69,11 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
     const [settingsRes, accountsRes, recurringRes, commitmentsRes, phasesRes, txRes] =
       await Promise.all([
         pool.query("SELECT * FROM app_settings LIMIT 1"),
-        pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, created_at ASC"),
-        pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, created_at ASC"),
-        pool.query("SELECT * FROM commitments ORDER BY created_at ASC"),
-        pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, created_at ASC"),
-        pool.query("SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC LIMIT 200"),
+        pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, name ASC, id ASC"),
+        pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, due_day ASC, title ASC, id ASC"),
+        pool.query("SELECT * FROM commitments ORDER BY title ASC, id ASC"),
+        pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
+        pool.query("SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200"),
       ]);
 
     const rawSettings = settingsRes.rows[0];

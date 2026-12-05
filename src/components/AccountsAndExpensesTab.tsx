@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
+import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
 import { computeMonthlySummary, formatEur, formatShortDate } from "@/lib/budget";
 import { getCategoryMeta, detectSmartCategory } from "@/lib/smart-categories";
 import type { Account, AccountRole, BootstrapPayload } from "@/lib/types";
@@ -34,6 +35,7 @@ interface AccountsAndExpensesTabProps {
     institution?: string;
     balance?: number;
     role?: AccountRole;
+    color?: string;
   }) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
@@ -164,6 +166,7 @@ export function AccountsAndExpensesTab({
           role: accRole,
           institution: accInstitution.trim(),
           balance,
+          color: accColor,
         });
       } else {
         await onCreateAccount({
@@ -544,24 +547,14 @@ export function AccountsAndExpensesTab({
             />
           </div>
 
-          {!editingAccount && (
-            <div className="space-y-1.5">
-              <label className="text-[12px] text-[var(--text-secondary)]">Couleur</label>
-              <div className="flex gap-2">
-                {["#14b8a6", "#30d158", "#0a84ff", "#ffd60a", "#bf5af2", "#ff453a"].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setAccColor(c)}
-                    style={{ backgroundColor: c }}
-                    className={`h-8 w-8 rounded-full transition ${
-                      accColor === c ? "ring-2 ring-white ring-offset-2 ring-offset-[#16171a]" : ""
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
+          <BankColorPicker
+            color={accColor}
+            onChangeColor={setAccColor}
+            detectedBank={detectBankPreset(`${accInstitution} ${accName}`)}
+            onSelectBankPreset={(bank) => {
+              if (!accInstitution.trim()) setAccInstitution(bank.name);
+            }}
+          />
 
           <div className="flex gap-2 pt-1">
             {editingAccount && (
