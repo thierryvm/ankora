@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Wallet,
   Plus,
+  Pencil,
   Trash2,
   PiggyBank,
 } from "lucide-react";
@@ -60,6 +61,14 @@ interface ProfileSheetProps {
     institution: string;
     balance: number;
     color: string;
+  }) => Promise<void>;
+  onUpdateAccount: (payload: {
+    id: string;
+    name?: string;
+    role?: AccountRole;
+    institution?: string;
+    balance?: number;
+    color?: string;
   }) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
 }
@@ -108,6 +117,7 @@ export function ProfileSheet({
   onUpdateProfile,
   onAuthAction,
   onCreateAccount,
+  onUpdateAccount,
   onDeleteAccount,
 }: ProfileSheetProps) {
   const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security">("profile");
@@ -116,7 +126,8 @@ export function ProfileSheet({
   const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
   const [email, setEmail] = useState(data.user?.email ?? "thierry@ankora.be");
 
-  // Ajout rapide de compte depuis le profil
+  // Ajout / Édition rapide de compte depuis le profil
+  const [editingAccId, setEditingAccId] = useState<string | null>(null);
   const [newAccName, setNewAccName] = useState("");
   const [newAccRole, setNewAccRole] = useState<AccountRole>("other");
   const [newAccBank, setNewAccBank] = useState("");
@@ -192,19 +203,32 @@ export function ProfileSheet({
 
   const handleAddAccountFromProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    const bal = Number(newAccBalance.replace(",", ".")) || 0;
-    if (!newAccName.trim()) return;
-    await onCreateAccount({
-      name: newAccName.trim(),
-      role: newAccRole,
-      institution: newAccBank.trim(),
-      balance: bal,
-      color: newAccColor,
-    });
+    const bal = Number(newAccBalance.replace(",", "."));
+    if (!newAccName.trim() || !Number.isFinite(bal)) return;
+    if (editingAccId) {
+      await onUpdateAccount({
+        id: editingAccId,
+        name: newAccName.trim(),
+        role: newAccRole,
+        institution: newAccBank.trim(),
+        balance: bal,
+        color: newAccColor,
+      });
+      setEditingAccId(null);
+      flashSaved("Compte et solde mis à jour");
+    } else {
+      await onCreateAccount({
+        name: newAccName.trim(),
+        role: newAccRole,
+        institution: newAccBank.trim(),
+        balance: bal,
+        color: newAccColor,
+      });
+      flashSaved("Compte ajouté à votre profil");
+    }
     setNewAccName("");
     setNewAccBank("");
     setNewAccBalance("0");
-    flashSaved("Compte ajouté à votre profil");
   };
 
   const handleSaveApp = async (e: React.FormEvent) => {
@@ -427,15 +451,30 @@ export function ProfileSheet({
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <span className="text-[13px] font-bold tabular-nums">
                         {formatEur(acc.balance)}
                       </span>
                       <button
                         type="button"
+                        onClick={() => {
+                          setEditingAccId(acc.id);
+                          setNewAccName(acc.name);
+                          setNewAccRole(acc.role);
+                          setNewAccBank(acc.institution);
+                          setNewAccBalance(String(acc.balance));
+                          setNewAccColor(acc.color);
+                        }}
+                        aria-label="Modifier ce compte et son solde"
+                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => onDeleteAccount(acc.id)}
                         aria-label="Supprimer ce compte"
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
+                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -446,7 +485,25 @@ export function ProfileSheet({
             </div>
 
             <form onSubmit={handleAddAccountFromProfile} className="apple-card space-y-3 p-4">
-              <p className="text-[13px] font-semibold">Ajouter un compte bancaire</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold">
+                  {editingAccId ? `Modifier « ${newAccName || "ce compte"} »` : "Ajouter un compte bancaire"}
+                </p>
+                {editingAccId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAccId(null);
+                      setNewAccName("");
+                      setNewAccBank("");
+                      setNewAccBalance("0");
+                    }}
+                    className="text-[11px] font-semibold text-[var(--text-secondary)] underline"
+                  >
+                    Annuler l&apos;édition
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 required
@@ -494,7 +551,13 @@ export function ProfileSheet({
                 type="submit"
                 className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
               >
-                <Plus className="h-4 w-4 stroke-[2.5]" /> Ajouter ce compte
+                {editingAccId ? (
+                  "Enregistrer les modifications"
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 stroke-[2.5]" /> Ajouter ce compte
+                  </>
+                )}
               </button>
             </form>
           </div>
@@ -539,35 +602,27 @@ export function ProfileSheet({
                 </button>
               </div>
 
-              {/* Préréglages intelligents en 1 tap */}
-              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
-                {[
-                  { label: "Prudent (5 %)", pct: 5, fixed: Math.round(summary.monthlyIncome * 0.05) },
-                  { label: "Équilibré (10 %)", pct: 10, fixed: Math.round(summary.monthlyIncome * 0.1) },
-                  { label: "Ambitieux (15 %)", pct: 15, fixed: Math.round(summary.monthlyIncome * 0.15) },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      if (savingsMode === "percent") {
-                        setSavingsPercent(preset.pct);
-                      } else {
-                        setSavingsAmount(preset.fixed);
-                      }
-                    }}
-                    className="rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2 text-[var(--text-primary)] transition active:scale-95"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Curseur interactif + saisie précise */}
+              {/* Raccourcis adaptés au mode choisi (zéro doublon € vs %) */}
               {savingsMode === "fixed" ? (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
+                    {[150, 250, 400].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setSavingsAmount(val)}
+                        className={`rounded-[11px] border py-2 tabular-nums transition active:scale-95 ${
+                          savingsAmount === val
+                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {val} € / mois
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex items-center justify-between text-[13px] tabular-nums">
-                    <span className="text-[var(--text-secondary)]">Montant par mois</span>
+                    <span className="text-[var(--text-secondary)]">Montant libre par mois</span>
                     <strong className="text-[16px] text-[var(--green)]">
                       {formatEur(savingsAmount)}
                     </strong>
@@ -583,7 +638,27 @@ export function ProfileSheet({
                   />
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                    {[
+                      { label: "5 % · Prudent", pct: 5 },
+                      { label: "10 % · Équilibré", pct: 10 },
+                      { label: "15 % · Ambitieux", pct: 15 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.pct}
+                        type="button"
+                        onClick={() => setSavingsPercent(preset.pct)}
+                        className={`rounded-[11px] border py-2 transition active:scale-95 ${
+                          savingsPercent === preset.pct
+                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex items-center justify-between text-[13px] tabular-nums">
                     <span className="text-[var(--text-secondary)]">Pourcentage des rentrées</span>
                     <strong className="text-[16px] text-[var(--green)]">{savingsPercent} %</strong>

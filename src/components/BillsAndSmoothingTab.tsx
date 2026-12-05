@@ -17,6 +17,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
+import { AppleDayOfMonthPicker } from "./AppleStepperPicker";
 import {
   formatEur,
   formatShortDate,
@@ -855,15 +856,11 @@ export function BillsAndSmoothingTab({
                 />
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label className="text-[12px] text-[var(--text-secondary)]">Jour du mois</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={dueDay}
-                  onChange={(e) => setDueDay(e.target.value)}
-                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                <AppleDayOfMonthPicker
+                  value={Number(dueDay) || 1}
+                  onChange={(d) => setDueDay(String(d))}
                 />
               </div>
             )}

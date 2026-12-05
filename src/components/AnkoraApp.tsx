@@ -9,7 +9,7 @@ import {
   Plus,
   Anchor,
 } from "lucide-react";
-import { OverviewTab } from "./OverviewTab";
+import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import { AccountsAndExpensesTab } from "./AccountsAndExpensesTab";
 import {
@@ -61,7 +61,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     });
     if (res.ok) {
       const next = (await res.json()) as BootstrapPayload & {
-        lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta;
+        lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta | TransferResultMeta;
       };
       if (next && next.settings) {
         setData(next);
@@ -203,7 +203,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onOpenQuickExpense={() => setQuickOpen(true)}
                 onNavigate={setActiveTab}
                 onExecuteTransfer={async (payload) => {
-                  await mutate("/api/transactions", "POST", {
+                  const res = await mutate("/api/transactions", "POST", {
                     title: payload.title,
                     amount: payload.amount,
                     kind: "transfer",
@@ -214,6 +214,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     fund_all_provisions: payload.fundAllProvisions,
                     notes: payload.notes,
                   });
+                  return (res.meta as TransferResultMeta | null) ?? null;
+                }}
+                onUndoTransfer={async (meta) => {
+                  if (!meta.transactionId) return;
+                  const qs = meta.fundAllProvisions ? "&unfund=1" : "";
+                  await mutate(
+                    `/api/transactions?id=${encodeURIComponent(meta.transactionId)}${qs}`,
+                    "DELETE"
+                  );
                 }}
               />
             )}
@@ -476,6 +485,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
         onCreateAccount={async (payload) => {
           await mutate("/api/accounts", "POST", payload);
+        }}
+        onUpdateAccount={async (payload) => {
+          await mutate("/api/accounts", "PATCH", payload);
         }}
         onDeleteAccount={async (id) => {
           await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");

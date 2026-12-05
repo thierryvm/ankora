@@ -6,6 +6,7 @@ import {
   ArrowDownLeft,
   BellRing,
   CheckCircle2,
+  RotateCcw,
   Sparkles,
   CalendarRange,
   AlertTriangle,
@@ -16,6 +17,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { AnalyticsView } from "./AnalyticsView";
 import {
   computeAnnualProjection,
   computeMonthlySummary,
@@ -27,6 +29,11 @@ import {
 import { getCategoryMeta } from "@/lib/smart-categories";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 
+export interface TransferResultMeta {
+  transactionId: string | null;
+  fundAllProvisions: boolean;
+}
+
 interface OverviewTabProps {
   data: BootstrapPayload;
   onExecuteTransfer: (payload: {
@@ -37,7 +44,8 @@ interface OverviewTabProps {
     isProvision: boolean;
     fundAllProvisions: boolean;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<TransferResultMeta | null>;
+  onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
   onOpenQuickExpense: () => void;
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
 }
@@ -108,13 +116,14 @@ function BudgetDonutRing({
 export function OverviewTab({
   data,
   onExecuteTransfer,
+  onUndoTransfer,
   onOpenQuickExpense,
   onNavigate,
 }: OverviewTabProps) {
-  const [mode, setMode] = useState<"monthly" | "annual">("monthly");
+  const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
-  const [transferDone, setTransferDone] = useState<Record<string, boolean>>({});
+  const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
 
   const summary = useMemo(
     () =>
@@ -158,8 +167,9 @@ export function OverviewTab({
   const runTransfer = async (key: "savings" | "daily") => {
     setBusyTransfer(key);
     try {
+      let meta: TransferResultMeta | null = null;
       if (key === "savings" && summary.recommendedTransferToSavings > 0) {
-        await onExecuteTransfer({
+        meta = await onExecuteTransfer({
           title: "Virement provisions lissées & épargne",
           amount: summary.recommendedTransferToSavings,
           fromAccountId: mainAccount?.id ?? null,
@@ -170,7 +180,7 @@ export function OverviewTab({
         });
       }
       if (key === "daily" && summary.recommendedTransferToDaily > 0) {
-        await onExecuteTransfer({
+        meta = await onExecuteTransfer({
           title: `Virement vie courante (${dailyAccount?.name ?? "Revolut"})`,
           amount: summary.recommendedTransferToDaily,
           fromAccountId: mainAccount?.id ?? null,
@@ -180,7 +190,25 @@ export function OverviewTab({
           notes: "Reste à vivre mensuel après charges, lissage et épargne",
         });
       }
-      setTransferDone((prev) => ({ ...prev, [key]: true }));
+      if (meta) {
+        setTransferMetaByKey((prev) => ({ ...prev, [key]: meta! }));
+      }
+    } finally {
+      setBusyTransfer(null);
+    }
+  };
+
+  const undoTransferByKey = async (key: string) => {
+    const meta = transferMetaByKey[key];
+    if (!meta) return;
+    setBusyTransfer(key);
+    try {
+      await onUndoTransfer(meta);
+      setTransferMetaByKey((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
     } finally {
       setBusyTransfer(null);
     }
@@ -188,8 +216,8 @@ export function OverviewTab({
 
   return (
     <div className="space-y-5 pb-6">
-      {/* Apple Segmented Control */}
-      <div className="apple-segmented grid grid-cols-2 text-[13px] font-semibold">
+      {/* Apple Segmented Control : Mensuel / Annuel / Analyse */}
+      <div className="apple-segmented grid grid-cols-3 text-[12px] font-semibold sm:text-[13px]">
         <button
           type="button"
           onClick={() => setMode("monthly")}
@@ -197,7 +225,7 @@ export function OverviewTab({
             mode === "monthly" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
         >
-          Vue mensuelle
+          Mensuel
         </button>
         <button
           type="button"
@@ -206,11 +234,22 @@ export function OverviewTab({
             mode === "annual" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
         >
-          Vue annuelle (12 mois)
+          Annuel (12 mois)
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("analytics")}
+          className={`rounded-[12px] py-2 transition ${
+            mode === "analytics" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+          }`}
+        >
+          Analyse & Santé
         </button>
       </div>
 
-      {mode === "monthly" ? (
+      {mode === "analytics" ? (
+        <AnalyticsView data={data} />
+      ) : mode === "monthly" ? (
         <>
           {/* HERO CARD — Apple Wallet / VisionOS Liquid Glass */}
           <section className="apple-hero relative overflow-hidden p-5 sm:p-6">
@@ -311,7 +350,7 @@ export function OverviewTab({
               <div className="space-y-2.5">
                 {upcomingAlerts.map((alert) => {
                   const repatriateKey = `repat-${alert.id}`;
-                  const done = Boolean(transferDone[repatriateKey]);
+                  const doneMeta = transferMetaByKey[repatriateKey];
                   const daysBadge =
                     alert.daysUntil <= 0
                       ? "Imminent"
@@ -346,45 +385,61 @@ export function OverviewTab({
                         </span>
                       </div>
 
-                      {alert.kind === "smoothed_due" && (
-                        <button
-                          type="button"
-                          disabled={busyTransfer === repatriateKey || done}
-                          onClick={async () => {
-                            setBusyTransfer(repatriateKey);
-                            try {
-                              await onExecuteTransfer({
-                                title: `Rapatriement provision · ${alert.title}`,
-                                amount: alert.amount,
-                                fromAccountId: savingsAccount?.id ?? null,
-                                toAccountId: mainAccount?.id ?? null,
-                                isProvision: false,
-                                fundAllProvisions: false,
-                                notes: `Préparation échéance du ${formatShortDate(alert.dueDate)}`,
-                              });
-                              setTransferDone((prev) => ({ ...prev, [repatriateKey]: true }));
-                            } finally {
-                              setBusyTransfer(null);
-                            }
-                          }}
-                          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-60"
-                        >
-                          {done ? (
-                            <>
+                      {alert.kind === "smoothed_due" &&
+                        (doneMeta ? (
+                          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[11px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--green)]">
+                            <span className="flex items-center gap-1.5">
                               <CheckCircle2 className="h-3.5 w-3.5" /> Rapatrié vers{" "}
                               {mainAccount?.name ?? "Principal"}
-                            </>
-                          ) : busyTransfer === repatriateKey ? (
-                            "Transfert..."
-                          ) : (
-                            <>
-                              <ArrowDownLeft className="h-3.5 w-3.5" /> Rapatrier{" "}
-                              {formatEur(alert.amount)} ({savingsAccount?.name ?? "Épargne"} →{" "}
-                              {mainAccount?.name ?? "Principal"})
-                            </>
-                          )}
-                        </button>
-                      )}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={busyTransfer === repatriateKey}
+                              onClick={() => undoTransferByKey(repatriateKey)}
+                              className="flex items-center gap-1 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                            >
+                              <RotateCcw className="h-3 w-3" /> Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busyTransfer === repatriateKey}
+                            onClick={async () => {
+                              setBusyTransfer(repatriateKey);
+                              try {
+                                const meta = await onExecuteTransfer({
+                                  title: `Rapatriement provision · ${alert.title}`,
+                                  amount: alert.amount,
+                                  fromAccountId: savingsAccount?.id ?? null,
+                                  toAccountId: mainAccount?.id ?? null,
+                                  isProvision: false,
+                                  fundAllProvisions: false,
+                                  notes: `Préparation échéance du ${formatShortDate(alert.dueDate)}`,
+                                });
+                                if (meta) {
+                                  setTransferMetaByKey((prev) => ({
+                                    ...prev,
+                                    [repatriateKey]: meta,
+                                  }));
+                                }
+                              } finally {
+                                setBusyTransfer(null);
+                              }
+                            }}
+                            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-60"
+                          >
+                            {busyTransfer === repatriateKey ? (
+                              "Transfert..."
+                            ) : (
+                              <>
+                                <ArrowDownLeft className="h-3.5 w-3.5" /> Rapatrier{" "}
+                                {formatEur(alert.amount)} ({savingsAccount?.name ?? "Épargne"} →{" "}
+                                {mainAccount?.name ?? "Principal"})
+                              </>
+                            )}
+                          </button>
+                        ))}
                     </div>
                   );
                 })}
@@ -463,25 +518,37 @@ export function OverviewTab({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyTransfer === "savings" || summary.recommendedTransferToSavings <= 0}
-                  onClick={() => runTransfer("savings")}
-                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--green)]/25 bg-[var(--green-soft)] py-2.5 text-[13px] font-semibold text-[var(--green)] transition active:scale-[0.98] disabled:opacity-50"
-                >
-                  {transferDone.savings ? (
-                    <>
+                {transferMetaByKey.savings ? (
+                  <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--green)]">
+                    <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" /> Virement enregistré & provisions alimentées
-                    </>
-                  ) : busyTransfer === "savings" ? (
-                    "Enregistrement..."
-                  ) : (
-                    <>
-                      Valider le virement vers {savingsAccount?.name ?? "l'épargne"}
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyTransfer === "savings"}
+                      onClick={() => undoTransferByKey("savings")}
+                      className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyTransfer === "savings" || summary.recommendedTransferToSavings <= 0}
+                    onClick={() => runTransfer("savings")}
+                    className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--green)]/25 bg-[var(--green-soft)] py-2.5 text-[13px] font-semibold text-[var(--green)] transition active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {busyTransfer === "savings" ? (
+                      "Enregistrement..."
+                    ) : (
+                      <>
+                        Valider le virement vers {savingsAccount?.name ?? "l'épargne"}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
 
               {/* Flux 2 : Principal -> Revolut */}
@@ -503,25 +570,38 @@ export function OverviewTab({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyTransfer === "daily" || summary.recommendedTransferToDaily <= 0}
-                  onClick={() => runTransfer("daily")}
-                  className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--blue)]/25 bg-[var(--blue-soft)] py-2.5 text-[13px] font-semibold text-[var(--blue)] transition active:scale-[0.98] disabled:opacity-50"
-                >
-                  {transferDone.daily ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" /> Transféré vers {dailyAccount?.name ?? "Revolut"}
-                    </>
-                  ) : busyTransfer === "daily" ? (
-                    "Enregistrement..."
-                  ) : (
-                    <>
-                      Valider le transfert vie courante
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
+                {transferMetaByKey.daily ? (
+                  <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--blue)]">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4" /> Transféré vers{" "}
+                      {dailyAccount?.name ?? "Revolut"}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyTransfer === "daily"}
+                      onClick={() => undoTransferByKey("daily")}
+                      className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyTransfer === "daily" || summary.recommendedTransferToDaily <= 0}
+                    onClick={() => runTransfer("daily")}
+                    className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--blue)]/25 bg-[var(--blue-soft)] py-2.5 text-[13px] font-semibold text-[var(--blue)] transition active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {busyTransfer === "daily" ? (
+                      "Enregistrement..."
+                    ) : (
+                      <>
+                        Valider le transfert vie courante
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </section>

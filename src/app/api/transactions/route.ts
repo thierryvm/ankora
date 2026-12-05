@@ -92,13 +92,15 @@ export async function POST(request: Request) {
     const body = SingleTxSchema.parse(raw);
     const occurredOn = body.occurred_on || new Date().toISOString().slice(0, 10);
     const taxYear = body.tax_year ?? (Number(occurredOn.slice(0, 4)) || new Date().getFullYear());
+    let createdTxId: string | null = null;
 
     if (await isDatabaseReady()) {
       const pool = getPool();
-      await pool.query(
+      const inserted = await pool.query(
         `INSERT INTO transactions
           (title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+         RETURNING id`,
         [
           body.title,
           body.amount,
@@ -114,6 +116,7 @@ export async function POST(request: Request) {
           body.notes,
         ]
       );
+      createdTxId = inserted.rows[0]?.id ?? null;
 
       if (body.kind === "income" && body.account_id) {
         await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
@@ -155,8 +158,9 @@ export async function POST(request: Request) {
       }
     } else {
       const store = getMemoryStore();
+      createdTxId = randomUUID();
       store.transactions.unshift({
-        id: randomUUID(),
+        id: createdTxId,
         title: body.title,
         amount: body.amount,
         kind: body.kind,
@@ -192,7 +196,15 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    const payload = await loadBootstrapData();
+    return NextResponse.json({
+      ...payload,
+      lastActionMeta: {
+        type: "transaction_created",
+        transactionId: createdTxId,
+        fundAllProvisions: body.fund_all_provisions,
+      },
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'opération" },
@@ -205,15 +217,80 @@ export async function DELETE(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
+    const unfundProvisions = searchParams.get("unfund") === "1";
     if (!id) {
       return NextResponse.json({ error: "ID manquant" }, { status: 400 });
     }
 
     if (await isDatabaseReady()) {
-      await getPool().query("DELETE FROM transactions WHERE id = $1", [id]);
+      const pool = getPool();
+      const txRes = await pool.query("SELECT * FROM transactions WHERE id = $1", [id]);
+      const tx = txRes.rows[0];
+      if (tx) {
+        const amt = Number(tx.amount);
+        if (tx.kind === "income" && tx.account_id) {
+          await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+            amt,
+            tx.account_id,
+          ]);
+        } else if (tx.kind === "expense" && tx.account_id) {
+          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+            amt,
+            tx.account_id,
+          ]);
+        } else if (tx.kind === "transfer") {
+          if (tx.account_id) {
+            await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+              amt,
+              tx.account_id,
+            ]);
+          }
+          if (tx.to_account_id) {
+            await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+              amt,
+              tx.to_account_id,
+            ]);
+          }
+        }
+        if (unfundProvisions || tx.is_provision_transfer) {
+          const provs = await pool.query(
+            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE kind = 'smoothed_provision' AND active = TRUE"
+          );
+          for (const p of provs.rows) {
+            const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
+            const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
+            await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
+              nextVal,
+              p.id,
+            ]);
+          }
+        }
+        await pool.query("DELETE FROM transactions WHERE id = $1", [id]);
+      }
     } else {
       const store = getMemoryStore();
-      store.transactions = store.transactions.filter((t) => t.id !== id);
+      const tx = store.transactions.find((t) => t.id === id);
+      if (tx) {
+        const fromAcc = store.accounts.find((a) => a.id === tx.account_id);
+        const toAcc = store.accounts.find((a) => a.id === tx.to_account_id);
+        if (tx.kind === "income" && fromAcc) {
+          fromAcc.balance = round2(fromAcc.balance - tx.amount);
+        } else if (tx.kind === "expense" && fromAcc) {
+          fromAcc.balance = round2(fromAcc.balance + tx.amount);
+        } else if (tx.kind === "transfer") {
+          if (fromAcc) fromAcc.balance = round2(fromAcc.balance + tx.amount);
+          if (toAcc) toAcc.balance = round2(toAcc.balance - tx.amount);
+        }
+        if (unfundProvisions || tx.is_provision_transfer) {
+          for (const item of store.recurringItems) {
+            if (item.kind === "smoothed_provision" && item.active) {
+              const monthly = toMonthlyAmount(item.amount, item.frequency);
+              item.provisioned_so_far = round2(Math.max(0, item.provisioned_so_far - monthly));
+            }
+          }
+        }
+        store.transactions = store.transactions.filter((t) => t.id !== id);
+      }
     }
 
     return NextResponse.json(await loadBootstrapData());
