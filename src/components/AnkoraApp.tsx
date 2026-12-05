@@ -8,7 +8,10 @@ import {
   Landmark,
   Plus,
   Anchor,
+  CheckCircle2,
+  RotateCcw,
 } from "lucide-react";
+import { formatEur } from "@/lib/budget";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import { AccountsAndExpensesTab } from "./AccountsAndExpensesTab";
@@ -18,6 +21,7 @@ import {
 } from "./CommitmentsAndTaxesTab";
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
+import { LiquidGlassDock } from "./LiquidGlassDock";
 import type {
   AccountRole,
   BootstrapPayload,
@@ -39,6 +43,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [recentTxToast, setRecentTxToast] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
 
   // Appliquer le thème sombre / clair sur <html>
   useEffect(() => {
@@ -54,22 +62,30 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   }, []);
 
   const mutate = async (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
-    const res = await fetch(url, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (res.ok) {
-      const next = (await res.json()) as BootstrapPayload & {
-        lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta | TransferResultMeta;
-      };
-      if (next && next.settings) {
-        setData(next);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (res.ok) {
+        const next = (await res.json()) as BootstrapPayload & {
+          lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta | TransferResultMeta;
+        };
+        if (next && next.settings) {
+          setData(next);
+        }
+        return { ok: true as const, meta: next?.lastActionMeta ?? null };
       }
-      return { ok: true as const, meta: next?.lastActionMeta ?? null };
+      const errBody = await res.json().catch(() => ({ error: "Erreur lors de l'enregistrement" }));
+      return { ok: false as const, error: (errBody.error as string) || "Erreur serveur", meta: null };
+    } catch {
+      return {
+        ok: false as const,
+        error: "Connexion au serveur impossible. Rechargez la page ou réessayez.",
+        meta: null,
+      };
     }
-    const errBody = await res.json().catch(() => ({ error: "Erreur réseau" }));
-    return { ok: false as const, error: errBody.error as string, meta: null };
   };
 
   const initials = (data.user?.display_name ?? "TH")
@@ -157,8 +173,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
         {/* Contenu principal mobile-first */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Header Apple translucide épuré */}
-          <header className="apple-glass sticky top-0 z-30 border-b px-4 py-3.5 sm:px-6">
+          {/* Header Apple translucide respectant strictement la Safe Area iOS (encoche / Dynamic Island) */}
+          <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6">
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] lg:hidden">
@@ -384,62 +400,47 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         </div>
       </div>
 
-      {/* Dock flottant Apple Liquid Glass (mobile & tablette) */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 safe-pb lg:hidden">
-        <nav className="apple-dock pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-[28px] px-2 py-2">
-          {navItems.slice(0, 2).map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
+      {/* Toast confirmation immédiate + Annuler pour chaque opération saisie */}
+      {recentTxToast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 px-4 lg:bottom-6">
+          <div className="apple-glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-[20px] border border-emerald-500/35 px-4 py-3 shadow-2xl">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+              <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                {recentTxToast.label}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-[20px] py-1.5 text-[10px] font-semibold transition ${
-                  active
-                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                    : "text-[var(--text-secondary)]"
-                }`}
+                onClick={async () => {
+                  const id = recentTxToast.id;
+                  setRecentTxToast(null);
+                  await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1.5 text-[12px] font-semibold text-emerald-400 transition active:scale-95"
               >
-                <Icon className="h-[19px] w-[19px]" />
-                <span>{item.label}</span>
+                <RotateCcw className="h-3.5 w-3.5" /> Annuler
               </button>
-            );
-          })}
-
-          {/* Orbe centrale + (Encodage rapide intelligent) */}
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => setQuickOpen(true)}
-              aria-label="Nouvelle opération"
-              className="apple-btn-primary -mt-5 flex h-13 w-13 items-center justify-center rounded-full border border-white/25"
-            >
-              <Plus className="h-6 w-6 stroke-[2.5]" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setRecentTxToast(null)}
+                className="rounded-full px-2 py-1 text-[12px] text-[var(--text-muted)]"
+              >
+                OK
+              </button>
+            </div>
           </div>
+        </div>
+      )}
 
-          {navItems.slice(2).map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-[20px] py-1.5 text-[10px] font-semibold transition ${
-                  active
-                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                    : "text-[var(--text-secondary)]"
-                }`}
-              >
-                <Icon className="h-[19px] w-[19px]" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+      {/* Dock flottant iOS 26 Liquid Glass avec effet loupe glissante au doigt */}
+      <LiquidGlassDock
+        items={navItems}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onQuickAdd={() => setQuickOpen(true)}
+      />
 
       {/* BottomSheet encodage rapide intelligent */}
       <QuickExpenseSheet
@@ -459,7 +460,19 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           occurred_on: string;
           notes: string;
         }) => {
-          await mutate("/api/transactions", "POST", payload);
+          const res = await mutate("/api/transactions", "POST", payload);
+          if (res.ok) {
+            const meta = res.meta as TransferResultMeta | null;
+            const sign = payload.kind === "income" ? "+" : payload.kind === "expense" ? "−" : "";
+            const accName = data.accounts.find((a) => a.id === payload.account_id)?.name;
+            if (meta?.transactionId) {
+              setRecentTxToast({
+                id: meta.transactionId,
+                label: `${payload.title} (${sign}${formatEur(payload.amount)})${accName ? ` · ${accName}` : ""}`,
+              });
+            }
+          }
+          return res.ok ? { ok: true } : { ok: false, error: res.error };
         }}
       />
 

@@ -230,6 +230,10 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+.safe-pt {
+  padding-top: max(14px, calc(env(safe-area-inset-top) + 8px));
+}
+
 .safe-pb {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }

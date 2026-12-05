@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Sparkles, Calendar, StickyNote, Receipt, ArrowLeftRight, ChevronDown, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Sparkles,
+  Calendar,
+  StickyNote,
+  Receipt,
+  ArrowLeftRight,
+  ChevronDown,
+  Plus,
+  AlertCircle,
+} from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
@@ -32,7 +41,7 @@ interface QuickExpenseSheetProps {
     receipt_label: string | null;
     occurred_on: string;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
@@ -69,6 +78,20 @@ export function QuickExpenseSheet({
   const [newCatName, setNewCatName] = useState("");
   const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // S'assurer que le compte sélectionné existe toujours quand les comptes chargent/changent
+  useEffect(() => {
+    if (open) {
+      setErrorMsg(null);
+      if (!accountId && defaultExpenseAccount) {
+        setAccountId(kind === "expense" ? defaultExpenseAccount : defaultMainAccount);
+      }
+      if (!toAccountId && defaultSavingsAccount) {
+        setToAccountId(defaultSavingsAccount);
+      }
+    }
+  }, [open, accountId, toAccountId, defaultExpenseAccount, defaultMainAccount, defaultSavingsAccount, kind]);
 
   // Catégories disponibles : par défaut + toutes les catégories personnalisées apprises de l'historique
   const availableCategories = useMemo(() => {
@@ -146,38 +169,79 @@ export function QuickExpenseSheet({
     return [...starts, ...contains].slice(0, 10);
   }, [title, allMerchants]);
 
+  const parseAmount = (raw: string) => {
+    const cleaned = raw.replace(/\s+/g, "").replace(/€/g, "").replace(",", ".");
+    return Number(cleaned);
+  };
+
   const addQuickAmount = (delta: number) => {
-    const current = Number(amountStr.replace(",", ".")) || 0;
+    const current = parseAmount(amountStr) || 0;
     const next = Math.round((current + delta) * 100) / 100;
     setAmountStr(String(next).replace(".", ","));
+    setErrorMsg(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numeric = Number(amountStr.replace(",", "."));
-    if (!title.trim() || !Number.isFinite(numeric) || numeric <= 0) return;
+    setErrorMsg(null);
+
+    const numeric = parseAmount(amountStr);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setErrorMsg("Indiquez un montant supérieur à 0 €.");
+      return;
+    }
+
+    const effectiveAccountId = accountId || defaultMainAccount || null;
+    const effectiveToAccountId =
+      kind === "transfer"
+        ? toAccountId && toAccountId !== effectiveAccountId
+          ? toAccountId
+          : accounts.find((a) => a.id !== effectiveAccountId)?.id ?? null
+        : null;
+
+    if (kind === "transfer" && !effectiveToAccountId) {
+      setErrorMsg("Choisissez un compte de destination différent.");
+      return;
+    }
+
+    const fallbackTitle =
+      kind === "income"
+        ? "Rentrée"
+        : kind === "transfer"
+          ? "Virement interne"
+          : activeCategory || "Dépense";
+    const finalTitle = title.trim() || fallbackTitle;
 
     setSaving(true);
     try {
-      await onSubmit({
-        title: title.trim(),
+      const result = await onSubmit({
+        title: finalTitle,
         amount: numeric,
         kind,
-        account_id: accountId || defaultMainAccount || null,
-        to_account_id: kind === "transfer" ? toAccountId || null : null,
+        account_id: effectiveAccountId,
+        to_account_id: effectiveToAccountId,
         category: activeCategory,
         tax_category: taxCategory || detected?.defaultTaxCategory || null,
         receipt_label: receiptLabel.trim() || null,
         occurred_on: occurredOn,
         notes: notes.trim(),
       });
+
+      if (!result.ok) {
+        setErrorMsg(result.error || "Impossible d'enregistrer l'opération. Réessayez.");
+        return;
+      }
+
       setAmountStr("");
       setTitle("");
       setManualCategory(null);
       setNotes("");
       setTaxCategory("");
       setReceiptLabel("");
+      setErrorMsg(null);
       onClose();
+    } catch {
+      setErrorMsg("Connexion au serveur impossible pour le moment. Réessayez dans un instant.");
     } finally {
       setSaving(false);
     }
@@ -269,12 +333,14 @@ export function QuickExpenseSheet({
                 kind === "expense"
                   ? "Tapez ou choisissez ci-dessous (Colruyt, Intermarché...)"
                   : kind === "income"
-                    ? "Ex. Salaire, Remboursement, Prime..."
-                    : "Ex. Virement épargne, Revolut..."
+                    ? "Ex. Salaire, Remboursement, Prime... (optionnel)"
+                    : "Ex. Virement épargne, Revolut... (optionnel)"
               }
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
               className="apple-input w-full px-4 py-3 text-[15px]"
             />
           </div>
@@ -546,6 +612,13 @@ export function QuickExpenseSheet({
             </div>
           )}
         </div>
+
+        {errorMsg && (
+          <div className="flex items-start gap-2 rounded-[14px] border border-rose-500/35 bg-rose-500/12 px-3.5 py-2.5 text-[13px] font-medium text-rose-400">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         <button
           type="submit"
