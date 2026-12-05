@@ -22,11 +22,18 @@ const CreateRecurringSchema = z.object({
 
 const PatchRecurringSchema = z.object({
   id: z.string().uuid(),
-  action: z.enum(["update", "fund_month", "mark_paid", "toggle_month_paid"]).optional().default("update"),
+  action: z
+    .enum(["update", "fund_month", "unfund_month", "mark_paid", "undo_mark_paid", "toggle_month_paid"])
+    .optional()
+    .default("update"),
   year_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  restore_provisioned: z.number().min(0).optional(),
+  restore_due_date: z.string().nullable().optional(),
+  undo_transaction_id: z.string().uuid().nullable().optional(),
   title: z.string().min(1).max(100).optional(),
   amount: z.number().min(0).optional(),
   frequency: z.enum(["monthly", "quarterly", "semiannual", "annual"]).optional(),
+  due_day: z.number().int().min(1).max(31).optional(),
   provisioned_so_far: z.number().min(0).optional(),
   next_due_date: z.string().nullable().optional(),
   category: z.string().max(60).optional(),
@@ -125,11 +132,17 @@ export async function PATCH(request: Request) {
           nextVal,
           body.id,
         ]);
+      } else if (body.action === "unfund_month") {
+        const monthly = toMonthlyAmount(Number(item.amount), item.frequency as Frequency);
+        const nextVal = round2(Math.max(0, Number(item.provisioned_so_far) - monthly));
+        await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
+          nextVal,
+          body.id,
+        ]);
       } else if (body.action === "mark_paid") {
-        const nextDate = advanceDueDate(
-          item.next_due_date ? String(item.next_due_date).slice(0, 10) : null,
-          item.frequency as Frequency
-        );
+        const prevDue = item.next_due_date ? String(item.next_due_date).slice(0, 10) : null;
+        const prevProvisioned = Number(item.provisioned_so_far);
+        const nextDate = advanceDueDate(prevDue, item.frequency as Frequency);
         await pool.query(
           "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2",
           [nextDate, body.id]
@@ -140,9 +153,10 @@ export async function PATCH(request: Request) {
             item.provision_account_id,
           ]);
         }
-        await pool.query(
+        const txIns = await pool.query(
           `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
-           VALUES ($1, $2, 'expense', $3, $4, $5, CURRENT_DATE, 'Paiement échéance lissée')`,
+           VALUES ($1, $2, 'expense', $3, $4, $5, CURRENT_DATE, 'Paiement échéance lissée')
+           RETURNING id`,
           [
             item.title,
             Number(item.amount),
@@ -151,25 +165,53 @@ export async function PATCH(request: Request) {
             item.tax_category,
           ]
         );
+        const payload = await loadBootstrapData();
+        return NextResponse.json({
+          ...payload,
+          lastActionMeta: {
+            type: "mark_paid",
+            itemId: body.id,
+            title: item.title,
+            previousProvisioned: prevProvisioned,
+            previousDueDate: prevDue,
+            createdTransactionId: txIns.rows[0]?.id ?? null,
+          },
+        });
+      } else if (body.action === "undo_mark_paid") {
+        await pool.query(
+          "UPDATE recurring_items SET provisioned_so_far = $1, next_due_date = $2 WHERE id = $3",
+          [body.restore_provisioned ?? 0, body.restore_due_date ?? null, body.id]
+        );
+        if (item.provision_account_id) {
+          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+            Number(item.amount),
+            item.provision_account_id,
+          ]);
+        }
+        if (body.undo_transaction_id) {
+          await pool.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
+        }
       } else {
         await pool.query(
           `UPDATE recurring_items
            SET title = COALESCE($1, title),
                amount = COALESCE($2, amount),
                frequency = COALESCE($3, frequency),
-               provisioned_so_far = COALESCE($4, provisioned_so_far),
-               next_due_date = COALESCE($5, next_due_date),
-               category = COALESCE($6, category),
-               tax_category = $7,
-               active = COALESCE($8, active),
-               notes = COALESCE($9, notes)
-           WHERE id = $10`,
+               due_day = COALESCE($4, due_day),
+               provisioned_so_far = COALESCE($5, provisioned_so_far),
+               next_due_date = $6,
+               category = COALESCE($7, category),
+               tax_category = $8,
+               active = COALESCE($9, active),
+               notes = COALESCE($10, notes)
+           WHERE id = $11`,
           [
             body.title ?? null,
             body.amount ?? null,
             body.frequency ?? null,
+            body.due_day ?? null,
             body.provisioned_so_far ?? null,
-            body.next_due_date ?? null,
+            body.next_due_date === undefined ? item.next_due_date : body.next_due_date,
             body.category ?? null,
             body.tax_category === undefined ? item.tax_category : body.tax_category,
             body.active ?? null,
@@ -190,13 +232,19 @@ export async function PATCH(request: Request) {
         } else if (body.action === "fund_month") {
           const monthly = toMonthlyAmount(item.amount, item.frequency);
           item.provisioned_so_far = round2(Math.min(item.amount, item.provisioned_so_far + monthly));
+        } else if (body.action === "unfund_month") {
+          const monthly = toMonthlyAmount(item.amount, item.frequency);
+          item.provisioned_so_far = round2(Math.max(0, item.provisioned_so_far - monthly));
         } else if (body.action === "mark_paid") {
+          const prevProvisioned = item.provisioned_so_far;
+          const prevDue = item.next_due_date;
+          const txId = randomUUID();
           item.provisioned_so_far = 0;
           item.next_due_date = advanceDueDate(item.next_due_date, item.frequency);
           const acc = store.accounts.find((a) => a.id === (item.provision_account_id ?? item.account_id));
           if (acc) acc.balance = round2(acc.balance - item.amount);
           store.transactions.unshift({
-            id: randomUUID(),
+            id: txId,
             title: item.title,
             amount: item.amount,
             kind: "expense",
@@ -210,6 +258,26 @@ export async function PATCH(request: Request) {
             is_provision_transfer: false,
             notes: "Paiement échéance lissée",
           });
+          const payload = await loadBootstrapData();
+          return NextResponse.json({
+            ...payload,
+            lastActionMeta: {
+              type: "mark_paid",
+              itemId: body.id,
+              title: item.title,
+              previousProvisioned: prevProvisioned,
+              previousDueDate: prevDue,
+              createdTransactionId: txId,
+            },
+          });
+        } else if (body.action === "undo_mark_paid") {
+          item.provisioned_so_far = body.restore_provisioned ?? 0;
+          item.next_due_date = body.restore_due_date ?? item.next_due_date;
+          const acc = store.accounts.find((a) => a.id === (item.provision_account_id ?? item.account_id));
+          if (acc) acc.balance = round2(acc.balance + item.amount);
+          if (body.undo_transaction_id) {
+            store.transactions = store.transactions.filter((t) => t.id !== body.undo_transaction_id);
+          }
         } else {
           Object.assign(item, body);
         }

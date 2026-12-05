@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
+import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
 import { formatEur } from "@/lib/budget";
 import type { AccountRole, BootstrapPayload, ThemeMode } from "@/lib/types";
 
@@ -118,6 +119,7 @@ export function ProfileSheet({
   const [newAccRole, setNewAccRole] = useState<AccountRole>("other");
   const [newAccBank, setNewAccBank] = useState("");
   const [newAccBalance, setNewAccBalance] = useState("0");
+  const [newAccColor, setNewAccColor] = useState("#C8102E");
 
   // App settings
   const [appName, setAppName] = useState(data.settings.app_name);
@@ -158,18 +160,12 @@ export function ProfileSheet({
     e.preventDefault();
     const bal = Number(newAccBalance.replace(",", ".")) || 0;
     if (!newAccName.trim()) return;
-    const colorMap: Record<AccountRole, string> = {
-      main: "#14b8a6",
-      savings: "#30d158",
-      daily: "#0a84ff",
-      other: "#ffd60a",
-    };
     await onCreateAccount({
       name: newAccName.trim(),
       role: newAccRole,
       institution: newAccBank.trim(),
       balance: bal,
-      color: colorMap[newAccRole],
+      color: newAccColor,
     });
     setNewAccName("");
     setNewAccBank("");
@@ -418,6 +414,14 @@ export function ProfileSheet({
                   className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
                 />
               </div>
+              <BankColorPicker
+                color={newAccColor}
+                onChangeColor={setNewAccColor}
+                detectedBank={detectBankPreset(`${newAccBank} ${newAccName}`)}
+                onSelectBankPreset={(bank) => {
+                  if (!newAccBank.trim()) setNewAccBank(bank.name);
+                }}
+              />
               <button
                 type="submit"
                 className="flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-[var(--brand)] py-2.5 text-[14px] font-semibold text-white"
