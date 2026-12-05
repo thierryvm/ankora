@@ -247,6 +247,16 @@ body {
   animation: tabFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Supprimer les vieilles flèches natives sur les champs numériques */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
 /* Masquer la scrollbar sur les rangées horizontales tactiles */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

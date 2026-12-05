@@ -18,6 +18,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
+import { AppleNumberStepper } from "./AppleStepperPicker";
 import { formatEur, formatShortDate, round2, TAX_CATEGORIES } from "@/lib/budget";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
@@ -770,7 +771,7 @@ export function CommitmentsAndTaxesTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">
                 Nouvelle mensualité (€)
@@ -781,19 +782,18 @@ export function CommitmentsAndTaxesTab({
                 required
                 value={renegMonthly}
                 onChange={(e) => setRenegMonthly(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                className="apple-input w-full px-3.5 py-2.5 text-[15px] font-semibold tabular-nums"
               />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <label className="text-[12px] text-[var(--text-secondary)]">Nombre de mois</label>
-              <input
-                type="number"
+              <AppleNumberStepper
+                value={Number(renegMonths) || 6}
+                onChange={(v) => setRenegMonths(String(v))}
                 min={1}
                 max={120}
-                required
-                value={renegMonths}
-                onChange={(e) => setRenegMonths(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                unit="mois"
+                presets={[3, 6, 12, 18, 24]}
               />
             </div>
           </div>
@@ -883,7 +883,7 @@ export function CommitmentsAndTaxesTab({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Total dû (€)</label>
               <input
@@ -907,16 +907,18 @@ export function CommitmentsAndTaxesTab({
                 className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Durée (mois)</label>
-              <input
-                type="number"
-                min={1}
-                value={cMonths}
-                onChange={(e) => setCMonths(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-              />
-            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] text-[var(--text-secondary)]">Durée de l&apos;accord</label>
+            <AppleNumberStepper
+              value={Number(cMonths) || 6}
+              onChange={(v) => setCMonths(String(v))}
+              min={1}
+              max={120}
+              unit="mois"
+              presets={[3, 6, 12, 24]}
+            />
           </div>
 
           <div className="space-y-1">
