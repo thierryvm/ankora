@@ -131,6 +131,18 @@ export interface MonthlySummary {
   totalCommitmentsRemaining: number;
 }
 
+export interface UpcomingAlert {
+  id: string;
+  kind: "smoothed_due" | "commitment_review";
+  title: string;
+  dueDate: string;
+  daysUntil: number;
+  amount: number;
+  provisionedSoFar?: number;
+  urgency: "soon" | "upcoming";
+  message: string;
+}
+
 export interface AnnualMonthProjection {
   monthIndex: number; // 0..11
   monthLabel: string;

@@ -37,7 +37,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-center pt-2.5 sm:hidden">
-          <span className="h-1.5 w-10 rounded-full bg-white/20" />
+          <span className="h-1.5 w-10 rounded-full bg-[var(--text-muted)]/40" />
         </div>
 
         <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-4">

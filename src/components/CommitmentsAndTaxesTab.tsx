@@ -6,6 +6,9 @@ import {
   SlidersHorizontal,
   CheckCircle2,
   Plus,
+  Minus,
+  Pencil,
+  RotateCcw,
   Download,
   Printer,
   Trash2,
@@ -18,9 +21,30 @@ import { AppleDatePicker } from "./AppleDatePicker";
 import { formatEur, formatShortDate, round2, TAX_CATEGORIES } from "@/lib/budget";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
+export interface UndoInstallmentMeta {
+  commitmentId: string;
+  title: string;
+  paidAmount: number;
+  createdTransactionId: string | null;
+}
+
 interface CommitmentsAndTaxesTabProps {
   data: BootstrapPayload;
-  onPayInstallment: (id: string, amount?: number) => Promise<void>;
+  onPayInstallment: (id: string, amount?: number) => Promise<UndoInstallmentMeta | null>;
+  onUnpayInstallment: (payload: {
+    id: string;
+    payment_amount?: number;
+    undo_transaction_id?: string | null;
+  }) => Promise<void>;
+  onUpdateCommitment: (payload: {
+    id: string;
+    title: string;
+    creditor: string;
+    total_initial: number;
+    remaining_balance: number;
+    review_date: string | null;
+    notes: string;
+  }) => Promise<void>;
   onRenegotiate: (payload: {
     id: string;
     remaining_balance: number;
@@ -56,17 +80,32 @@ interface CommitmentsAndTaxesTabProps {
     }[];
   }) => Promise<void>;
   onDeleteCommitment: (id: string) => Promise<void>;
+  onOpenQuickExpense: () => void;
 }
 
 export function CommitmentsAndTaxesTab({
   data,
   onPayInstallment,
+  onUnpayInstallment,
+  onUpdateCommitment,
   onRenegotiate,
   onCreateCommitment,
   onDeleteCommitment,
+  onOpenQuickExpense,
 }: CommitmentsAndTaxesTabProps) {
   const [section, setSection] = useState<"commitments" | "taxes">("commitments");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
+  const [undoBanner, setUndoBanner] = useState<UndoInstallmentMeta | null>(null);
+
+  // Édition rapide d'un engagement
+  const [editTarget, setEditTarget] = useState<Commitment | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCreditor, setEditCreditor] = useState("");
+  const [editInitial, setEditInitial] = useState("");
+  const [editRemaining, setEditRemaining] = useState("");
+  const [editReviewDate, setEditReviewDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Renégociation SPF / Engagement
   const [renegTarget, setRenegTarget] = useState<Commitment | null>(null);
@@ -89,6 +128,39 @@ export function CommitmentsAndTaxesTab({
   const [cNotes, setCNotes] = useState("");
   const [savingNew, setSavingNew] = useState(false);
 
+  const openEdit = (com: Commitment) => {
+    setEditTarget(com);
+    setEditTitle(com.title);
+    setEditCreditor(com.creditor);
+    setEditInitial(String(com.total_initial));
+    setEditRemaining(String(com.remaining_balance));
+    setEditReviewDate(com.review_date ?? "");
+    setEditNotes(com.notes);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    const init = Number(editInitial.replace(",", "."));
+    const rem = Number(editRemaining.replace(",", "."));
+    if (!editTitle.trim() || !Number.isFinite(init) || !Number.isFinite(rem)) return;
+    setSavingEdit(true);
+    try {
+      await onUpdateCommitment({
+        id: editTarget.id,
+        title: editTitle.trim(),
+        creditor: editCreditor.trim() || "Organisme",
+        total_initial: Math.max(0, init),
+        remaining_balance: Math.max(0, rem),
+        review_date: editReviewDate || null,
+        notes: editNotes.trim(),
+      });
+      setEditTarget(null);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const openRenegotiate = (com: Commitment) => {
     setRenegTarget(com);
     setRenegRemaining(String(com.remaining_balance));
@@ -105,6 +177,22 @@ export function CommitmentsAndTaxesTab({
     const cnt = Number(renegMonths) || 0;
     return round2(Math.max(0, rem - m * cnt));
   }, [renegRemaining, renegMonthly, renegMonths]);
+
+  const handlePayWithUndo = async (id: string) => {
+    const meta = await onPayInstallment(id);
+    if (meta) setUndoBanner(meta);
+  };
+
+  const handleUndoNow = async () => {
+    if (!undoBanner) return;
+    const copy = undoBanner;
+    setUndoBanner(null);
+    await onUnpayInstallment({
+      id: copy.commitmentId,
+      payment_amount: copy.paidAmount,
+      undo_transaction_id: copy.createdTransactionId,
+    });
+  };
 
   const handleSaveRenegotiate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -257,14 +345,16 @@ export function CommitmentsAndTaxesTab({
   };
 
   return (
-    <div className="space-y-4 pb-6">
-      {/* Segmented Control Apple */}
+    <div className="space-y-5 pb-6">
+      {/* Segmented Control haute lisibilité */}
       <div className="apple-segmented grid grid-cols-2 text-[13px] font-semibold">
         <button
           type="button"
           onClick={() => setSection("commitments")}
-          className={`rounded-[12px] py-2 transition ${
-            section === "commitments" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+          className={`rounded-[13px] py-2.5 transition ${
+            section === "commitments"
+              ? "apple-segmented-active"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
           Engagements & SPF
@@ -272,22 +362,54 @@ export function CommitmentsAndTaxesTab({
         <button
           type="button"
           onClick={() => setSection("taxes")}
-          className={`rounded-[12px] py-2 transition ${
-            section === "taxes" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+          className={`rounded-[13px] py-2.5 transition ${
+            section === "taxes"
+              ? "apple-segmented-active"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
           Impôts (Tax-on-web)
         </button>
       </div>
 
+      {/* Bandeau Toast d'annulation après paiement d'une mensualité */}
+      {undoBanner && (
+        <div className="animate-sheet flex items-center justify-between gap-3 rounded-[18px] border border-[var(--gold)]/40 bg-[var(--gold-soft)] px-4 py-3 text-[13px]">
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-[var(--gold)]">
+              Mensualité enregistrée ({formatEur(undoBanner.paidAmount)})
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {undoBanner.title} — cliquez sur Annuler en cas d&apos;erreur.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndoNow}
+              className="flex items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1.5 text-[12px] font-bold text-black transition active:scale-95"
+            >
+              <RotateCcw className="h-3.5 w-3.5" /> Annuler
+            </button>
+            <button
+              type="button"
+              onClick={() => setUndoBanner(null)}
+              className="rounded-full px-2 py-1 text-[11px] text-[var(--text-secondary)]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {section === "commitments" ? (
         <>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--gold)]">
                 Total restant dû
               </p>
-              <p className="text-[28px] font-bold tabular-nums">
+              <p className="display-figure text-[30px] font-bold">
                 {formatEur(
                   data.commitments
                     .filter((c) => c.status === "active")
@@ -298,69 +420,81 @@ export function CommitmentsAndTaxesTab({
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 py-2 text-[13px] font-semibold text-white transition active:scale-95"
+              className="apple-btn-primary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-semibold"
             >
-              <Plus className="h-4 w-4" /> Engagement
+              <Plus className="h-4 w-4 stroke-[2.5]" /> Engagement
             </button>
           </div>
 
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {data.commitments.map((com) => {
               const paidSoFar = round2(Math.max(0, com.total_initial - com.remaining_balance));
               const progressPct = Math.min(
                 100,
                 Math.round((paidSoFar / Math.max(1, com.total_initial)) * 100)
               );
+              const totalMonthsPaid = com.phases.reduce((s, p) => s + p.months_paid, 0);
 
               return (
-                <section key={com.id} className="apple-card p-4">
+                <section key={com.id} className="apple-card p-5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[var(--gold-soft)] text-[var(--gold)]">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] text-[var(--gold)]">
                         <Landmark className="h-5 w-5" />
                       </span>
                       <div>
-                        <h3 className="text-[16px] font-semibold">{com.title}</h3>
+                        <h3 className="text-[16px] font-semibold tracking-tight">{com.title}</h3>
                         <p className="text-[12px] text-[var(--text-secondary)]">{com.creditor}</p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteCommitment(com.id)}
-                      aria-label="Supprimer"
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(com)}
+                        aria-label="Modifier l'engagement"
+                        className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCommitment(com.id)}
+                        aria-label="Supprimer"
+                        className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-muted)] hover:text-[var(--red)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Solde & barre de progression */}
                   <div className="mt-4">
                     <div className="flex items-baseline justify-between tabular-nums">
-                      <span className="text-[24px] font-bold text-[var(--gold)]">
+                      <span className="display-figure text-[28px] font-bold text-[var(--gold)]">
                         {formatEur(com.remaining_balance)}
                       </span>
                       <span className="text-[12px] text-[var(--text-secondary)]">
                         Payé : {formatEur(paidSoFar)} / {formatEur(com.total_initial)} ({progressPct} %)
                       </span>
                     </div>
-                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
                       <div
                         style={{ width: `${progressPct}%` }}
-                        className="h-full rounded-full bg-[var(--gold)]"
+                        className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300"
                       />
                     </div>
                   </div>
 
-                  {/* Timeline des paliers (ex. 220 €/mois x 6 mois + solde final renégociable) */}
+                  {/* Timeline des paliers */}
                   <div className="mt-4 space-y-2">
                     {com.phases.map((p) => (
                       <div
                         key={p.id}
-                        className={`rounded-[14px] border px-3.5 py-2.5 ${
+                        className={`rounded-[16px] border px-3.5 py-3 ${
                           p.is_balloon_balance
-                            ? "border-[var(--gold)]/30 bg-[var(--gold-soft)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                            ? "border-[var(--gold)]/35 bg-[var(--gold-soft)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-[13px]">
@@ -384,22 +518,33 @@ export function CommitmentsAndTaxesTab({
                     <p className="mt-3 text-[12px] text-[var(--text-secondary)]">{com.notes}</p>
                   )}
 
-                  {/* Actions 1 tap */}
-                  <div className="mt-4 grid grid-cols-2 gap-2">
+                  {/* Actions complètes avec droit à l'erreur (-1, +Payer, Renégocier) */}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={totalMonthsPaid <= 0}
+                      onClick={() => onUnpayInstallment({ id: com.id })}
+                      aria-label="Annuler 1 mensualité"
+                      className="flex items-center gap-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2.5 text-[12px] font-semibold text-[var(--text-secondary)] transition active:scale-95 disabled:opacity-35"
+                    >
+                      <Minus className="h-3.5 w-3.5" /> 1
+                    </button>
+
                     <button
                       type="button"
                       disabled={com.remaining_balance <= 0}
-                      onClick={() => onPayInstallment(com.id)}
-                      className="flex items-center justify-center gap-1.5 rounded-[12px] bg-[var(--brand-soft)] py-2.5 text-[13px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-40"
+                      onClick={() => handlePayWithUndo(com.id)}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-2.5 text-[13px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-40"
                     >
                       <CheckCircle2 className="h-4 w-4" /> Payer 1 mensualité
                     </button>
+
                     <button
                       type="button"
                       onClick={() => openRenegotiate(com)}
-                      className="flex items-center justify-center gap-1.5 rounded-[12px] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
+                      className="flex items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
                     >
-                      <SlidersHorizontal className="h-4 w-4" /> Renégocier / Ajuster
+                      <SlidersHorizontal className="h-4 w-4" /> Renégocier
                     </button>
                   </div>
                 </section>
@@ -416,10 +561,10 @@ export function CommitmentsAndTaxesTab({
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
                   Préparation Tax-on-web · Belgique
                 </p>
-                <p className="mt-1 text-[30px] font-bold tabular-nums">
+                <p className="display-figure display-figure-gradient mt-1 text-[34px] font-bold">
                   {formatEur(taxData.grandTotal)}
                 </p>
-                <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
+                <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                   Total des éléments fiscaux suivis sur {taxYear} ({taxData.yearTxs.length} pièces)
                 </p>
               </div>
@@ -437,25 +582,32 @@ export function CommitmentsAndTaxesTab({
               </div>
             </div>
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onOpenQuickExpense}
+                className="apple-btn-primary flex flex-1 items-center justify-center gap-1.5 rounded-[13px] px-3 py-2.5 text-[13px] font-semibold"
+              >
+                <Plus className="h-4 w-4 stroke-[2.5]" /> Ajouter une pièce
+              </button>
               <button
                 type="button"
                 onClick={exportTaxCsv}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-[var(--brand)] py-2.5 text-[13px] font-semibold text-white transition active:scale-[0.98]"
+                className="flex items-center justify-center gap-1.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
               >
-                <Download className="h-4 w-4" /> Exporter CSV
+                <Download className="h-4 w-4 text-[var(--brand-strong)]" /> CSV
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="flex items-center justify-center gap-1.5 rounded-[12px] bg-[var(--bg-control)] px-4 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
+                className="flex items-center justify-center gap-1.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
               >
                 <Printer className="h-4 w-4" /> PDF
               </button>
             </div>
           </section>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {taxData.byCat.map(({ meta, items, total }) => {
               const pctCeiling = meta.ceiling
                 ? Math.min(100, Math.round((total / meta.ceiling) * 100))
@@ -469,7 +621,7 @@ export function CommitmentsAndTaxesTab({
                         {meta.taxOnWebCode}
                       </p>
                     </div>
-                    <span className="text-[16px] font-bold tabular-nums">{formatEur(total)}</span>
+                    <span className="display-figure text-[17px] font-bold">{formatEur(total)}</span>
                   </div>
                   <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{meta.hint}</p>
 
@@ -517,7 +669,86 @@ export function CommitmentsAndTaxesTab({
         </div>
       )}
 
-      {/* BottomSheet Renégociation d'un engagement (ex. SPF Finances au bout des 6 mois) */}
+      {/* BottomSheet Édition directe d'un engagement (correction d'erreur ou mise à jour manuelle) */}
+      <BottomSheet
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title="Modifier l'engagement"
+        subtitle="Corrigez librement le solde, les montants, la date ou vos notes"
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Intitulé</label>
+            <input
+              type="text"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Organisme / Créancier</label>
+            <input
+              type="text"
+              value={editCreditor}
+              onChange={(e) => setEditCreditor(e.target.value)}
+              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[12px] text-[var(--text-secondary)]">Montant initial (€)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={editInitial}
+                onChange={(e) => setEditInitial(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[12px] text-[var(--text-secondary)]">Solde restant exact (€)</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={editRemaining}
+                onChange={(e) => setEditRemaining(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px] font-semibold tabular-nums"
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Date de révision</label>
+            <AppleDatePicker
+              value={editReviewDate}
+              onChange={setEditReviewDate}
+              placeholder="Aucune date définie"
+              allowClear
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Notes / Référence</label>
+            <textarea
+              rows={2}
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingEdit}
+            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
+          >
+            {savingEdit ? "Enregistrement..." : "Enregistrer les corrections"}
+          </button>
+        </form>
+      </BottomSheet>
+
+      {/* BottomSheet Renégociation d'un engagement */}
       <BottomSheet
         open={Boolean(renegTarget)}
         onClose={() => setRenegTarget(null)}
@@ -601,7 +832,7 @@ export function CommitmentsAndTaxesTab({
           <button
             type="submit"
             disabled={savingReneg}
-            className="w-full rounded-[14px] bg-[var(--brand)] py-3.5 text-[15px] font-semibold text-white"
+            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
           >
             {savingReneg ? "Mise à jour..." : "Enregistrer le nouvel accord"}
           </button>
@@ -662,7 +893,7 @@ export function CommitmentsAndTaxesTab({
                 placeholder="4820"
                 value={cTotal}
                 onChange={(e) => setCTotal(e.target.value)}
-                className="apple-input w-full px-3 py-2.5 text-[14px] tabular-nums"
+                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
               />
             </div>
             <div className="space-y-1">
@@ -673,7 +904,7 @@ export function CommitmentsAndTaxesTab({
                 required
                 value={cMonthly}
                 onChange={(e) => setCMonthly(e.target.value)}
-                className="apple-input w-full px-3 py-2.5 text-[14px] tabular-nums"
+                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
               />
             </div>
             <div className="space-y-1">
@@ -683,7 +914,7 @@ export function CommitmentsAndTaxesTab({
                 min={1}
                 value={cMonths}
                 onChange={(e) => setCMonths(e.target.value)}
-                className="apple-input w-full px-3 py-2.5 text-[14px]"
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
           </div>
@@ -714,7 +945,7 @@ export function CommitmentsAndTaxesTab({
           <button
             type="submit"
             disabled={savingNew}
-            className="w-full rounded-[14px] bg-[var(--brand)] py-3.5 text-[15px] font-semibold text-white"
+            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
           >
             {savingNew ? "Création..." : "Créer cet engagement"}
           </button>
