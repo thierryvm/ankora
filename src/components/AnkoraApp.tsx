@@ -12,7 +12,10 @@ import {
 import { OverviewTab } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import { AccountsAndExpensesTab } from "./AccountsAndExpensesTab";
-import { CommitmentsAndTaxesTab } from "./CommitmentsAndTaxesTab";
+import {
+  CommitmentsAndTaxesTab,
+  type UndoInstallmentMeta,
+} from "./CommitmentsAndTaxesTab";
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import type {
@@ -57,7 +60,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (res.ok) {
-      const next = (await res.json()) as BootstrapPayload & { lastActionMeta?: UndoPaidMeta };
+      const next = (await res.json()) as BootstrapPayload & {
+        lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta;
+      };
       if (next && next.settings) {
         setData(next);
       }
@@ -238,7 +243,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 }}
                 onMarkProvisionPaid={async (id) => {
                   const res = await mutate("/api/recurring", "PATCH", { id, action: "mark_paid" });
-                  return res.meta;
+                  return (res.meta as UndoPaidMeta | null) ?? null;
                 }}
                 onUndoMarkProvisionPaid={async (meta) => {
                   await mutate("/api/recurring", "PATCH", {
@@ -312,11 +317,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "commitments" && (
               <CommitmentsAndTaxesTab
                 data={data}
+                onOpenQuickExpense={() => setQuickOpen(true)}
                 onPayInstallment={async (id, amount) => {
-                  await mutate("/api/commitments", "PATCH", {
+                  const res = await mutate("/api/commitments", "PATCH", {
                     id,
                     action: "pay_installment",
                     payment_amount: amount,
+                  });
+                  return (res.meta as UndoInstallmentMeta | null) ?? null;
+                }}
+                onUnpayInstallment={async (payload) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    action: "unpay_installment",
+                    ...payload,
+                  });
+                }}
+                onUpdateCommitment={async (payload) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    action: "update",
+                    ...payload,
                   });
                 }}
                 onRenegotiate={async (payload) => {

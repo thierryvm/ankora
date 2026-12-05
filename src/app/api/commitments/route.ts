@@ -29,9 +29,13 @@ const CreateCommitmentSchema = z.object({
 
 const PatchCommitmentSchema = z.object({
   id: z.string().uuid(),
-  action: z.enum(["pay_installment", "renegotiate", "update", "toggle_month_paid"]),
+  action: z.enum(["pay_installment", "unpay_installment", "renegotiate", "update", "toggle_month_paid"]),
   year_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   payment_amount: z.number().positive().optional(),
+  undo_transaction_id: z.string().uuid().nullable().optional(),
+  title: z.string().min(1).max(100).optional(),
+  creditor: z.string().min(1).max(100).optional(),
+  total_initial: z.number().min(0).optional(),
   remaining_balance: z.number().min(0).optional(),
   review_date: z.string().nullable().optional(),
   notes: z.string().max(400).optional(),
@@ -175,10 +179,12 @@ export async function PATCH(request: Request) {
           ]);
         }
 
+        let createdTxId: string | null = null;
         if (paidAmount > 0) {
-          await pool.query(
+          const txIns = await pool.query(
             `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
-             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, CURRENT_DATE, $5)`,
+             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, CURRENT_DATE, $5)
+             RETURNING id`,
             [
               `${commitment.title} — ${commitment.creditor}`,
               paidAmount,
@@ -187,6 +193,49 @@ export async function PATCH(request: Request) {
               "Mensualité enregistrée depuis Ankora",
             ]
           );
+          createdTxId = txIns.rows[0]?.id ?? null;
+        }
+        const payload = await loadBootstrapData();
+        return NextResponse.json({
+          ...payload,
+          lastActionMeta: {
+            type: "pay_installment",
+            commitmentId: body.id,
+            title: commitment.title,
+            paidAmount,
+            createdTransactionId: createdTxId,
+          },
+        });
+      } else if (body.action === "unpay_installment") {
+        const phasesRes = await pool.query(
+          "SELECT * FROM commitment_phases WHERE commitment_id = $1 ORDER BY phase_order DESC",
+          [body.id]
+        );
+        const lastPaidPhase = phasesRes.rows.find((p) => Number(p.months_paid) > 0);
+        const refundAmount = round2(
+          body.payment_amount ?? (lastPaidPhase ? Number(lastPaidPhase.monthly_amount) : 0)
+        );
+        const nextRemaining = round2(
+          Math.min(Number(commitment.total_initial), Number(commitment.remaining_balance) + refundAmount)
+        );
+        await pool.query(
+          "UPDATE commitments SET remaining_balance = $1, status = 'active' WHERE id = $2",
+          [nextRemaining, body.id]
+        );
+        if (lastPaidPhase) {
+          await pool.query(
+            "UPDATE commitment_phases SET months_paid = GREATEST(0, months_paid - 1) WHERE id = $1",
+            [lastPaidPhase.id]
+          );
+        }
+        if (commitment.account_id && refundAmount > 0) {
+          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+            refundAmount,
+            commitment.account_id,
+          ]);
+        }
+        if (body.undo_transaction_id) {
+          await pool.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
         }
       } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
         const nextRemaining = body.remaining_balance ?? Number(commitment.remaining_balance);
@@ -222,14 +271,20 @@ export async function PATCH(request: Request) {
       } else {
         await pool.query(
           `UPDATE commitments
-           SET remaining_balance = COALESCE($1, remaining_balance),
-               review_date = COALESCE($2, review_date),
-               notes = COALESCE($3, notes),
-               status = COALESCE($4, status)
-           WHERE id = $5`,
+           SET title = COALESCE($1, title),
+               creditor = COALESCE($2, creditor),
+               total_initial = COALESCE($3, total_initial),
+               remaining_balance = COALESCE($4, remaining_balance),
+               review_date = $5,
+               notes = COALESCE($6, notes),
+               status = COALESCE($7, status)
+           WHERE id = $8`,
           [
+            body.title ?? null,
+            body.creditor ?? null,
+            body.total_initial ?? null,
             body.remaining_balance ?? null,
-            body.review_date ?? null,
+            body.review_date === undefined ? commitment.review_date : body.review_date,
             body.notes ?? null,
             body.status ?? null,
             body.id,
@@ -253,9 +308,10 @@ export async function PATCH(request: Request) {
           if (activePhase) activePhase.months_paid = Math.min(activePhase.months_count, activePhase.months_paid + 1);
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc) acc.balance = round2(acc.balance - paidAmount);
-          if (paidAmount > 0) {
+          const createdTxId = paidAmount > 0 ? randomUUID() : null;
+          if (paidAmount > 0 && createdTxId) {
             store.transactions.unshift({
-              id: randomUUID(),
+              id: createdTxId,
               title: `${commitment.title} — ${commitment.creditor}`,
               amount: paidAmount,
               kind: "expense",
@@ -269,6 +325,30 @@ export async function PATCH(request: Request) {
               is_provision_transfer: false,
               notes: "Mensualité enregistrée depuis Ankora",
             });
+          }
+          const payload = await loadBootstrapData();
+          return NextResponse.json({
+            ...payload,
+            lastActionMeta: {
+              type: "pay_installment",
+              commitmentId: body.id,
+              title: commitment.title,
+              paidAmount,
+              createdTransactionId: createdTxId,
+            },
+          });
+        } else if (body.action === "unpay_installment") {
+          const lastPaidPhase = [...commitment.phases].reverse().find((p) => p.months_paid > 0);
+          const refund = round2(body.payment_amount ?? lastPaidPhase?.monthly_amount ?? 0);
+          commitment.remaining_balance = round2(
+            Math.min(commitment.total_initial, commitment.remaining_balance + refund)
+          );
+          commitment.status = "active";
+          if (lastPaidPhase) lastPaidPhase.months_paid = Math.max(0, lastPaidPhase.months_paid - 1);
+          const acc = store.accounts.find((a) => a.id === commitment.account_id);
+          if (acc) acc.balance = round2(acc.balance + refund);
+          if (body.undo_transaction_id) {
+            store.transactions = store.transactions.filter((t) => t.id !== body.undo_transaction_id);
           }
         } else if (body.action === "renegotiate" && body.phases) {
           if (body.remaining_balance !== undefined) commitment.remaining_balance = body.remaining_balance;
@@ -286,6 +366,9 @@ export async function PATCH(request: Request) {
             is_balloon_balance: p.is_balloon_balance,
           }));
         } else {
+          if (body.title !== undefined) commitment.title = body.title;
+          if (body.creditor !== undefined) commitment.creditor = body.creditor;
+          if (body.total_initial !== undefined) commitment.total_initial = body.total_initial;
           if (body.remaining_balance !== undefined) commitment.remaining_balance = body.remaining_balance;
           if (body.review_date !== undefined) commitment.review_date = body.review_date;
           if (body.notes !== undefined) commitment.notes = body.notes;

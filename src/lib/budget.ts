@@ -7,6 +7,7 @@ import type {
   Frequency,
   MonthlySummary,
   RecurringItem,
+  UpcomingAlert,
 } from "./types";
 
 export interface TaxCategoryMeta {
@@ -373,4 +374,61 @@ export function computeAnnualProjection(
   }
 
   return projections;
+}
+
+export function computeUpcomingAlerts(
+  recurringItems: RecurringItem[],
+  commitments: Commitment[]
+): UpcomingAlert[] {
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const alerts: UpcomingAlert[] = [];
+
+  for (const item of recurringItems) {
+    if (!item.active || item.kind !== "smoothed_provision" || !item.next_due_date) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.next_due_date)) continue;
+    const [y, m, d] = item.next_due_date.split("-").map(Number);
+    const targetTime = new Date(y, m - 1, d).getTime();
+    const daysUntil = Math.round((targetTime - todayMidnight) / msPerDay);
+    if (daysUntil >= -7 && daysUntil <= 120) {
+      const missing = round2(Math.max(0, item.amount - item.provisioned_so_far));
+      alerts.push({
+        id: `due-${item.id}`,
+        kind: "smoothed_due",
+        title: item.title,
+        dueDate: item.next_due_date,
+        daysUntil,
+        amount: item.amount,
+        provisionedSoFar: item.provisioned_so_far,
+        urgency: daysUntil <= 45 ? "soon" : "upcoming",
+        message:
+          missing > 0.5
+            ? `Pensez à rapatrier ${formatEur(item.amount)} vers votre compte principal (${formatEur(item.provisioned_so_far)} provisionnés, il manque ${formatEur(missing)}).`
+            : `Provision complète (${formatEur(item.provisioned_so_far)} prêts) : rapatriez ${formatEur(item.amount)} de l'épargne vers votre compte principal.`,
+      });
+    }
+  }
+
+  for (const com of commitments) {
+    if (com.status !== "active" || !com.review_date) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(com.review_date)) continue;
+    const [y, m, d] = com.review_date.split("-").map(Number);
+    const targetTime = new Date(y, m - 1, d).getTime();
+    const daysUntil = Math.round((targetTime - todayMidnight) / msPerDay);
+    if (daysUntil >= 0 && daysUntil <= 120) {
+      alerts.push({
+        id: `rev-${com.id}`,
+        kind: "commitment_review",
+        title: `Révision · ${com.title}`,
+        dueDate: com.review_date,
+        daysUntil,
+        amount: com.remaining_balance,
+        urgency: daysUntil <= 45 ? "soon" : "upcoming",
+        message: `Accord avec ${com.creditor} à renégocier avant le ${formatShortDate(com.review_date)} (solde : ${formatEur(com.remaining_balance)}).`,
+      });
+    }
+  }
+
+  return alerts.sort((a, b) => a.daysUntil - b.daysUntil);
 }

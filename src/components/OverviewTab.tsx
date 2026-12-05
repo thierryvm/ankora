@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowDownLeft,
+  BellRing,
   CheckCircle2,
   Sparkles,
   CalendarRange,
@@ -18,6 +19,7 @@ import { BottomSheet } from "./BottomSheet";
 import {
   computeAnnualProjection,
   computeMonthlySummary,
+  computeUpcomingAlerts,
   formatEur,
   formatShortDate,
   FREQUENCY_LABELS,
@@ -133,6 +135,11 @@ export function OverviewTab({
         data.commitments
       ),
     [data]
+  );
+
+  const upcomingAlerts = useMemo(
+    () => computeUpcomingAlerts(data.recurringItems, data.commitments).slice(0, 3),
+    [data.recurringItems, data.commitments]
   );
 
   const mainAccount = data.accounts.find((a) => a.role === "main") ?? data.accounts[0];
@@ -285,6 +292,105 @@ export function OverviewTab({
               ))}
             </div>
           </section>
+
+          {/* Alertes proactives d'échéances & rapatriements */}
+          {upcomingAlerts.length > 0 && (
+            <section className="apple-card border-[var(--gold)]/30 p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[11px] bg-[var(--gold-soft)] text-[var(--gold)]">
+                  <BellRing className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-[14px] font-semibold">Alertes & prochaines échéances</h2>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Anticipez vos rapatriements depuis l&apos;épargne avant le prélèvement
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {upcomingAlerts.map((alert) => {
+                  const repatriateKey = `repat-${alert.id}`;
+                  const done = Boolean(transferDone[repatriateKey]);
+                  const daysBadge =
+                    alert.daysUntil <= 0
+                      ? "Imminent"
+                      : alert.daysUntil === 1
+                        ? "Demain"
+                        : `Dans ${alert.daysUntil} j`;
+                  return (
+                    <div
+                      key={alert.id}
+                      className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[13px] font-semibold">{alert.title}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                alert.urgency === "soon"
+                                  ? "bg-[var(--gold-soft)] text-[var(--gold)]"
+                                  : "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                              }`}
+                            >
+                              {daysBadge} · {formatShortDate(alert.dueDate)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                            {alert.message}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
+                          {formatEur(alert.amount)}
+                        </span>
+                      </div>
+
+                      {alert.kind === "smoothed_due" && (
+                        <button
+                          type="button"
+                          disabled={busyTransfer === repatriateKey || done}
+                          onClick={async () => {
+                            setBusyTransfer(repatriateKey);
+                            try {
+                              await onExecuteTransfer({
+                                title: `Rapatriement provision · ${alert.title}`,
+                                amount: alert.amount,
+                                fromAccountId: savingsAccount?.id ?? null,
+                                toAccountId: mainAccount?.id ?? null,
+                                isProvision: false,
+                                fundAllProvisions: false,
+                                notes: `Préparation échéance du ${formatShortDate(alert.dueDate)}`,
+                              });
+                              setTransferDone((prev) => ({ ...prev, [repatriateKey]: true }));
+                            } finally {
+                              setBusyTransfer(null);
+                            }
+                          }}
+                          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-[11px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-60"
+                        >
+                          {done ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Rapatrié vers{" "}
+                              {mainAccount?.name ?? "Principal"}
+                            </>
+                          ) : busyTransfer === repatriateKey ? (
+                            "Transfert..."
+                          ) : (
+                            <>
+                              <ArrowDownLeft className="h-3.5 w-3.5" /> Rapatrier{" "}
+                              {formatEur(alert.amount)} ({savingsAccount?.name ?? "Épargne"} →{" "}
+                              {mainAccount?.name ?? "Principal"})
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* 3 Tuiles KPI raffinées */}
           <div className="grid grid-cols-3 gap-3">
