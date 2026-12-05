@@ -3,23 +3,26 @@
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
+  ArrowDownLeft,
   CheckCircle2,
   Sparkles,
   CalendarRange,
   AlertTriangle,
-  Wallet,
   PiggyBank,
   CreditCard,
   Plus,
+  ChevronRight,
 } from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
 import {
   computeAnnualProjection,
   computeMonthlySummary,
   formatEur,
   formatShortDate,
+  FREQUENCY_LABELS,
 } from "@/lib/budget";
 import { getCategoryMeta } from "@/lib/smart-categories";
-import type { BootstrapPayload } from "@/lib/types";
+import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 
 interface OverviewTabProps {
   data: BootstrapPayload;
@@ -43,6 +46,7 @@ export function OverviewTab({
   onNavigate,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual">("monthly");
+  const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
   const [transferDone, setTransferDone] = useState<Record<string, boolean>>({});
 
@@ -446,31 +450,50 @@ export function OverviewTab({
           </section>
 
           <section className="apple-card divide-y divide-[var(--border-subtle)] overflow-hidden">
+            <div className="px-4 py-3 text-[12px] text-[var(--text-secondary)]">
+              Touchez un mois pour ouvrir sa cascade détaillée et les virements à prévoir.
+            </div>
             {annualProjection.map((m) => (
-              <div key={m.yearMonth} className="p-4">
+              <button
+                key={m.yearMonth}
+                type="button"
+                onClick={() => setSelectedAnnualMonth(m)}
+                className="block w-full p-4 text-left transition hover:bg-[var(--bg-card-hover)] active:bg-[var(--bg-card-hover)]"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-12 items-center justify-center rounded-[12px] bg-[var(--bg-control)] text-[12px] font-semibold">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-13 shrink-0 items-center justify-center rounded-[12px] bg-[var(--bg-control)] text-[12px] font-semibold">
                       {m.monthLabel}
                     </span>
-                    <div>
-                      <p className="text-[14px] font-semibold tabular-nums">
-                        Vie courante :{" "}
-                        <span className="text-[var(--blue)]">{formatEur(m.remainingForDaily)}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-[14px] font-semibold">
+                          Reste à vivre :{" "}
+                          <span className="text-[var(--blue)] tabular-nums">
+                            {formatEur(m.remainingForDaily)}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-[var(--text-secondary)] tabular-nums">
+                        Total engagé : <strong className="text-[var(--text-primary)]">{formatEur(m.totalCommitted)}</strong>
+                        {" · "}Épargne : {formatEur(m.freeSavings)}
                       </p>
-                      <p className="text-[12px] text-[var(--text-secondary)] tabular-nums">
-                        Fixes {formatEur(m.fixedBills)} · Lissage {formatEur(m.smoothedTransfer)}
-                        {m.commitmentsDue > 0 ? ` · SPF/Crédits ${formatEur(m.commitmentsDue)}` : ""}
+                      <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                        Fixes {formatEur(m.fixedBills)} + Lissage {formatEur(m.smoothedTransfer)}
+                        {m.commitmentsDue > 0 ? ` + SPF ${formatEur(m.commitmentsDue)}` : ""}
                       </p>
                     </div>
                   </div>
-                  <Wallet className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                 </div>
 
                 {m.annualBillsDueCount > 0 && (
-                  <div className="mt-2.5 rounded-[12px] bg-[var(--brand-soft)] px-3 py-2 text-[12px] text-[var(--brand-strong)]">
-                    Échéance couverte par votre lissage ({formatEur(m.annualBillsDueAmount)}) :{" "}
-                    {m.annualBillsNames.join(", ")}
+                  <div className="mt-2.5 flex items-start gap-2 rounded-[12px] bg-[var(--brand-soft)] px-3 py-2 text-[12px] text-[var(--brand-strong)]">
+                    <ArrowDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      <strong>À rapatrier de l&apos;épargne : {formatEur(m.annualBillsDueAmount)}</strong>{" "}
+                      (pour payer {m.annualBillsNames.join(" + ")} sans toucher au budget du mois)
+                    </span>
                   </div>
                 )}
 
@@ -480,9 +503,145 @@ export function OverviewTab({
                     <span>{m.balloonReviewAlerts.join(" · ")}</span>
                   </div>
                 )}
-              </div>
+              </button>
             ))}
           </section>
+
+          {/* BottomSheet Détail complet d'un mois de la vue annuelle */}
+          <BottomSheet
+            open={Boolean(selectedAnnualMonth)}
+            onClose={() => setSelectedAnnualMonth(null)}
+            title={selectedAnnualMonth ? `Détail — ${selectedAnnualMonth.fullMonthLabel}` : ""}
+            subtitle="Cascade complète, virements et rapatriements prévus"
+          >
+            {selectedAnnualMonth && (
+              <div className="space-y-4">
+                {/* Cascade financière complète */}
+                <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                  <p className="mb-3 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Équilibre du mois
+                  </p>
+                  <div className="space-y-2 text-[14px] tabular-nums">
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Rentrées mensuelles</span>
+                      <span className="font-semibold text-[var(--green)]">
+                        +{formatEur(selectedAnnualMonth.income)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Factures mensuelles fixes</span>
+                      <span>−{formatEur(selectedAnnualMonth.fixedBills)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">
+                        Effort lissé (vers {savingsAccount?.name ?? "Épargne"})
+                      </span>
+                      <span className="text-[var(--brand-strong)]">
+                        −{formatEur(selectedAnnualMonth.smoothedTransfer)}
+                      </span>
+                    </div>
+                    {selectedAnnualMonth.commitmentsDue > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-[var(--text-secondary)]">Engagements (SPF / crédits)</span>
+                        <span className="text-[var(--gold)]">
+                          −{formatEur(selectedAnnualMonth.commitmentsDue)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-[var(--border-subtle)] pt-2 font-semibold">
+                      <span>Total des charges engagées</span>
+                      <span>−{formatEur(selectedAnnualMonth.totalCommitted)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Épargne libre prévue</span>
+                      <span className="text-[var(--green)]">
+                        −{formatEur(selectedAnnualMonth.freeSavings)}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-2.5">
+                      <span className="font-semibold">
+                        Reste à vivre ({dailyAccount?.name ?? "Revolut"})
+                      </span>
+                      <span className="text-[20px] font-bold text-[var(--blue)]">
+                        {formatEur(selectedAnnualMonth.remainingForDaily)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Virements à faire ce mois-là */}
+                <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                  <p className="mb-2.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Mouvements entre comptes ce mois-ci
+                  </p>
+                  <div className="space-y-2.5 text-[13px] tabular-nums">
+                    <div className="flex items-center justify-between rounded-[12px] bg-[var(--bg-elevated)] px-3 py-2.5">
+                      <span>
+                        {mainAccount?.name ?? "Principal"} → {savingsAccount?.name ?? "Épargne"}
+                      </span>
+                      <strong className="text-[var(--green)]">
+                        {formatEur(selectedAnnualMonth.transferToSavings)}
+                      </strong>
+                    </div>
+                    <div className="flex items-center justify-between rounded-[12px] bg-[var(--bg-elevated)] px-3 py-2.5">
+                      <span>
+                        {mainAccount?.name ?? "Principal"} → {dailyAccount?.name ?? "Revolut"}
+                      </span>
+                      <strong className="text-[var(--blue)]">
+                        {formatEur(selectedAnnualMonth.remainingForDaily)}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Factures annuelles/trimestrielles à payer ce mois -> Rapatriement depuis l'épargne */}
+                {selectedAnnualMonth.annualBillsDetails.length > 0 && (
+                  <div className="rounded-[18px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[13px] font-semibold text-[var(--brand-strong)]">
+                        Rapatriement depuis {savingsAccount?.name ?? "Épargne"}
+                      </p>
+                      <span className="text-[16px] font-bold text-[var(--brand-strong)] tabular-nums">
+                        {formatEur(selectedAnnualMonth.annualBillsDueAmount)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
+                      Votre effort lissé reste toujours à{" "}
+                      <strong className="text-[var(--text-primary)]">
+                        {formatEur(selectedAnnualMonth.smoothedTransfer)}/mois
+                      </strong>
+                      . Comme ces factures tombent ce mois-ci, rapatriez simplement leur montant depuis
+                      votre poche provisions vers {mainAccount?.name ?? "votre compte principal"} pour
+                      les régler :
+                    </p>
+                    <div className="mt-2.5 space-y-1.5">
+                      {selectedAnnualMonth.annualBillsDetails.map((b, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center justify-between rounded-[10px] bg-[var(--bg-card)]/70 px-3 py-2 text-[13px]"
+                        >
+                          <span>
+                            {b.title}{" "}
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              ({FREQUENCY_LABELS[b.frequency]})
+                            </span>
+                          </span>
+                          <strong className="tabular-nums">{formatEur(b.amount)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedAnnualMonth.balloonReviewAlerts.length > 0 && (
+                  <div className="rounded-[18px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] p-4 text-[13px] text-[var(--gold)]">
+                    <p className="font-semibold">Alerte d&apos;engagement à réviser</p>
+                    <p className="mt-1">{selectedAnnualMonth.balloonReviewAlerts.join(" · ")}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </BottomSheet>
         </div>
       )}
     </div>

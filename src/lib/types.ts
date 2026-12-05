@@ -134,14 +134,19 @@ export interface MonthlySummary {
 export interface AnnualMonthProjection {
   monthIndex: number; // 0..11
   monthLabel: string;
+  fullMonthLabel: string;
   yearMonth: string;
   income: number;
   fixedBills: number;
   smoothedTransfer: number;
   commitmentsDue: number;
+  totalCommitted: number;
+  freeSavings: number;
+  transferToSavings: number;
   annualBillsDueCount: number;
   annualBillsDueAmount: number;
   annualBillsNames: string[];
+  annualBillsDetails: { title: string; amount: number; frequency: Frequency }[];
   balloonReviewAlerts: string[];
   remainingForDaily: number;
 }
