@@ -10,6 +10,7 @@ import {
   Anchor,
   CheckCircle2,
   RotateCcw,
+  HelpCircle,
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
@@ -21,6 +22,7 @@ import {
 } from "./CommitmentsAndTaxesTab";
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
+import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
 import { LiquidGlassDock } from "./LiquidGlassDock";
 import type {
   AccountRole,
@@ -43,6 +45,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [recentTxToast, setRecentTxToast] = useState<{
     id: string;
     label: string;
@@ -150,6 +153,14 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             >
               <Plus className="h-4 w-4 stroke-[2.5]" /> Nouvelle opération
             </button>
+
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" /> Guide interactif
+            </button>
           </div>
 
           <button
@@ -200,14 +211,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setProfileOpen(true)}
-                aria-label="Ouvrir le profil"
-                className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
-              >
-                {initials}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  aria-label="Ouvrir le guide interactif"
+                  title="Guide interactif & Aide"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] text-[var(--text-secondary)] transition hover:text-[var(--brand-strong)] active:scale-95"
+                >
+                  <HelpCircle className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  aria-label="Ouvrir le profil"
+                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
+                >
+                  {initials}
+                </button>
+              </div>
             </div>
           </header>
 
@@ -470,10 +492,22 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
       />
 
+      {/* BottomSheet Guide interactif & Aide */}
+      <InteractiveGuideSheet
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenQuickExpense={() => setQuickOpen(true)}
+      />
+
       {/* BottomSheet Profil, Sécurité & Réglages */}
       <ProfileSheet
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
+        onOpenGuide={() => {
+          setProfileOpen(false);
+          setGuideOpen(true);
+        }}
         data={data}
         onUpdateSettings={async (patch: {
           app_name?: string;

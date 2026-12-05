@@ -321,17 +321,21 @@ export function CommitmentsAndTaxesTab({
   }, [data.transactions, taxYear]);
 
   const exportTaxCsv = () => {
+    const sanitizeCsvCell = (val: string) => {
+      const cleaned = val.replace(/[\r\n;]+/g, " ").trim();
+      return /^[=+\-@\t]/.test(cleaned) ? `'${cleaned}` : cleaned;
+    };
     const header = "Date;Catégorie Tax-on-web;Code;Libellé;Montant (EUR);Justificatif;Note";
     const rows = taxData.yearTxs.map((tx) => {
       const meta = TAX_CATEGORIES.find((c) => c.code === tx.tax_category);
       return [
-        tx.occurred_on,
-        meta?.label ?? tx.tax_category ?? "",
-        meta?.taxOnWebCode ?? "",
-        tx.title.replace(/;/g, ","),
+        sanitizeCsvCell(tx.occurred_on),
+        sanitizeCsvCell(meta?.label ?? tx.tax_category ?? ""),
+        sanitizeCsvCell(meta?.taxOnWebCode ?? ""),
+        sanitizeCsvCell(tx.title),
         tx.amount.toFixed(2).replace(".", ","),
-        tx.receipt_label ?? "",
-        tx.notes.replace(/;/g, ","),
+        sanitizeCsvCell(tx.receipt_label ?? ""),
+        sanitizeCsvCell(tx.notes),
       ].join(";");
     });
     const blob = new Blob(["\uFEFF" + [header, ...rows].join("\n")], {

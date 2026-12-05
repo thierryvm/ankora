@@ -8,7 +8,34 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
+import { hashSessionToken } from "@/lib/crypto";
 import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+
+// Protection anti-brute-force (fenêtre glissante 15 min, max 12 essais par IP)
+const authAttempts = new Map<string, number[]>();
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_AUTH_ATTEMPTS = 12;
+
+function isRateLimited(request: Request): boolean {
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "local";
+  const now = Date.now();
+  const recent = (authAttempts.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= MAX_AUTH_ATTEMPTS) {
+    authAttempts.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  authAttempts.set(ip, recent);
+  return false;
+}
+
+function isSecureRequest(request: Request): boolean {
+  const proto = request.headers.get("x-forwarded-proto") || "";
+  return proto === "https" || request.url.startsWith("https://");
+}
 
 const RegisterSchema = z.object({
   action: z.literal("register"),
@@ -51,12 +78,16 @@ export async function POST(request: Request) {
       LogoutSchema.parse(raw);
       const token = await getSessionCookie();
       if (token && (await isDatabaseReady())) {
-        await getPool().query("DELETE FROM user_sessions WHERE token = $1", [token]);
+        await getPool().query("DELETE FROM user_sessions WHERE token = $1 OR token = $2", [
+          hashSessionToken(token),
+          token,
+        ]);
       }
       const res = NextResponse.json({ ok: true });
       res.cookies.set(SESSION_COOKIE_NAME, "", {
         httpOnly: true,
         sameSite: "lax",
+        secure: isSecureRequest(request),
         path: "/",
         maxAge: 0,
       });
@@ -64,10 +95,17 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "register") {
+      if (isRateLimited(request)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+          { status: 429 }
+        );
+      }
       const body = RegisterSchema.parse(raw);
       const email = body.email.trim().toLowerCase();
       const pwHash = hashPassword(body.password);
       const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
 
       if (await isDatabaseReady()) {
@@ -82,7 +120,7 @@ export async function POST(request: Request) {
         );
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-          [token, inserted.rows[0].id, expires]
+          [tokenHash, inserted.rows[0].id, expires]
         );
       } else {
         const store = getMemoryStore();
@@ -101,6 +139,7 @@ export async function POST(request: Request) {
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
+        secure: isSecureRequest(request),
         path: "/",
         expires,
       });
@@ -108,9 +147,16 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "login") {
+      if (isRateLimited(request)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives de connexion. Réessayez dans quelques minutes." },
+          { status: 429 }
+        );
+      }
       const body = LoginSchema.parse(raw);
       const email = body.email.trim().toLowerCase();
       const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
 
       if (await isDatabaseReady()) {
@@ -120,9 +166,10 @@ export async function POST(request: Request) {
         if (!userRow || !verifyPassword(body.password, userRow.password_hash)) {
           return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
         }
+        await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-          [token, userRow.id, expires]
+          [tokenHash, userRow.id, expires]
         );
       } else {
         const store = getMemoryStore();
@@ -136,6 +183,7 @@ export async function POST(request: Request) {
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
+        secure: isSecureRequest(request),
         path: "/",
         expires,
       });
@@ -150,8 +198,8 @@ export async function POST(request: Request) {
         let userId: string | null = null;
         if (token) {
           const sRes = await pool.query(
-            "SELECT user_id FROM user_sessions WHERE token = $1 AND expires_at > NOW()",
-            [token]
+            "SELECT user_id FROM user_sessions WHERE (token = $1 OR token = $2) AND expires_at > NOW()",
+            [hashSessionToken(token), token]
           );
           userId = sRes.rows[0]?.user_id ?? null;
         }
