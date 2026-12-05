@@ -338,9 +338,9 @@ export function BillsAndSmoothingTab({
         </div>
       )}
 
-      {/* En-tête + Navigateur de mois Apple */}
+      {/* En-tête + Navigateur de mois Apple Glass */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
+        <div className="apple-card flex items-center gap-1 rounded-full px-2 py-1">
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
@@ -773,20 +773,20 @@ export function BillsAndSmoothingTab({
         </div>
       </section>
 
-      {/* BottomSheet d'ajout OU d'édition complète */}
+      {/* BottomSheet d'ajout OU d'édition complète — harmonisé Apple Liquid Glass */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={editingItem ? `Modifier « ${editingItem.title} »` : "Ajouter un flux récurrent"}
         subtitle={
           editingItem
-            ? "Ajustez librement le montant, la date d'échéance ou la cagnotte déjà provisionnée"
+            ? "Ajustez le montant, la date d'échéance ou la cagnotte provisionnée"
             : "Rentrée, facture mensuelle ou charge à lisser"
         }
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {!editingItem && (
-            <div className="grid grid-cols-3 rounded-[14px] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
+            <div className="apple-segmented grid grid-cols-3 text-[12px] font-semibold">
               {(
                 [
                   { id: "smoothed_provision", label: "À lisser" },
@@ -798,10 +798,10 @@ export function BillsAndSmoothingTab({
                   key={opt.id}
                   type="button"
                   onClick={() => setKind(opt.id)}
-                  className={`rounded-[10px] py-2 transition ${
+                  className={`rounded-[12px] py-2 transition ${
                     kind === opt.id
-                      ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-                      : "text-[var(--text-secondary)]"
+                      ? "apple-segmented-active"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
                   {opt.label}
@@ -810,54 +810,76 @@ export function BillsAndSmoothingTab({
             </div>
           )}
 
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Nom</label>
-            <input
-              type="text"
-              required
-              placeholder={
-                kind === "smoothed_provision"
-                  ? "Ex. Taxe voiture, Assurance habitation..."
-                  : kind === "income"
-                    ? "Ex. Salaire net, Allocations..."
-                    : "Ex. Loyer, Internet..."
-              }
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
-          </div>
-
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Montant (€)</label>
+          {/* Zone Montant héro Apple */}
+          <div className="apple-hero p-4 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              {kind === "smoothed_provision"
+                ? "Montant de la facture (cycle complet)"
+                : kind === "income"
+                  ? "Montant de la rentrée"
+                  : "Montant mensuel"}
+            </p>
+            <div className="mt-1 flex items-center justify-center gap-1">
               <input
                 type="text"
                 inputMode="decimal"
                 required
-                placeholder="300,00"
+                placeholder="0,00"
                 value={amountStr}
                 onChange={(e) => setAmountStr(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                className="display-figure w-44 bg-transparent text-center text-[38px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              <span className="text-[22px] font-semibold text-[var(--text-muted)]">€</span>
+            </div>
+
+            {kind === "smoothed_provision" && previewMonthly !== null && (
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/30 bg-[var(--brand-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--brand-strong)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Effort lissé : <span className="tabular-nums">{formatEur(previewMonthly)} / mois</span>
+              </div>
+            )}
+          </div>
+
+          {/* Carte Identification & Rythme */}
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Nom</label>
+              <input
+                type="text"
+                required
+                placeholder={
+                  kind === "smoothed_provision"
+                    ? "Ex. Taxe voiture, Assurance habitation..."
+                    : kind === "income"
+                      ? "Ex. Salaire net, Allocations..."
+                      : "Ex. Loyer, Internet..."
+                }
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
 
             {kind === "smoothed_provision" ? (
-              <div className="space-y-1">
-                <label className="text-[12px] text-[var(--text-secondary)]">Fréquence</label>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Fréquence de facturation
+                </label>
                 <AppleSelect
                   value={frequency}
                   onChange={(v) => setFrequency(v as Frequency)}
                   options={[
-                    { value: "annual", label: "Annuel (÷ 12)" },
-                    { value: "semiannual", label: "Semestriel (÷ 6)" },
-                    { value: "quarterly", label: "Trimestriel (÷ 3)" },
+                    { value: "annual", label: "Annuel (÷ 12 mois)" },
+                    { value: "semiannual", label: "Semestriel (÷ 6 mois)" },
+                    { value: "quarterly", label: "Trimestriel (÷ 3 mois)" },
                   ]}
                 />
               </div>
             ) : (
               <div className="space-y-1.5">
-                <label className="text-[12px] text-[var(--text-secondary)]">Jour du mois</label>
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Jour de prélèvement
+                </label>
                 <AppleDayOfMonthPicker
                   value={Number(dueDay) || 1}
                   onChange={(d) => setDueDay(String(d))}
@@ -866,20 +888,11 @@ export function BillsAndSmoothingTab({
             )}
           </div>
 
-          {kind === "smoothed_provision" && previewMonthly !== null && (
-            <div className="flex items-center gap-2 rounded-[14px] bg-[var(--brand-soft)] px-3.5 py-2.5 text-[13px] text-[var(--brand-strong)]">
-              <Sparkles className="h-4 w-4 shrink-0" />
-              <span>
-                Effort mensuel lissé :{" "}
-                <strong className="tabular-nums">{formatEur(previewMonthly)} / mois</strong>
-              </span>
-            </div>
-          )}
-
+          {/* Carte Provisionnement & Échéance (pour les charges lissées) */}
           {kind === "smoothed_provision" && (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[12px] text-[var(--text-secondary)]">
+            <div className="apple-card space-y-3.5 p-4">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
                   Prochaine date d&apos;échéance
                 </label>
                 <AppleDatePicker
@@ -889,24 +902,27 @@ export function BillsAndSmoothingTab({
                   allowClear
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-[12px] text-[var(--text-secondary)]">
-                  Montant déjà provisionné (€) — corrigeable manuellement
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Montant déjà provisionné sur l&apos;épargne (€)
                 </label>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={provisionedStr}
                   onChange={(e) => setProvisionedStr(e.target.value)}
-                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                  className="apple-input w-full px-3.5 py-2.5 text-[15px] font-semibold tabular-nums"
                 />
               </div>
             </div>
           )}
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Catégorie</label>
+          {/* Carte Catégorie, Fiscalité & Note */}
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Catégorie
+              </label>
               <input
                 type="text"
                 value={category}
@@ -914,8 +930,11 @@ export function BillsAndSmoothingTab({
                 className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Impôts (optionnel)</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Étiquette impôts (optionnel)
+              </label>
               <AppleSelect
                 value={taxCategory}
                 onChange={setTaxCategory}
@@ -929,23 +948,25 @@ export function BillsAndSmoothingTab({
                 ]}
               />
             </div>
-          </div>
 
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Note</label>
-            <input
-              type="text"
-              placeholder="Indication utile..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Note ou indication
+              </label>
+              <input
+                type="text"
+                placeholder="Ex. Prélèvement automatique, référence..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full rounded-[16px] bg-[var(--brand)] py-3.5 text-[15px] font-semibold text-white transition active:scale-[0.98] disabled:opacity-60"
+            className="apple-btn-primary w-full rounded-[16px] py-3.5 text-[15px] font-semibold disabled:opacity-60"
           >
             {saving
               ? "Enregistrement..."

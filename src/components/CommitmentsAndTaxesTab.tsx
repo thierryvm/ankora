@@ -678,71 +678,87 @@ export function CommitmentsAndTaxesTab({
         subtitle="Corrigez librement le solde, les montants, la date ou vos notes"
       >
         <form onSubmit={handleSaveEdit} className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Intitulé</label>
-            <input
-              type="text"
-              required
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Organisme / Créancier</label>
-            <input
-              type="text"
-              value={editCreditor}
-              onChange={(e) => setEditCreditor(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Montant initial (€)</label>
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Intitulé</label>
               <input
                 type="text"
-                inputMode="decimal"
                 required
-                value={editInitial}
-                onChange={(e) => setEditInitial(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Solde restant exact (€)</label>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Organisme / Créancier
+              </label>
               <input
                 type="text"
-                inputMode="decimal"
-                required
-                value={editRemaining}
-                onChange={(e) => setEditRemaining(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] font-semibold tabular-nums"
+                value={editCreditor}
+                onChange={(e) => setEditCreditor(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Montant initial (€)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={editInitial}
+                  onChange={(e) => setEditInitial(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Solde restant (€)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={editRemaining}
+                  onChange={(e) => setEditRemaining(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] font-semibold tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Date de révision
+              </label>
+              <AppleDatePicker
+                value={editReviewDate}
+                onChange={setEditReviewDate}
+                placeholder="Aucune date définie"
+                allowClear
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Notes / Référence
+              </label>
+              <textarea
+                rows={2}
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
               />
             </div>
           </div>
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Date de révision</label>
-            <AppleDatePicker
-              value={editReviewDate}
-              onChange={setEditReviewDate}
-              placeholder="Aucune date définie"
-              allowClear
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Notes / Référence</label>
-            <textarea
-              rows={2}
-              value={editNotes}
-              onChange={(e) => setEditNotes(e.target.value)}
-              className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
-            />
-          </div>
+
           <button
             type="submit"
             disabled={savingEdit}
-            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
+            className="apple-btn-primary w-full rounded-[15px] py-3.5 text-[15px] font-semibold"
           >
             {savingEdit ? "Enregistrement..." : "Enregistrer les corrections"}
           </button>
@@ -757,23 +773,26 @@ export function CommitmentsAndTaxesTab({
         subtitle={renegTarget ? `${renegTarget.title} — ${renegTarget.creditor}` : ""}
       >
         <form onSubmit={handleSaveRenegotiate} className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">
-              Solde total restant à répartir (€)
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              required
-              value={renegRemaining}
-              onChange={(e) => setRenegRemaining(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[16px] font-semibold tabular-nums"
-            />
+          <div className="apple-hero p-4 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              Solde total restant à répartir
+            </p>
+            <div className="mt-1 flex items-center justify-center gap-1">
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={renegRemaining}
+                onChange={(e) => setRenegRemaining(e.target.value)}
+                className="display-figure w-44 bg-transparent text-center text-[34px] font-bold text-[var(--text-primary)] focus:outline-none"
+              />
+              <span className="text-[20px] font-semibold text-[var(--text-muted)]">€</span>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
                 Nouvelle mensualité (€)
               </label>
               <input
@@ -786,7 +805,9 @@ export function CommitmentsAndTaxesTab({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] text-[var(--text-secondary)]">Nombre de mois</label>
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Nombre de mois
+              </label>
               <AppleNumberStepper
                 value={Number(renegMonths) || 6}
                 onChange={(v) => setRenegMonths(String(v))}
@@ -798,7 +819,7 @@ export function CommitmentsAndTaxesTab({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-[14px] bg-[var(--gold-soft)] px-3.5 py-2.5 text-[13px] text-[var(--gold)]">
+          <div className="flex items-center gap-2 rounded-[16px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-3.5 py-3 text-[13px] text-[var(--gold)]">
             <Sparkles className="h-4 w-4 shrink-0" />
             <span>
               {renegBalloonPreview > 0
@@ -807,32 +828,36 @@ export function CommitmentsAndTaxesTab({
             </span>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">
-              Date de prochaine révision (rappel)
-            </label>
-            <AppleDatePicker
-              value={renegReviewDate}
-              onChange={setRenegReviewDate}
-              placeholder="Choisir une date de révision"
-              allowClear
-            />
-          </div>
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Date de prochaine révision (rappel)
+              </label>
+              <AppleDatePicker
+                value={renegReviewDate}
+                onChange={setRenegReviewDate}
+                placeholder="Choisir une date de révision"
+                allowClear
+              />
+            </div>
 
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Note / référence dossier</label>
-            <textarea
-              rows={2}
-              value={renegNotes}
-              onChange={(e) => setRenegNotes(e.target.value)}
-              className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
-            />
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Note / référence dossier
+              </label>
+              <textarea
+                rows={2}
+                value={renegNotes}
+                onChange={(e) => setRenegNotes(e.target.value)}
+                className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={savingReneg}
-            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
+            className="apple-btn-primary w-full rounded-[15px] py-3.5 text-[15px] font-semibold"
           >
             {savingReneg ? "Mise à jour..." : "Enregistrer le nouvel accord"}
           </button>
@@ -847,21 +872,21 @@ export function CommitmentsAndTaxesTab({
         subtitle="Plan SPF Finances, crédit ou paiement échelonné"
       >
         <form onSubmit={handleCreateCommitment} className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Intitulé</label>
-            <input
-              type="text"
-              required
-              placeholder="Ex. Plan apurement SPF, Crédit travaux..."
-              value={cTitle}
-              onChange={(e) => setCTitle(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
-          </div>
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Intitulé</label>
+              <input
+                type="text"
+                required
+                placeholder="Ex. Plan apurement SPF, Crédit travaux..."
+                value={cTitle}
+                onChange={(e) => setCTitle(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
 
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Organisme</label>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Organisme</label>
               <input
                 type="text"
                 value={cCreditor}
@@ -869,8 +894,9 @@ export function CommitmentsAndTaxesTab({
                 className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Type</label>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Type</label>
               <AppleSelect
                 value={cType}
                 onChange={(v) => setCType(v as CommitmentType)}
@@ -883,71 +909,81 @@ export function CommitmentsAndTaxesTab({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Total dû (€)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                placeholder="4820"
-                value={cTotal}
-                onChange={(e) => setCTotal(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Total dû (€)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  placeholder="4820"
+                  value={cTotal}
+                  onChange={(e) => setCTotal(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Mensualité (€)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={cMonthly}
+                  onChange={(e) => setCMonthly(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Durée de l&apos;accord
+              </label>
+              <AppleNumberStepper
+                value={Number(cMonths) || 6}
+                onChange={(v) => setCMonths(String(v))}
+                min={1}
+                max={120}
+                unit="mois"
+                presets={[3, 6, 12, 24]}
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-[12px] text-[var(--text-secondary)]">Mensualité (€)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                required
-                value={cMonthly}
-                onChange={(e) => setCMonthly(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+          </div>
+
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Date de révision (si solde restant)
+              </label>
+              <AppleDatePicker
+                value={cReviewDate}
+                onChange={setCReviewDate}
+                placeholder="Choisir une date de révision"
+                allowClear
               />
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[12px] text-[var(--text-secondary)]">Durée de l&apos;accord</label>
-            <AppleNumberStepper
-              value={Number(cMonths) || 6}
-              onChange={(v) => setCMonths(String(v))}
-              min={1}
-              max={120}
-              unit="mois"
-              presets={[3, 6, 12, 24]}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">
-              Date de révision (si solde restant)
-            </label>
-            <AppleDatePicker
-              value={cReviewDate}
-              onChange={setCReviewDate}
-              placeholder="Choisir une date de révision"
-              allowClear
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[12px] text-[var(--text-secondary)]">Notes</label>
-            <input
-              type="text"
-              placeholder="Communication structurée, accord..."
-              value={cNotes}
-              onChange={(e) => setCNotes(e.target.value)}
-              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-            />
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Notes</label>
+              <input
+                type="text"
+                placeholder="Communication structurée, accord..."
+                value={cNotes}
+                onChange={(e) => setCNotes(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={savingNew}
-            className="apple-btn-primary w-full rounded-[14px] py-3.5 text-[15px] font-semibold"
+            className="apple-btn-primary w-full rounded-[15px] py-3.5 text-[15px] font-semibold"
           >
             {savingNew ? "Création..." : "Créer cet engagement"}
           </button>

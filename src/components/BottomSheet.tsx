@@ -33,7 +33,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
       onClick={onClose}
     >
       <div
-        className="animate-sheet relative flex h-[86dvh] max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[28px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl sm:h-[78dvh] sm:max-h-[760px] sm:rounded-[28px]"
+        className="animate-sheet apple-sheet relative flex h-[86dvh] max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[30px] sm:h-[78dvh] sm:max-h-[760px] sm:rounded-[30px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 justify-center pt-2.5 sm:hidden">
