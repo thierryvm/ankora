@@ -65,6 +65,7 @@ interface BillsAndSmoothingTabProps {
     title: string;
     amount: number;
     frequency: Frequency;
+    account_id: string | null;
     due_day: number;
     provisioned_so_far: number;
     next_due_date: string | null;
@@ -88,6 +89,18 @@ const MONTH_FR = [
   "Octobre",
   "Novembre",
   "Décembre",
+];
+
+const BELGIAN_INCOME_PRESETS = [
+  { label: "Salaire net", emoji: "💼", category: "Salaire" },
+  { label: "Solidaris (Mutuelle)", emoji: "🏥", category: "Mutuelle / Indemnités" },
+  { label: "Ethias", emoji: "🛡️", category: "Assurance / Indemnités" },
+  { label: "Mutualité Chrétienne", emoji: "🏥", category: "Mutuelle / Indemnités" },
+  { label: "Partenamut", emoji: "🏥", category: "Mutuelle / Indemnités" },
+  { label: "Allocations familiales", emoji: "👨‍👩‍👧", category: "Allocations" },
+  { label: "ONEM / Allocations", emoji: "📋", category: "Allocations" },
+  { label: "Pension", emoji: "🏦", category: "Pension" },
+  { label: "Revenu complémentaire", emoji: "✨", category: "Complément" },
 ];
 
 export function BillsAndSmoothingTab({
@@ -114,6 +127,7 @@ export function BillsAndSmoothingTab({
   const [title, setTitle] = useState("");
   const [amountStr, setAmountStr] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("annual");
+  const [accountId, setAccountId] = useState<string>("");
   const [dueDay, setDueDay] = useState("15");
   const [nextDueDate, setNextDueDate] = useState("");
   const [provisionedStr, setProvisionedStr] = useState("0");
@@ -201,12 +215,14 @@ export function BillsAndSmoothingTab({
   }, [monthlyBills, activeCommitments, smoothedItems, yearMonth]);
 
   const openCreateSheet = (presetKind: RecurringKind) => {
+    const defaultMain = data.accounts.find((a) => a.role === "main")?.id ?? data.accounts[0]?.id ?? "";
     setEditingItem(null);
     setKind(presetKind);
     setTitle("");
     setAmountStr("");
     setFrequency(presetKind === "smoothed_provision" ? "annual" : "monthly");
-    setDueDay("15");
+    setAccountId(defaultMain);
+    setDueDay(presetKind === "income" ? "1" : "15");
     setNextDueDate("");
     setProvisionedStr("0");
     setCategory(presetKind === "income" ? "Revenus" : "Impôts & Admin");
@@ -216,11 +232,13 @@ export function BillsAndSmoothingTab({
   };
 
   const openEditSheet = (item: RecurringItem) => {
+    const defaultMain = data.accounts.find((a) => a.role === "main")?.id ?? data.accounts[0]?.id ?? "";
     setEditingItem(item);
     setKind(item.kind);
     setTitle(item.title);
     setAmountStr(String(item.amount));
     setFrequency(item.frequency);
+    setAccountId(item.account_id ?? defaultMain);
     setDueDay(String(item.due_day));
     setNextDueDate(item.next_due_date ?? "");
     setProvisionedStr(String(item.provisioned_so_far));
@@ -260,6 +278,9 @@ export function BillsAndSmoothingTab({
     if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
 
     const parsedDueDay = Math.min(31, Math.max(1, Number(dueDay) || 1));
+    const effectiveFrequency: Frequency = kind === "fixed_bill" ? "monthly" : frequency;
+    const effectiveAccountId =
+      accountId || data.accounts.find((a) => a.role === "main")?.id || null;
 
     setSaving(true);
     try {
@@ -268,7 +289,8 @@ export function BillsAndSmoothingTab({
           id: editingItem.id,
           title: title.trim(),
           amount,
-          frequency: kind === "smoothed_provision" ? frequency : "monthly",
+          frequency: effectiveFrequency,
+          account_id: effectiveAccountId,
           due_day: parsedDueDay,
           provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
           next_due_date: nextDueDate || null,
@@ -277,14 +299,13 @@ export function BillsAndSmoothingTab({
           notes: notes.trim(),
         });
       } else {
-        const mainId = data.accounts.find((a) => a.role === "main")?.id ?? null;
         const savId = data.accounts.find((a) => a.role === "savings")?.id ?? null;
         await onCreateRecurring({
           title: title.trim(),
           kind,
           amount,
-          frequency: kind === "smoothed_provision" ? frequency : "monthly",
-          account_id: mainId,
+          frequency: effectiveFrequency,
+          account_id: effectiveAccountId,
           provision_account_id: kind === "smoothed_provision" ? savId : null,
           provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
           due_day: parsedDueDay,
@@ -303,7 +324,8 @@ export function BillsAndSmoothingTab({
   const previewMonthly = useMemo(() => {
     const a = Number(amountStr.replace(",", "."));
     if (!Number.isFinite(a) || a <= 0) return null;
-    return toMonthlyAmount(a, kind === "smoothed_provision" ? frequency : "monthly");
+    const effFreq: Frequency = kind === "fixed_bill" ? "monthly" : frequency;
+    return toMonthlyAmount(a, effFreq);
   }, [amountStr, frequency, kind]);
 
   return (
@@ -437,55 +459,106 @@ export function BillsAndSmoothingTab({
         </div>
       </section>
 
-      {/* Section 1 : Rentrées */}
+      {/* Section 1 : Rentrées multi-sources (Salaire, Solidaris, Ethias, etc.) */}
       <section className="apple-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-          <h3 className="text-[14px] font-semibold">Rentrées mensuelles</h3>
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold text-[var(--green)] tabular-nums">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+          <div className="min-w-0">
+            <h3 className="text-[14px] font-semibold">Rentrées mensuelles</h3>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {incomes.length > 0
+                ? `${incomes.length} source${incomes.length > 1 ? "s" : ""} · ${incomes.filter((i) => i.paid_months.includes(yearMonth)).length}/${incomes.length} reçue${incomes.length > 1 ? "s" : ""} ce mois`
+                : "Cumulez plusieurs sources (salaire, Solidaris, Ethias...)"}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-[14px] font-bold text-[var(--green)] tabular-nums">
               +{formatEur(incomes.reduce((s, i) => s + toMonthlyAmount(i.amount, i.frequency), 0))}
             </span>
             <button
               type="button"
               onClick={() => openCreateSheet("income")}
-              className="rounded-full bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]"
+              className="flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
             >
-              + Rentrée
+              <Plus className="h-3 w-3" /> Source
             </button>
           </div>
         </div>
         <div className="divide-y divide-[var(--border-subtle)]">
-          {incomes.map((inc) => (
-            <div key={inc.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-[14px] font-medium">{inc.title}</p>
-                <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                  Le {inc.due_day} du mois {inc.notes ? `· ${inc.notes}` : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="text-[14px] font-semibold text-[var(--green)] tabular-nums">
-                  +{formatEur(inc.amount)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openEditSheet(inc)}
-                  aria-label="Modifier"
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteRecurring(inc.id)}
-                  aria-label="Supprimer"
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
+          {incomes.length === 0 ? (
+            <div className="px-4 py-5 text-center text-[13px] text-[var(--text-secondary)]">
+              Aucune rentrée configurée. Ajoutez vos sources (salaire, mutuelle, indemnités…).
             </div>
-          ))}
+          ) : (
+            incomes.map((inc) => {
+              const isReceived = inc.paid_months.includes(yearMonth);
+              const targetAcc = data.accounts.find((a) => a.id === inc.account_id);
+              const monthlyEq = toMonthlyAmount(inc.amount, inc.frequency);
+              return (
+                <div key={inc.id} className="flex items-center gap-3 px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => onToggleRecurringPaid(inc.id, yearMonth)}
+                    aria-label={`Pointer ${inc.title} comme reçue`}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
+                      isReceived
+                        ? "border-[var(--green)] bg-[var(--green)] text-black"
+                        : "border-[var(--border-strong)] bg-transparent"
+                    }`}
+                  >
+                    {isReceived && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                  </button>
+
+                  <div
+                    className="min-w-0 flex-1 cursor-pointer"
+                    onClick={() => onToggleRecurringPaid(inc.id, yearMonth)}
+                  >
+                    <p className="truncate text-[14px] font-medium">
+                      {inc.title}
+                      {isReceived && (
+                        <span className="ml-1.5 rounded-full bg-[var(--green)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--green)]">
+                          Reçue
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-[12px] text-[var(--text-secondary)]">
+                      Le {inc.due_day} · {FREQUENCY_LABELS[inc.frequency]}
+                      {targetAcc ? ` · ${targetAcc.name}` : ""}
+                      {inc.notes ? ` · ${inc.notes}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <div className="text-right">
+                      <span className="block text-[14px] font-semibold text-[var(--green)] tabular-nums">
+                        +{formatEur(inc.amount)}
+                      </span>
+                      {inc.frequency !== "monthly" && (
+                        <span className="block text-[10px] text-[var(--text-muted)] tabular-nums">
+                          {formatEur(monthlyEq)}/mois
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditSheet(inc)}
+                      aria-label="Modifier"
+                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRecurring(inc.id)}
+                      aria-label="Supprimer"
+                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </section>
 
@@ -838,12 +911,21 @@ export function BillsAndSmoothingTab({
                 Effort lissé : <span className="tabular-nums">{formatEur(previewMonthly)} / mois</span>
               </div>
             )}
+
+            {kind === "income" && frequency !== "monthly" && previewMonthly !== null && (
+              <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-3 py-1 text-[12px] font-semibold text-emerald-400">
+                <Sparkles className="h-3.5 w-3.5" />
+                Équivalent mensuel : <span className="tabular-nums">+{formatEur(previewMonthly)} / mois</span>
+              </div>
+            )}
           </div>
 
           {/* Carte Identification & Rythme */}
           <div className="apple-card space-y-3.5 p-4">
             <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Nom</label>
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                {kind === "income" ? "Source de rentrée" : "Nom"}
+              </label>
               <input
                 type="text"
                 required
@@ -851,7 +933,7 @@ export function BillsAndSmoothingTab({
                   kind === "smoothed_provision"
                     ? "Ex. Taxe voiture, Assurance habitation..."
                     : kind === "income"
-                      ? "Ex. Salaire net, Allocations..."
+                      ? "Ex. Solidaris, Ethias, Salaire net..."
                       : "Ex. Loyer, Internet..."
                 }
                 value={title}
@@ -859,6 +941,37 @@ export function BillsAndSmoothingTab({
                 className="apple-input w-full px-3.5 py-2.5 text-[14px]"
               />
             </div>
+
+            {kind === "income" && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                  Organismes & sources fréquentes (Belgique · 1 tap)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {BELGIAN_INCOME_PRESETS.map((preset) => {
+                    const selected = title.trim().toLowerCase() === preset.label.toLowerCase();
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setTitle(preset.label);
+                          setCategory(preset.category);
+                        }}
+                        className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-semibold transition active:scale-95 ${
+                          selected
+                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span>{preset.emoji}</span>
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {kind === "smoothed_provision" ? (
               <div className="space-y-1.5">
@@ -876,14 +989,51 @@ export function BillsAndSmoothingTab({
                 />
               </div>
             ) : (
-              <div className="space-y-1.5">
-                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Jour de prélèvement
-                </label>
-                <AppleDayOfMonthPicker
-                  value={Number(dueDay) || 1}
-                  onChange={(d) => setDueDay(String(d))}
-                />
+              <div className="space-y-3">
+                {kind === "income" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                      Fréquence de versement
+                    </label>
+                    <AppleSelect
+                      value={frequency}
+                      onChange={(v) => setFrequency(v as Frequency)}
+                      options={[
+                        { value: "monthly", label: "Mensuel (chaque mois)" },
+                        { value: "quarterly", label: "Trimestriel (÷ 3 mois)" },
+                        { value: "semiannual", label: "Semestriel (÷ 6 mois)" },
+                        { value: "annual", label: "Annuel (÷ 12 mois)" },
+                      ]}
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                    {kind === "income" ? "Jour habituel de versement" : "Jour de prélèvement"}
+                  </label>
+                  <AppleDayOfMonthPicker
+                    value={Number(dueDay) || 1}
+                    onChange={(d) => setDueDay(String(d))}
+                  />
+                </div>
+
+                {kind === "income" && data.accounts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                      Compte de réception
+                    </label>
+                    <AppleSelect
+                      value={accountId}
+                      onChange={setAccountId}
+                      options={data.accounts.map((acc) => ({
+                        value: acc.id,
+                        label: acc.name,
+                        hint: acc.institution || undefined,
+                      }))}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
