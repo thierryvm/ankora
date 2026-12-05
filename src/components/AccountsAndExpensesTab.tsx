@@ -11,6 +11,7 @@ import {
   CreditCard,
   Landmark,
   Search,
+  Wifi,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
@@ -284,56 +285,83 @@ export function AccountsAndExpensesTab({
         </div>
       </div>
 
-      {/* Cartes Multi-Comptes Apple Wallet */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {/* Cartes Multi-Comptes façon Apple Wallet métallisé */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {data.accounts.map((acc) => {
           const isSavings = acc.role === "savings";
           return (
-            <div key={acc.id} className="apple-card p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+            <div
+              key={acc.id}
+              className="relative overflow-hidden rounded-[26px] border border-white/15 p-5 shadow-2xl shadow-black/50 transition duration-200 hover:-translate-y-0.5"
+              style={{
+                background: `linear-gradient(145deg, ${acc.color}38 0%, rgba(18, 20, 26, 0.94) 55%, rgba(10, 11, 15, 0.98) 100%)`,
+                boxShadow: `0 22px 44px -24px ${acc.color}66, inset 0 1px 0 rgba(255,255,255,0.18)`,
+              }}
+            >
+              {/* Reflet diagonal Apple Card */}
+              <div
+                className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-2xl"
+                style={{ backgroundColor: `${acc.color}40` }}
+              />
+
+              <div className="relative flex items-start justify-between gap-2">
+                <div className="flex items-center gap-3">
                   <span
-                    className="flex h-10 w-10 items-center justify-center rounded-[14px] text-white"
-                    style={{ backgroundColor: acc.color }}
+                    className="flex h-10 w-10 items-center justify-center rounded-[14px] text-white shadow-lg"
+                    style={{
+                      background: `linear-gradient(145deg, ${acc.color}, ${acc.color}bb)`,
+                      boxShadow: `0 8px 20px -6px ${acc.color}aa`,
+                    }}
                   >
                     <AccountIcon role={acc.role} />
                   </span>
                   <div>
-                    <p className="text-[15px] font-semibold">{acc.name}</p>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
+                    <p className="text-[16px] font-semibold tracking-tight text-white">{acc.name}</p>
+                    <p className="text-[12px] text-white/65">
                       {acc.institution || ROLE_LABELS[acc.role]}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openEditAccount(acc)}
-                  aria-label="Modifier ce compte"
-                  className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-secondary)] transition active:scale-95"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <Wifi className="h-4 w-4 rotate-90 text-white/35" />
+                  <button
+                    type="button"
+                    onClick={() => openEditAccount(acc)}
+                    aria-label="Modifier ce compte"
+                    className="rounded-full border border-white/15 bg-white/10 p-2 text-white/80 backdrop-blur-md transition hover:bg-white/20 active:scale-95"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
-              <p className="mt-4 text-[26px] font-bold tracking-tight tabular-nums">
+              <p className="display-figure relative mt-5 text-[30px] font-bold leading-none text-white">
                 {formatEur(acc.balance)}
               </p>
 
-              {/* Double poche sur le Compte Épargne */}
+              {/* Double poche verre dépoli sur le Compte Épargne */}
               {isSavings && (
-                <div className="mt-3 space-y-2 rounded-[14px] bg-[var(--bg-elevated)] p-3">
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
-                    <div style={{ width: `${provPct}%` }} className="bg-[var(--brand)]" />
-                    <div style={{ width: `${Math.max(0, 100 - provPct)}%` }} className="bg-[var(--green)]" />
+                <div className="relative mt-4 space-y-2 rounded-[16px] border border-white/10 bg-black/35 p-3 backdrop-blur-md">
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div style={{ width: `${provPct}%` }} className="bg-[var(--brand-strong)]" />
+                    <div
+                      style={{ width: `${Math.max(0, 100 - provPct)}%` }}
+                      className="bg-[var(--green)]"
+                    />
                   </div>
                   <div className="flex justify-between text-[12px] tabular-nums">
                     <div>
-                      <span className="text-[var(--brand-strong)]">● Provisions lissées</span>
-                      <p className="font-semibold">{formatEur(summary.totalProvisionedReserve)}</p>
+                      <span className="text-[var(--brand-strong)]">● Provisions</span>
+                      <p className="font-semibold text-white">
+                        {formatEur(summary.totalProvisionedReserve)}
+                      </p>
                     </div>
                     <div className="text-right">
                       <span className="text-[var(--green)]">● Épargne libre</span>
-                      <p className="font-semibold">{formatEur(summary.savingsFreePocket)}</p>
+                      <p className="font-semibold text-white">
+                        {formatEur(summary.savingsFreePocket)}
+                      </p>
                     </div>
                   </div>
                 </div>

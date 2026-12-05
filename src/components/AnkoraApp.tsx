@@ -82,23 +82,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   ];
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Layout adaptatif : mobile-first centré + barre latérale discrète sur grand écran */}
+    <div className="ankora-ambient min-h-dvh text-[var(--text-primary)]">
+      {/* Layout adaptatif : mobile-first centré + barre latérale verre dépoli sur grand écran */}
       <div className="mx-auto flex min-h-dvh max-w-6xl">
-        {/* Sidebar Desktop (lg+) */}
-        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 lg:flex">
+        {/* Sidebar Desktop macOS Sequoia (lg+) */}
+        <aside className="apple-glass hidden w-68 shrink-0 flex-col justify-between border-r p-5 lg:flex">
           <div>
-            <div className="flex items-center gap-2.5 px-2 py-1">
-              <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-gradient-to-br from-teal-400 to-teal-700 text-white shadow-md shadow-teal-500/20">
+            <div className="flex items-center gap-3 px-2 py-1">
+              <span className="apple-btn-primary flex h-10 w-10 items-center justify-center rounded-[14px]">
                 <Anchor className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-[17px] font-bold tracking-tight">{data.settings.app_name}</p>
-                <p className="text-[11px] text-[var(--text-secondary)]">Budget & Lissage</p>
+                <p className="text-[18px] font-bold tracking-tight">{data.settings.app_name}</p>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Budget · Lissage · Impôts
+                </p>
               </div>
             </div>
 
-            <nav className="mt-7 space-y-1">
+            <nav className="mt-8 space-y-1.5">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -107,13 +109,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`flex w-full items-center gap-3 rounded-[14px] px-3.5 py-2.5 text-[14px] font-medium transition ${
+                    className={`flex w-full items-center gap-3 rounded-[16px] px-3.5 py-2.5 text-[14px] font-medium transition ${
                       active
-                        ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+                        ? "border border-[var(--brand)]/25 bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-sm"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-control)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <Icon className="h-4.5 w-4.5" />
+                    <Icon className="h-[18px] w-[18px]" />
                     {item.label}
                   </button>
                 );
@@ -123,18 +125,18 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             <button
               type="button"
               onClick={() => setQuickOpen(true)}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--brand)] py-3 text-[14px] font-semibold text-white shadow-lg shadow-teal-500/20 transition active:scale-[0.98]"
+              className="apple-btn-primary mt-7 flex w-full items-center justify-center gap-2 rounded-[16px] py-3 text-[14px] font-semibold"
             >
-              <Plus className="h-4 w-4" /> Nouvelle dépense
+              <Plus className="h-4 w-4 stroke-[2.5]" /> Nouvelle opération
             </button>
           </div>
 
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="flex items-center gap-3 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-left transition hover:bg-[var(--bg-card-hover)]"
+            className="apple-card flex items-center gap-3 p-3 text-left transition hover:border-[var(--border-strong)]"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-teal-700 text-[13px] font-bold text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-inner">
               {initials}
             </span>
             <div className="min-w-0">
@@ -142,7 +144,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 {data.user?.display_name ?? "Mon profil"}
               </p>
               <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                Profil & réglages
+                Profil, comptes & sécurité
               </p>
             </div>
           </button>
@@ -150,15 +152,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
         {/* Contenu principal mobile-first */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Header Apple translucide fixe en haut */}
-          <header className="apple-glass sticky top-0 z-30 border-b px-4 py-3 sm:px-6">
+          {/* Header Apple translucide épuré */}
+          <header className="apple-glass sticky top-0 z-30 border-b px-4 py-3.5 sm:px-6">
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-teal-400 to-teal-700 text-white lg:hidden">
-                  <Anchor className="h-4 w-4" />
+              <div className="flex items-center gap-3">
+                <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] lg:hidden">
+                  <Anchor className="h-4.5 w-4.5" />
                 </span>
                 <div>
-                  <h1 className="text-[18px] font-bold leading-tight tracking-tight">
+                  <h1 className="text-[20px] font-bold leading-tight tracking-tight">
                     {activeTab === "overview"
                       ? data.settings.app_name
                       : activeTab === "bills"
@@ -167,11 +169,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                           ? "Comptes & Dépenses"
                           : "Engagements & Impôts"}
                   </h1>
-                  {data.storageMode === "memory" && (
-                    <p className="text-[11px] text-[var(--gold)]">
-                      Mode local · Lancez Docker pour PostgreSQL
-                    </p>
-                  )}
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {data.storageMode === "memory"
+                      ? "Mode local temporaire · Lancez Docker"
+                      : activeTab === "overview"
+                        ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
+                        : "Synchronisé · PostgreSQL local"}
+                  </p>
                 </div>
               </div>
 
@@ -179,15 +183,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 type="button"
                 onClick={() => setProfileOpen(true)}
                 aria-label="Ouvrir le profil"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-teal-700 text-[13px] font-bold text-white shadow-sm transition active:scale-95"
+                className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
               >
                 {initials}
               </button>
             </div>
           </header>
 
-          {/* Zone scrollable */}
-          <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-28 pt-4 sm:px-6 lg:pb-10">
+          {/* Zone scrollable avec transition fluide entre onglets */}
+          <main key={activeTab} className="animate-tab mx-auto w-full max-w-2xl flex-1 px-4 pb-32 pt-4 sm:px-6 lg:pb-12">
             {activeTab === "overview" && (
               <OverviewTab
                 data={data}
@@ -352,9 +356,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         </div>
       </div>
 
-      {/* Barre de navigation flottante Apple iOS (mobile & tablette) */}
-      <nav className="apple-glass fixed inset-x-0 bottom-0 z-40 border-t px-2 pt-2 safe-pb lg:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-5 items-center">
+      {/* Dock flottant Apple Liquid Glass (mobile & tablette) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 safe-pb lg:hidden">
+        <nav className="apple-dock pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-[28px] px-2 py-2">
           {navItems.slice(0, 2).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -363,23 +367,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium transition ${
-                  active ? "text-[var(--brand-strong)]" : "text-[var(--text-secondary)]"
+                className={`flex flex-col items-center gap-0.5 rounded-[20px] py-1.5 text-[10px] font-semibold transition ${
+                  active
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                    : "text-[var(--text-secondary)]"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-[19px] w-[19px]" />
                 <span>{item.label}</span>
               </button>
             );
           })}
 
-          {/* Bouton central + (Encodage rapide intelligent) */}
+          {/* Orbe centrale + (Encodage rapide intelligent) */}
           <div className="flex justify-center">
             <button
               type="button"
               onClick={() => setQuickOpen(true)}
-              aria-label="Nouvelle dépense"
-              className="-mt-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-lg shadow-teal-500/35 transition active:scale-90"
+              aria-label="Nouvelle opération"
+              className="apple-btn-primary -mt-5 flex h-13 w-13 items-center justify-center rounded-full border border-white/25"
             >
               <Plus className="h-6 w-6 stroke-[2.5]" />
             </button>
@@ -393,17 +399,19 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-medium transition ${
-                  active ? "text-[var(--brand-strong)]" : "text-[var(--text-secondary)]"
+                className={`flex flex-col items-center gap-0.5 rounded-[20px] py-1.5 text-[10px] font-semibold transition ${
+                  active
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                    : "text-[var(--text-secondary)]"
                 }`}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className="h-[19px] w-[19px]" />
                 <span>{item.label}</span>
               </button>
             );
           })}
-        </div>
-      </nav>
+        </nav>
+      </div>
 
       {/* BottomSheet encodage rapide intelligent */}
       <QuickExpenseSheet

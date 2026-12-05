@@ -3,54 +3,66 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0b0c0e;
-  --bg-elevated: #16171a;
-  --bg-card: #1c1d21;
-  --bg-card-hover: #24262b;
-  --bg-control: #2c2d33;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --bg-canvas: #050608;
+  --bg-elevated: #0e1015;
+  --bg-card: rgba(24, 26, 32, 0.78);
+  --bg-card-solid: #16181e;
+  --bg-card-hover: rgba(34, 37, 46, 0.88);
+  --bg-control: rgba(255, 255, 255, 0.065);
+  --bg-control-strong: rgba(255, 255, 255, 0.11);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-specular: rgba(255, 255, 255, 0.13);
   --text-primary: #f5f5f7;
-  --text-secondary: #a1a1a6;
-  --text-muted: #6e6e73;
+  --text-secondary: #9a9da6;
+  --text-muted: #646771;
   --brand: #14b8a6;
-  --brand-soft: rgba(20, 184, 166, 0.16);
+  --brand-soft: rgba(20, 184, 166, 0.15);
   --brand-strong: #2dd4bf;
   --gold: #ffd60a;
-  --gold-soft: rgba(255, 214, 10, 0.14);
+  --gold-soft: rgba(255, 214, 10, 0.13);
   --green: #30d158;
-  --green-soft: rgba(48, 209, 88, 0.15);
+  --green-soft: rgba(48, 209, 88, 0.14);
   --red: #ff453a;
-  --red-soft: rgba(255, 69, 58, 0.15);
+  --red-soft: rgba(255, 69, 58, 0.14);
   --blue: #0a84ff;
-  --blue-soft: rgba(10, 132, 255, 0.16);
-  --glass-bg: rgba(22, 23, 26, 0.78);
+  --blue-soft: rgba(10, 132, 255, 0.15);
+  --glass-bg: rgba(12, 14, 19, 0.72);
+  --dock-bg: rgba(18, 20, 26, 0.76);
+  --card-shadow: 0 20px 48px -26px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --hero-gradient: linear-gradient(155deg, rgba(20, 184, 166, 0.14) 0%, rgba(22, 24, 31, 0.92) 48%, rgba(10, 132, 255, 0.08) 100%);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg-canvas: #f2f2f7;
-  --bg-elevated: #ffffff;
-  --bg-card: #ffffff;
-  --bg-card-hover: #f7f7fa;
-  --bg-control: #e5e5ea;
-  --border-subtle: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --text-primary: #1c1c1e;
-  --text-secondary: #48484a;
-  --text-muted: #8e8e93;
+  --bg-canvas: #eef0f5;
+  --bg-elevated: #f8f9fc;
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --bg-card-solid: #ffffff;
+  --bg-card-hover: #f4f6fa;
+  --bg-control: rgba(15, 23, 42, 0.055);
+  --bg-control-strong: rgba(15, 23, 42, 0.1);
+  --border-subtle: rgba(15, 23, 42, 0.075);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --border-specular: rgba(255, 255, 255, 0.9);
+  --text-primary: #111318;
+  --text-secondary: #525763;
+  --text-muted: #868c98;
   --brand: #0d9488;
-  --brand-soft: rgba(13, 148, 136, 0.12);
+  --brand-soft: rgba(13, 148, 136, 0.11);
   --brand-strong: #0f766e;
   --gold: #b45309;
-  --gold-soft: rgba(180, 83, 9, 0.12);
-  --green: #248a3d;
-  --green-soft: rgba(36, 138, 61, 0.12);
+  --gold-soft: rgba(180, 83, 9, 0.11);
+  --green: #1e8e3e;
+  --green-soft: rgba(30, 142, 62, 0.11);
   --red: #d70015;
-  --red-soft: rgba(215, 0, 21, 0.12);
+  --red-soft: rgba(215, 0, 21, 0.1);
   --blue: #007aff;
-  --blue-soft: rgba(0, 122, 255, 0.12);
-  --glass-bg: rgba(255, 255, 255, 0.82);
+  --blue-soft: rgba(0, 122, 255, 0.11);
+  --glass-bg: rgba(248, 249, 252, 0.82);
+  --dock-bg: rgba(255, 255, 255, 0.84);
+  --card-shadow: 0 14px 36px -22px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --hero-gradient: linear-gradient(155deg, rgba(13, 148, 136, 0.09) 0%, rgba(255, 255, 255, 0.96) 52%, rgba(0, 122, 255, 0.06) 100%);
 }
 
 * {
@@ -68,34 +80,125 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Fond atmosphérique subtil style Apple Studio / macOS Sequoia */
+.ankora-ambient {
+  position: relative;
+  background-color: var(--bg-canvas);
+}
+
+[data-theme="dark"] .ankora-ambient {
+  background-image:
+    radial-gradient(62% 42% at 18% -6%, rgba(20, 184, 166, 0.13), transparent 65%),
+    radial-gradient(50% 38% at 88% 8%, rgba(10, 132, 255, 0.1), transparent 62%),
+    radial-gradient(45% 40% at 50% 100%, rgba(255, 214, 10, 0.045), transparent 68%);
+  background-attachment: fixed;
+}
+
+[data-theme="light"] .ankora-ambient {
+  background-image:
+    radial-gradient(60% 40% at 15% -5%, rgba(13, 148, 136, 0.09), transparent 65%),
+    radial-gradient(50% 35% at 88% 6%, rgba(0, 122, 255, 0.07), transparent 60%);
+  background-attachment: fixed;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
+/* Carte Apple Liquid Glass avec reflet spéculaire supérieur */
 .apple-card {
-  background-color: var(--bg-card);
+  background: var(--bg-card);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid var(--border-subtle);
-  border-radius: 22px;
+  border-radius: 24px;
+  box-shadow: var(--card-shadow);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.apple-hero {
+  background: var(--hero-gradient);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid var(--border-strong);
+  border-radius: 28px;
+  box-shadow: var(--card-shadow);
 }
 
 .apple-glass {
   background-color: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   border-color: var(--border-subtle);
+}
+
+.apple-dock {
+  background-color: var(--dock-bg);
+  backdrop-filter: blur(32px) saturate(200%);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    0 22px 50px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 var(--border-specular);
+}
+
+.apple-segmented {
+  background-color: var(--bg-control);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 4px;
+}
+
+.apple-segmented-active {
+  background: var(--bg-card-solid);
+  color: var(--text-primary);
+  box-shadow:
+    0 4px 12px -2px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 var(--border-specular);
+}
+
+.apple-btn-primary {
+  background: linear-gradient(180deg, #19ccb8 0%, #0d9488 100%);
+  color: #ffffff;
+  box-shadow:
+    0 10px 24px -8px rgba(20, 184, 166, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
+}
+
+.apple-btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.apple-btn-primary:active {
+  transform: scale(0.97);
 }
 
 .apple-input {
   background-color: var(--bg-control);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  border-radius: 15px;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .apple-input:focus {
   outline: none;
   border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.16);
+}
+
+.display-figure {
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .display-figure-gradient {
+  background: linear-gradient(180deg, #ffffff 0%, #d4d8e2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .safe-pb {
@@ -105,7 +208,18 @@ body {
 @keyframes sheetUp {
   from {
     opacity: 0;
-    transform: translateY(22px);
+    transform: translateY(18px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tabFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -115,6 +229,10 @@ body {
 
 .animate-sheet {
   animation: sheetUp 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-tab {
+  animation: tabFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Masquer la scrollbar sur les rangées horizontales tactiles */
@@ -129,7 +247,7 @@ body {
 /* Scrollbar fine style macOS / iOS sombre */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
 *::-webkit-scrollbar {
   width: 6px;
@@ -139,7 +257,7 @@ body {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: rgba(255, 255, 255, 0.15);
   border-radius: 999px;
 }
 [data-theme="light"] * {

@@ -22,7 +22,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#0b0c0e",
+  themeColor: "#050608",
 };
 
 export default function RootLayout({
@@ -32,7 +32,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr" data-theme="dark">
-      <body className="min-h-dvh antialiased selection:bg-teal-500/30">
+      <body className="ankora-ambient min-h-dvh antialiased selection:bg-teal-500/30">
         {children}
       </body>
     </html>
