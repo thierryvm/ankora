@@ -137,9 +137,9 @@ BEGIN
 
   IF NOT EXISTS (SELECT 1 FROM accounts) THEN
     INSERT INTO accounts (id, name, role, institution, balance, color, sort_order) VALUES
-      (acc_main, 'Belfius Principal', 'main',    'Belfius', 2480.00, '#14b8a6', 1),
-      (acc_sav,  'Belfius Épargne',   'savings', 'Belfius', 2150.00, '#30d158', 2),
-      (acc_rev,  'Revolut',           'daily',   'Revolut',  460.00, '#0a84ff', 3),
+      (acc_main, 'Belfius Principal', 'main',    'Belfius', 2480.00, '#C8102E', 1),
+      (acc_sav,  'Belfius Épargne',   'savings', 'Belfius', 2150.00, '#14b8a6', 2),
+      (acc_rev,  'Revolut',           'daily',   'Revolut',  460.00, '#0075EB', 3),
       (acc_res,  'Compte Réserve',    'other',   'Secondaire', 300.00, '#ffd60a', 4);
 
     INSERT INTO recurring_items

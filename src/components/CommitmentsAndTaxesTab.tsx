@@ -258,15 +258,13 @@ export function CommitmentsAndTaxesTab({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* Segmented Control */}
-      <div className="grid grid-cols-2 rounded-[14px] bg-[var(--bg-control)] p-1 text-[13px] font-semibold">
+      {/* Segmented Control Apple */}
+      <div className="apple-segmented grid grid-cols-2 text-[13px] font-semibold">
         <button
           type="button"
           onClick={() => setSection("commitments")}
-          className={`rounded-[11px] py-2 transition ${
-            section === "commitments"
-              ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-              : "text-[var(--text-secondary)]"
+          className={`rounded-[12px] py-2 transition ${
+            section === "commitments" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
         >
           Engagements & SPF
@@ -274,10 +272,8 @@ export function CommitmentsAndTaxesTab({
         <button
           type="button"
           onClick={() => setSection("taxes")}
-          className={`rounded-[11px] py-2 transition ${
-            section === "taxes"
-              ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-              : "text-[var(--text-secondary)]"
+          className={`rounded-[12px] py-2 transition ${
+            section === "taxes" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
         >
           Impôts (Tax-on-web)
@@ -414,7 +410,7 @@ export function CommitmentsAndTaxesTab({
       ) : (
         /* ESPACE IMPÔTS BELGIQUE / TAX-ON-WEB */
         <div className="space-y-4">
-          <section className="apple-card p-5">
+          <section className="apple-hero p-5 sm:p-6">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">

@@ -364,45 +364,72 @@ export function BillsAndSmoothingTab({
         <button
           type="button"
           onClick={() => openCreateSheet("fixed_bill")}
-          className="flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-teal-500/20 transition active:scale-95"
+          className="apple-btn-primary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[13px] font-semibold"
         >
-          <Plus className="h-4 w-4" /> Ajouter
+          <Plus className="h-4 w-4 stroke-[2.5]" /> Ajouter
         </button>
       </div>
 
-      {/* Carte CE MOIS — Encore à payer */}
-      <section className="apple-card p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+      {/* Carte Héro CE MOIS — Encore à payer + Anneau de progression Apple */}
+      <section className="apple-hero p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
               Ce mois · Encore à payer
             </p>
-            <p className="mt-1 text-[34px] font-bold leading-none tracking-tight tabular-nums">
+            <p className="display-figure display-figure-gradient mt-1.5 text-[38px] font-bold leading-none">
               {formatEur(monthlyStats.remainingDue)}
             </p>
-            <p className="mt-1.5 text-[13px] text-[var(--brand-strong)] tabular-nums">
-              {monthlyStats.paidCount} / {monthlyStats.totalCount} pointées
+            <p className="mt-2 text-[13px] text-[var(--text-secondary)] tabular-nums">
+              Total du mois : <strong className="text-[var(--text-primary)]">{formatEur(monthlyStats.totalDue)}</strong>
+              {" · "}+{formatEur(monthlyStats.smoothedMonthlyEffort)} lissés
             </p>
           </div>
-          <div className="text-right">
-            <p className="text-[11px] text-[var(--text-secondary)]">À payer ce mois</p>
-            <p className="mt-0.5 text-[17px] font-semibold tabular-nums">
-              {formatEur(monthlyStats.totalDue)}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-              + {formatEur(monthlyStats.smoothedMonthlyEffort)} lissés
-            </p>
+
+          {/* Anneau de pointage style Apple Fitness */}
+          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center">
+            <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
+              <circle
+                cx="40"
+                cy="40"
+                r="32"
+                fill="none"
+                stroke="rgba(255,255,255,0.08)"
+                strokeWidth="7"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r="32"
+                fill="none"
+                stroke="#2dd4bf"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray={`${
+                  (monthlyStats.paidCount / Math.max(1, monthlyStats.totalCount)) * (2 * Math.PI * 32)
+                } ${2 * Math.PI * 32}`}
+                className="transition-all duration-500"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[14px] font-bold tabular-nums">
+                {monthlyStats.paidCount}/{monthlyStats.totalCount}
+              </span>
+              <span className="text-[9px] uppercase tracking-wider text-[var(--text-muted)]">
+                pointées
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
           <p className="text-[12px] text-[var(--text-secondary)]">
             Touchez une pastille pour pointer vos paiements.
           </p>
           <button
             type="button"
             onClick={handleMarkPastDue}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--bg-control)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition active:scale-95"
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] active:scale-95"
           >
             <CheckCheck className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Pointer passées
           </button>
