@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { Sparkles, Calendar, StickyNote, Receipt, ArrowLeftRight } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
+import { AppleDatePicker } from "./AppleDatePicker";
 import { formatEur, TAX_CATEGORIES } from "@/lib/budget";
 import { detectSmartCategory, SMART_CATEGORIES } from "@/lib/smart-categories";
 import type { Account, TransactionKind } from "@/lib/types";
@@ -266,17 +268,16 @@ export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickEx
           </div>
         )}
 
-        {/* Date + Note / réflexion */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Date + Étiquette fiscale (composants Apple 100 % sombres) */}
+        <div className="space-y-3">
           <div className="space-y-1">
             <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
-              <Calendar className="h-3.5 w-3.5" /> Date
+              <Calendar className="h-3.5 w-3.5" /> Date de l&apos;opération
             </label>
-            <input
-              type="date"
+            <AppleDatePicker
               value={occurredOn}
-              onChange={(e) => setOccurredOn(e.target.value)}
-              className="apple-input w-full px-3 py-2.5 text-[14px]"
+              onChange={setOccurredOn}
+              placeholder="Choisir une date"
             />
           </div>
 
@@ -284,18 +285,18 @@ export function QuickExpenseSheet({ open, onClose, accounts, onSubmit }: QuickEx
             <label className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)]">
               <Receipt className="h-3.5 w-3.5" /> Étiquette impôts (optionnel)
             </label>
-            <select
+            <AppleSelect
               value={taxCategory}
-              onChange={(e) => setTaxCategory(e.target.value)}
-              className="apple-input w-full px-3 py-2.5 text-[14px]"
-            >
-              <option value="">Aucune</option>
-              {TAX_CATEGORIES.map((tc) => (
-                <option key={tc.code} value={tc.code}>
-                  {tc.shortLabel}
-                </option>
-              ))}
-            </select>
+              onChange={setTaxCategory}
+              options={[
+                { value: "", label: "Aucune étiquette fiscale" },
+                ...TAX_CATEGORIES.map((tc) => ({
+                  value: tc.code,
+                  label: tc.label,
+                  hint: tc.taxOnWebCode,
+                })),
+              ]}
+            />
           </div>
         </div>
 

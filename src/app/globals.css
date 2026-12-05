@@ -2,6 +2,7 @@
 
 :root,
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-canvas: #0b0c0e;
   --bg-elevated: #16171a;
   --bg-card: #1c1d21;
@@ -27,6 +28,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg-canvas: #f2f2f7;
   --bg-elevated: #ffffff;
   --bg-card: #ffffff;
@@ -122,4 +124,27 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Scrollbar fine style macOS / iOS sombre */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+[data-theme="light"] * {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.18);
 }

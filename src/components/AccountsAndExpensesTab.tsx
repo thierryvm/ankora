@@ -13,6 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
 import { computeMonthlySummary, formatEur, formatShortDate } from "@/lib/budget";
 import { getCategoryMeta, detectSmartCategory } from "@/lib/smart-categories";
 import type { Account, AccountRole, BootstrapPayload } from "@/lib/types";
@@ -505,19 +506,19 @@ export function AccountsAndExpensesTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Rôle</label>
-              <select
+              <AppleSelect
                 value={accRole}
-                onChange={(e) => setAccRole(e.target.value as AccountRole)}
-                className="apple-input w-full px-3 py-2.5 text-[14px]"
-              >
-                <option value="main">Compte principal</option>
-                <option value="savings">Compte épargne (lissage)</option>
-                <option value="daily">Vie courante (Revolut)</option>
-                <option value="other">Autre compte</option>
-              </select>
+                onChange={(v) => setAccRole(v as AccountRole)}
+                options={[
+                  { value: "main", label: "Compte principal", hint: "Rentrées et paiement des factures" },
+                  { value: "savings", label: "Compte épargne (lissage)", hint: "Double poche provisions + épargne libre" },
+                  { value: "daily", label: "Vie courante (Revolut)", hint: "Reste à vivre mensuel" },
+                  { value: "other", label: "Autre compte", hint: "Compte secondaire ou projets" },
+                ]}
+              />
             </div>
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Banque</label>
@@ -596,17 +597,15 @@ export function AccountsAndExpensesTab({
         <div className="space-y-4">
           <div className="space-y-1">
             <label className="text-[12px] text-[var(--text-secondary)]">Compte cible</label>
-            <select
+            <AppleSelect
               value={csvAccountId}
-              onChange={(e) => setCsvAccountId(e.target.value)}
-              className="apple-input w-full px-3 py-2.5 text-[14px]"
-            >
-              {data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+              onChange={setCsvAccountId}
+              options={data.accounts.map((a) => ({
+                value: a.id,
+                label: a.name,
+                hint: a.institution || ROLE_LABELS[a.role],
+              }))}
+            />
           </div>
 
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-6 text-center">

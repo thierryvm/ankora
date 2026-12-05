@@ -13,6 +13,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
+import { AppleDatePicker } from "./AppleDatePicker";
 import { formatEur, formatShortDate, round2, TAX_CATEGORIES } from "@/lib/budget";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
@@ -425,17 +427,18 @@ export function CommitmentsAndTaxesTab({
                   Total des éléments fiscaux suivis sur {taxYear} ({taxData.yearTxs.length} pièces)
                 </p>
               </div>
-              <select
-                value={taxYear}
-                onChange={(e) => setTaxYear(Number(e.target.value))}
-                className="apple-input px-3 py-2 text-[13px] font-semibold"
-              >
-                {[2027, 2026, 2025].map((y) => (
-                  <option key={y} value={y}>
-                    Revenus {y}
-                  </option>
-                ))}
-              </select>
+              <div className="w-36 shrink-0">
+                <AppleSelect
+                  value={String(taxYear)}
+                  onChange={(v) => setTaxYear(Number(v))}
+                  compact
+                  floating
+                  options={[2027, 2026, 2025].map((y) => ({
+                    value: String(y),
+                    label: `Revenus ${y}`,
+                  }))}
+                />
+              </div>
             </div>
 
             <div className="mt-4 flex gap-2">
@@ -581,11 +584,11 @@ export function CommitmentsAndTaxesTab({
             <label className="text-[12px] text-[var(--text-secondary)]">
               Date de prochaine révision (rappel)
             </label>
-            <input
-              type="date"
+            <AppleDatePicker
               value={renegReviewDate}
-              onChange={(e) => setRenegReviewDate(e.target.value)}
-              className="apple-input w-full px-3 py-2.5 text-[14px]"
+              onChange={setRenegReviewDate}
+              placeholder="Choisir une date de révision"
+              allowClear
             />
           </div>
 
@@ -629,7 +632,7 @@ export function CommitmentsAndTaxesTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Organisme</label>
               <input
@@ -641,15 +644,15 @@ export function CommitmentsAndTaxesTab({
             </div>
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Type</label>
-              <select
+              <AppleSelect
                 value={cType}
-                onChange={(e) => setCType(e.target.value as CommitmentType)}
-                className="apple-input w-full px-3 py-2.5 text-[14px]"
-              >
-                <option value="tax_plan">Plan fiscal / SPF</option>
-                <option value="loan">Crédit bancaire</option>
-                <option value="installment">Échéancier</option>
-              </select>
+                onChange={(v) => setCType(v as CommitmentType)}
+                options={[
+                  { value: "tax_plan", label: "Plan fiscal / SPF Finances" },
+                  { value: "loan", label: "Crédit bancaire" },
+                  { value: "installment", label: "Paiement échelonné" },
+                ]}
+              />
             </div>
           </div>
 
@@ -693,11 +696,11 @@ export function CommitmentsAndTaxesTab({
             <label className="text-[12px] text-[var(--text-secondary)]">
               Date de révision (si solde restant)
             </label>
-            <input
-              type="date"
+            <AppleDatePicker
               value={cReviewDate}
-              onChange={(e) => setCReviewDate(e.target.value)}
-              className="apple-input w-full px-3 py-2.5 text-[14px]"
+              onChange={setCReviewDate}
+              placeholder="Choisir une date de révision"
+              allowClear
             />
           </div>
 

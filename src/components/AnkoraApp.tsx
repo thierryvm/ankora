@@ -428,6 +428,12 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           const res = await mutate("/api/auth", "POST", payload);
           return res.ok ? {} : { error: res.error };
         }}
+        onCreateAccount={async (payload) => {
+          await mutate("/api/accounts", "POST", payload);
+        }}
+        onDeleteAccount={async (id) => {
+          await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
+        }}
       />
     </div>
   );

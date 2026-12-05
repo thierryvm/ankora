@@ -13,9 +13,14 @@ import {
   LogIn,
   Sliders,
   CheckCircle2,
+  Wallet,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
-import type { BootstrapPayload, ThemeMode } from "@/lib/types";
+import { AppleSelect } from "./AppleSelect";
+import { formatEur } from "@/lib/budget";
+import type { AccountRole, BootstrapPayload, ThemeMode } from "@/lib/types";
 
 interface ProfileSheetProps {
   open: boolean;
@@ -46,7 +51,51 @@ interface ProfileSheetProps {
     display_name?: string;
     password?: string;
   }) => Promise<{ error?: string }>;
+  onCreateAccount: (payload: {
+    name: string;
+    role: AccountRole;
+    institution: string;
+    balance: number;
+    color: string;
+  }) => Promise<void>;
+  onDeleteAccount: (id: string) => Promise<void>;
 }
+
+function AppleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 ${
+        checked ? "bg-[var(--brand)]" : "bg-[var(--bg-control)]"
+      }`}
+    >
+      <span
+        className={`inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
+          checked ? "translate-x-[22px]" : "translate-x-[3px]"
+        }`}
+      />
+    </button>
+  );
+}
+
+const ROLE_LABELS: Record<AccountRole, string> = {
+  main: "Principal (rentrées & factures)",
+  savings: "Épargne & provisions lissées",
+  daily: "Vie courante (Revolut)",
+  other: "Compte secondaire",
+};
 
 export function ProfileSheet({
   open,
@@ -55,12 +104,20 @@ export function ProfileSheet({
   onUpdateSettings,
   onUpdateProfile,
   onAuthAction,
+  onCreateAccount,
+  onDeleteAccount,
 }: ProfileSheetProps) {
-  const [subTab, setSubTab] = useState<"profile" | "security" | "app">("profile");
+  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security">("profile");
 
   // Profil
   const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
   const [email, setEmail] = useState(data.user?.email ?? "thierry@ankora.be");
+
+  // Ajout rapide de compte depuis le profil
+  const [newAccName, setNewAccName] = useState("");
+  const [newAccRole, setNewAccRole] = useState<AccountRole>("other");
+  const [newAccBank, setNewAccBank] = useState("");
+  const [newAccBalance, setNewAccBalance] = useState("0");
 
   // App settings
   const [appName, setAppName] = useState(data.settings.app_name);
@@ -95,6 +152,29 @@ export function ProfileSheet({
     e.preventDefault();
     await onUpdateProfile({ display_name: displayName.trim(), email: email.trim() });
     flashSaved("Profil mis à jour");
+  };
+
+  const handleAddAccountFromProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const bal = Number(newAccBalance.replace(",", ".")) || 0;
+    if (!newAccName.trim()) return;
+    const colorMap: Record<AccountRole, string> = {
+      main: "#14b8a6",
+      savings: "#30d158",
+      daily: "#0a84ff",
+      other: "#ffd60a",
+    };
+    await onCreateAccount({
+      name: newAccName.trim(),
+      role: newAccRole,
+      institution: newAccBank.trim(),
+      balance: bal,
+      color: colorMap[newAccRole],
+    });
+    setNewAccName("");
+    setNewAccBank("");
+    setNewAccBalance("0");
+    flashSaved("Compte ajouté à votre profil");
   };
 
   const handleSaveApp = async (e: React.FormEvent) => {
@@ -138,7 +218,7 @@ export function ProfileSheet({
       open={open}
       onClose={onClose}
       title="Profil & Réglages"
-      subtitle="Compte, sécurité moderne et personnalisation"
+      subtitle="Identité, comptes bancaires, sécurité et préférences"
     >
       <div className="space-y-4">
         {/* Carte identité Apple ID style */}
@@ -165,41 +245,29 @@ export function ProfileSheet({
           </span>
         </div>
 
-        {/* Navigation interne Apple */}
-        <div className="grid grid-cols-3 rounded-[14px] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
-          <button
-            type="button"
-            onClick={() => setSubTab("profile")}
-            className={`rounded-[10px] py-2 transition ${
-              subTab === "profile"
-                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-                : "text-[var(--text-secondary)]"
-            }`}
-          >
-            Mon profil
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("app")}
-            className={`rounded-[10px] py-2 transition ${
-              subTab === "app"
-                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-                : "text-[var(--text-secondary)]"
-            }`}
-          >
-            Application
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("security")}
-            className={`rounded-[10px] py-2 transition ${
-              subTab === "security"
-                ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
-                : "text-[var(--text-secondary)]"
-            }`}
-          >
-            Sécurité
-          </button>
+        {/* Navigation interne Apple (4 onglets) */}
+        <div className="grid grid-cols-4 rounded-[14px] bg-[var(--bg-control)] p-1 text-[11px] font-semibold sm:text-[12px]">
+          {(
+            [
+              { id: "profile", label: "Profil" },
+              { id: "accounts", label: "Comptes" },
+              { id: "app", label: "Appli" },
+              { id: "security", label: "Sécurité" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`rounded-[10px] py-2 transition ${
+                subTab === t.id
+                  ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
+                  : "text-[var(--text-secondary)]"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
         {savedNotice && (
@@ -230,34 +298,33 @@ export function ProfileSheet({
               />
             </div>
 
-            {/* Modules personnalisables */}
-            <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
-              <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold">
+            {/* Modules personnalisables avec interrupteurs iOS */}
+            <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+              <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold">
                 <Sliders className="h-4 w-4 text-[var(--brand-strong)]" />
-                Modules actifs sur mon espace
+                Fonctionnalités actives
               </div>
-              <div className="space-y-2.5 text-[13px]">
+              <div className="space-y-3 text-[13px]">
                 {(
                   [
-                    { key: "lissage", label: "Lissage des factures annuelles & provisions" },
-                    { key: "commitments", label: "Engagements modulables (SPF Finances)" },
-                    { key: "taxes", label: "Espace Impôts Belgique (Tax-on-web)" },
-                    { key: "csvImport", label: "Import de relevés bancaires CSV" },
+                    { key: "lissage", label: "Lissage des factures annuelles" },
+                    { key: "commitments", label: "Engagements modulables (SPF)" },
+                    { key: "taxes", label: "Espace Impôts (Tax-on-web)" },
+                    { key: "csvImport", label: "Import de relevés CSV" },
                   ] as const
                 ).map((m) => (
-                  <label key={m.key} className="flex items-center justify-between gap-2">
+                  <div key={m.key} className="flex items-center justify-between gap-2">
                     <span className="text-[var(--text-secondary)]">{m.label}</span>
-                    <input
-                      type="checkbox"
+                    <AppleSwitch
                       checked={modules[m.key]}
-                      onChange={async (e) => {
+                      label={m.label}
+                      onChange={async (next) => {
                         await onUpdateProfile({
-                          enabled_modules: { ...modules, [m.key]: e.target.checked },
+                          enabled_modules: { ...modules, [m.key]: next },
                         });
                       }}
-                      className="h-4 w-4 accent-teal-500"
                     />
-                  </label>
+                  </div>
                 ))}
               </div>
             </div>
@@ -269,6 +336,96 @@ export function ProfileSheet({
               Enregistrer le profil
             </button>
           </form>
+        )}
+
+        {subTab === "accounts" && (
+          <div className="space-y-4">
+            <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
+              <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold">
+                <Wallet className="h-4 w-4 text-[var(--brand-strong)]" />
+                Mes comptes configurés ({data.accounts.length})
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {data.accounts.map((acc) => (
+                  <div key={acc.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: acc.color }}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-medium">{acc.name}</p>
+                        <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                          {ROLE_LABELS[acc.role]}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-semibold tabular-nums">
+                        {formatEur(acc.balance)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAccount(acc.id)}
+                        aria-label="Supprimer ce compte"
+                        className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleAddAccountFromProfile}
+              className="space-y-3 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"
+            >
+              <p className="text-[13px] font-semibold">Ajouter un compte bancaire</p>
+              <input
+                type="text"
+                required
+                placeholder="Ex. Belfius Joint, Compte Projets..."
+                value={newAccName}
+                onChange={(e) => setNewAccName(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+              <AppleSelect
+                value={newAccRole}
+                onChange={(v) => setNewAccRole(v as AccountRole)}
+                options={[
+                  { value: "main", label: "Compte principal", hint: "Rentrées & factures" },
+                  { value: "savings", label: "Compte épargne", hint: "Provisions lissées & épargne" },
+                  { value: "daily", label: "Vie courante (Revolut)", hint: "Reste à vivre" },
+                  { value: "other", label: "Autre compte", hint: "Réserve ou projets" },
+                ]}
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Banque (ex. Belfius)"
+                  value={newAccBank}
+                  onChange={(e) => setNewAccBank(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Solde (€)"
+                  value={newAccBalance}
+                  onChange={(e) => setNewAccBalance(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <button
+                type="submit"
+                className="flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-[var(--brand)] py-2.5 text-[14px] font-semibold text-white"
+              >
+                <Plus className="h-4 w-4" /> Ajouter ce compte
+              </button>
+            </form>
+          </div>
         )}
 
         {subTab === "app" && (
@@ -285,7 +442,6 @@ export function ProfileSheet({
               />
             </div>
 
-            {/* Thème sombre / clair */}
             <div className="flex items-center justify-between rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3">
               <div>
                 <p className="text-[14px] font-semibold">Apparence</p>
@@ -314,7 +470,6 @@ export function ProfileSheet({
               </button>
             </div>
 
-            {/* Objectif d'épargne mensuel */}
             <div className="space-y-2 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
               <p className="text-[14px] font-semibold">Objectif d&apos;épargne libre mensuel</p>
               <div className="grid grid-cols-2 rounded-[12px] bg-[var(--bg-control)] p-1 text-[12px] font-medium">
@@ -357,7 +512,6 @@ export function ProfileSheet({
               )}
             </div>
 
-            {/* Statut base PostgreSQL / Supabase */}
             <div className="flex items-start gap-2.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-[12px] text-[var(--text-secondary)]">
               <Database className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
               <div>
@@ -365,8 +519,7 @@ export function ProfileSheet({
                   Stockage : {data.storageMode === "postgres" ? "PostgreSQL Docker actif" : "Mode mémoire temporaire"}
                 </p>
                 <p className="mt-0.5">
-                  Schéma 100 % compatible Supabase : remplacez <code>DATABASE_URL</code> dans{" "}
-                  <code>.env.local</code> lors du déploiement.
+                  Schéma 100 % compatible Supabase : remplacez <code>DATABASE_URL</code> lors du déploiement.
                 </p>
               </div>
             </div>
@@ -382,46 +535,42 @@ export function ProfileSheet({
 
         {subTab === "security" && (
           <div className="space-y-4">
-            {/* Options modernes : Passkey + MFA */}
-            <div className="space-y-2.5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+            <div className="space-y-3 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Fingerprint className="h-5 w-5 text-[var(--brand-strong)]" />
                   <div>
                     <p className="text-[14px] font-semibold">Clé d&apos;accès (Passkey)</p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Face ID, Touch ID ou Windows Hello (prêt pour Supabase Auth)
+                      Face ID, Touch ID ou Windows Hello
                     </p>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <AppleSwitch
                   checked={Boolean(data.user?.passkey_enabled)}
-                  onChange={(e) => onUpdateProfile({ passkey_enabled: e.target.checked })}
-                  className="h-4 w-4 accent-teal-500"
+                  label="Activer clé d'accès"
+                  onChange={(next) => onUpdateProfile({ passkey_enabled: next })}
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-2.5">
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="h-5 w-5 text-[var(--green)]" />
                   <div>
                     <p className="text-[14px] font-semibold">Double authentification (2FA)</p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Code à usage unique via application d&apos;authentification
+                      Code à usage unique via application 2FA
                     </p>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
+                <AppleSwitch
                   checked={Boolean(data.user?.mfa_enabled)}
-                  onChange={(e) => onUpdateProfile({ mfa_enabled: e.target.checked })}
-                  className="h-4 w-4 accent-teal-500"
+                  label="Activer double authentification"
+                  onChange={(next) => onUpdateProfile({ mfa_enabled: next })}
                 />
               </div>
             </div>
 
-            {/* Création de compte / Connexion */}
             <form
               onSubmit={handleAuthSubmit}
               className="space-y-3 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4"

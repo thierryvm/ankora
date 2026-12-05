@@ -261,6 +261,21 @@ export function computeAnnualProjection(
     "Déc",
   ];
 
+  const fullMonthNames = [
+    "Janvier",
+    "Février",
+    "Mars",
+    "Avril",
+    "Mai",
+    "Juin",
+    "Juillet",
+    "Août",
+    "Septembre",
+    "Octobre",
+    "Novembre",
+    "Décembre",
+  ];
+
   const smoothedItems = activeItems.filter((i) => i.kind === "smoothed_provision");
   const monthlyIncome = round2(
     activeItems
@@ -310,37 +325,48 @@ export function computeAnnualProjection(
 
     let annualBillsDueAmount = 0;
     const annualBillsNames: string[] = [];
+    const annualBillsDetails: { title: string; amount: number; frequency: Frequency }[] = [];
 
     for (const item of smoothedItems) {
-      if (!item.next_due_date) continue;
-      const due = new Date(item.next_due_date);
-      if (Number.isNaN(due.getTime())) continue;
+      if (!item.next_due_date || !/^\d{4}-\d{2}-\d{2}$/.test(item.next_due_date)) continue;
+      const [dueY, dueM] = item.next_due_date.split("-").map(Number);
       const step = FREQUENCY_DIVISOR[item.frequency];
-      const diffMonths = (y - due.getFullYear()) * 12 + (m - due.getMonth());
+      const diffMonths = (y - dueY) * 12 + (m - (dueM - 1));
       if (diffMonths >= 0 && diffMonths % step === 0) {
         annualBillsDueAmount += item.amount;
         annualBillsNames.push(item.title);
+        annualBillsDetails.push({
+          title: item.title,
+          amount: item.amount,
+          frequency: item.frequency,
+        });
       }
     }
 
-    const available = round2(monthlyIncome - monthlyFixedBills - monthlySmoothed - commitmentsDue);
+    const totalCommitted = round2(monthlyFixedBills + monthlySmoothed + commitmentsDue);
+    const available = round2(monthlyIncome - totalCommitted);
     const desiredSavings =
       settings.savings_target_mode === "percent"
         ? round2((monthlyIncome * settings.savings_target_percent) / 100)
         : round2(settings.savings_target_amount);
-    const freeSavings = available > 0 ? Math.min(desiredSavings, available) : 0;
+    const freeSavings = available > 0 ? round2(Math.min(desiredSavings, available)) : 0;
 
     projections.push({
       monthIndex: offset,
       monthLabel: `${monthNames[m]} ${String(y).slice(-2)}`,
+      fullMonthLabel: `${fullMonthNames[m]} ${y}`,
       yearMonth,
       income: monthlyIncome,
       fixedBills: monthlyFixedBills,
       smoothedTransfer: monthlySmoothed,
       commitmentsDue: round2(commitmentsDue),
+      totalCommitted,
+      freeSavings,
+      transferToSavings: round2(monthlySmoothed + freeSavings),
       annualBillsDueCount: annualBillsNames.length,
       annualBillsDueAmount: round2(annualBillsDueAmount),
       annualBillsNames,
+      annualBillsDetails,
       balloonReviewAlerts,
       remainingForDaily: round2(Math.max(0, available - freeSavings)),
     });

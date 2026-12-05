@@ -12,6 +12,8 @@ import {
   CheckCheck,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
+import { AppleDatePicker } from "./AppleDatePicker";
 import {
   formatEur,
   formatShortDate,
@@ -628,15 +630,15 @@ export function BillsAndSmoothingTab({
             {kind === "smoothed_provision" ? (
               <div className="space-y-1">
                 <label className="text-[12px] text-[var(--text-secondary)]">Fréquence</label>
-                <select
+                <AppleSelect
                   value={frequency}
-                  onChange={(e) => setFrequency(e.target.value as Frequency)}
-                  className="apple-input w-full px-3 py-2.5 text-[14px]"
-                >
-                  <option value="annual">Annuel (÷ 12)</option>
-                  <option value="semiannual">Semestriel (÷ 6)</option>
-                  <option value="quarterly">Trimestriel (÷ 3)</option>
-                </select>
+                  onChange={(v) => setFrequency(v as Frequency)}
+                  options={[
+                    { value: "annual", label: "Annuel (÷ 12)" },
+                    { value: "semiannual", label: "Semestriel (÷ 6)" },
+                    { value: "quarterly", label: "Trimestriel (÷ 3)" },
+                  ]}
+                />
               </div>
             ) : (
               <div className="space-y-1">
@@ -663,14 +665,14 @@ export function BillsAndSmoothingTab({
           )}
 
           {kind === "smoothed_provision" && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div className="space-y-1">
                 <label className="text-[12px] text-[var(--text-secondary)]">Prochaine échéance</label>
-                <input
-                  type="date"
+                <AppleDatePicker
                   value={nextDueDate}
-                  onChange={(e) => setNextDueDate(e.target.value)}
-                  className="apple-input w-full px-3 py-2.5 text-[14px]"
+                  onChange={setNextDueDate}
+                  placeholder="Choisir la date d'échéance"
+                  allowClear
                 />
               </div>
               <div className="space-y-1">
@@ -686,7 +688,7 @@ export function BillsAndSmoothingTab({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Catégorie</label>
               <input
@@ -698,18 +700,18 @@ export function BillsAndSmoothingTab({
             </div>
             <div className="space-y-1">
               <label className="text-[12px] text-[var(--text-secondary)]">Impôts (optionnel)</label>
-              <select
+              <AppleSelect
                 value={taxCategory}
-                onChange={(e) => setTaxCategory(e.target.value)}
-                className="apple-input w-full px-3 py-2.5 text-[14px]"
-              >
-                <option value="">Aucune</option>
-                {TAX_CATEGORIES.map((tc) => (
-                  <option key={tc.code} value={tc.code}>
-                    {tc.shortLabel}
-                  </option>
-                ))}
-              </select>
+                onChange={setTaxCategory}
+                options={[
+                  { value: "", label: "Aucune étiquette fiscale" },
+                  ...TAX_CATEGORIES.map((tc) => ({
+                    value: tc.code,
+                    label: tc.label,
+                    hint: tc.taxOnWebCode,
+                  })),
+                ]}
+              />
             </div>
           </div>
 
