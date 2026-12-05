@@ -96,6 +96,10 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
       institution: r.institution || "",
       balance: num(r.balance),
       color: r.color || "#14b8a6",
+      card_network: r.card_network || (r.role === "savings" ? "savings" : "bancontact"),
+      card_tier: r.card_tier || "classic",
+      iban: r.iban || "",
+      card_last4: r.card_last4 || "",
       sort_order: Number(r.sort_order ?? 0),
     }));
 

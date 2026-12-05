@@ -10,6 +10,8 @@ import {
   ChevronDown,
   Plus,
   AlertCircle,
+  X,
+  RotateCcw,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
@@ -181,6 +183,21 @@ export function QuickExpenseSheet({
     setErrorMsg(null);
   };
 
+  const hasAnyInput = Boolean(
+    amountStr.trim() || title.trim() || notes.trim() || manualCategory || taxCategory || receiptLabel.trim()
+  );
+
+  const resetForm = () => {
+    setAmountStr("");
+    setTitle("");
+    setManualCategory(null);
+    setNotes("");
+    setTaxCategory("");
+    setReceiptLabel("");
+    setOccurredOn(new Date().toISOString().slice(0, 10));
+    setErrorMsg(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -286,7 +303,17 @@ export function QuickExpenseSheet({
         </div>
 
         {/* Zone Montant Apple Cash + raccourcis tactiles mobile */}
-        <div className="apple-hero p-4 text-center">
+        <div className="apple-hero relative p-4 text-center">
+          {hasAnyInput && (
+            <button
+              type="button"
+              onClick={resetForm}
+              title="Tout effacer"
+              className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] active:scale-95"
+            >
+              <RotateCcw className="h-3 w-3" /> Effacer
+            </button>
+          )}
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             {kind === "expense"
               ? "Montant dépensé"
@@ -324,25 +351,51 @@ export function QuickExpenseSheet({
         {/* Carte Libellé + Marchands fréquents pré-chargés en 1 tap */}
         <div className="apple-card space-y-3 p-4">
           <div className="space-y-1.5">
-            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-              Magasin, motif ou libellé
-            </label>
-            <input
-              type="text"
-              placeholder={
-                kind === "expense"
-                  ? "Tapez ou choisissez ci-dessous (Colruyt, Intermarché...)"
-                  : kind === "income"
-                    ? "Ex. Salaire, Remboursement, Prime... (optionnel)"
-                    : "Ex. Virement épargne, Revolut... (optionnel)"
-              }
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (errorMsg) setErrorMsg(null);
-              }}
-              className="apple-input w-full px-4 py-3 text-[15px]"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Magasin, motif ou libellé
+              </label>
+              {hasAnyInput && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+                >
+                  <RotateCcw className="h-3 w-3" /> Tout effacer
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type="text"
+                placeholder={
+                  kind === "expense"
+                    ? "Tapez ou choisissez ci-dessous (Colruyt, Intermarché...)"
+                    : kind === "income"
+                      ? "Ex. Salaire, Remboursement, Prime... (optionnel)"
+                      : "Ex. Virement épargne, Revolut... (optionnel)"
+                }
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="apple-input w-full py-3 pl-4 pr-10 text-[15px]"
+              />
+              {title.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTitle("");
+                    setManualCategory(null);
+                  }}
+                  aria-label="Effacer le libellé"
+                  className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--bg-control-strong)] text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] active:scale-90"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {kind === "expense" && suggestedMerchants.length > 0 && (

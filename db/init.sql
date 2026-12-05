@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS accounts (
   institution TEXT NOT NULL DEFAULT '',
   balance NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
   color TEXT NOT NULL DEFAULT '#14b8a6',
+  card_network TEXT NOT NULL DEFAULT 'bancontact',
+  card_tier TEXT NOT NULL DEFAULT 'classic',
+  iban TEXT NOT NULL DEFAULT '',
+  card_last4 TEXT NOT NULL DEFAULT '',
   sort_order INT NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

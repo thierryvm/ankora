@@ -311,13 +311,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <AccountsAndExpensesTab
                 data={data}
                 onOpenQuickExpense={() => setQuickOpen(true)}
-                onCreateAccount={async (payload: {
-                  name: string;
-                  role: AccountRole;
-                  institution: string;
-                  balance: number;
-                  color: string;
-                }) => {
+                onCreateAccount={async (payload) => {
                   await mutate("/api/accounts", "POST", payload);
                 }}
                 onUpdateAccount={async (payload) => {
