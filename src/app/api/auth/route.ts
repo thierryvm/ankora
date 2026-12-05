@@ -1,0 +1,217 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { z } from "zod";
+import {
+  createSessionToken,
+  getSessionCookie,
+  hashPassword,
+  SESSION_COOKIE_NAME,
+  verifyPassword,
+} from "@/lib/auth";
+import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+
+const RegisterSchema = z.object({
+  action: z.literal("register"),
+  email: z.string().email("Adresse e-mail invalide"),
+  display_name: z.string().min(1).max(60),
+  password: z.string().min(8, "8 caractères minimum"),
+});
+
+const LoginSchema = z.object({
+  action: z.literal("login"),
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+const LogoutSchema = z.object({
+  action: z.literal("logout"),
+});
+
+const UpdateProfileSchema = z.object({
+  action: z.literal("update_profile"),
+  display_name: z.string().min(1).max(60).optional(),
+  email: z.string().email().optional(),
+  passkey_enabled: z.boolean().optional(),
+  mfa_enabled: z.boolean().optional(),
+  enabled_modules: z
+    .object({
+      taxes: z.boolean(),
+      commitments: z.boolean(),
+      lissage: z.boolean(),
+      csvImport: z.boolean(),
+    })
+    .optional(),
+});
+
+export async function POST(request: Request) {
+  try {
+    const raw = await request.json();
+
+    if (raw.action === "logout") {
+      LogoutSchema.parse(raw);
+      const token = await getSessionCookie();
+      if (token && (await isDatabaseReady())) {
+        await getPool().query("DELETE FROM user_sessions WHERE token = $1", [token]);
+      }
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set(SESSION_COOKIE_NAME, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+      });
+      return res;
+    }
+
+    if (raw.action === "register") {
+      const body = RegisterSchema.parse(raw);
+      const email = body.email.trim().toLowerCase();
+      const pwHash = hashPassword(body.password);
+      const token = createSessionToken();
+      const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
+
+      if (await isDatabaseReady()) {
+        const pool = getPool();
+        const existing = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
+        if (existing.rows.length > 0) {
+          return NextResponse.json({ error: "Un compte existe déjà avec cet e-mail." }, { status: 409 });
+        }
+        const inserted = await pool.query(
+          `INSERT INTO users (email, display_name, password_hash) VALUES ($1, $2, $3) RETURNING id`,
+          [email, body.display_name.trim(), pwHash]
+        );
+        await pool.query(
+          `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
+          [token, inserted.rows[0].id, expires]
+        );
+      } else {
+        const store = getMemoryStore();
+        store.user = {
+          id: randomUUID(),
+          email,
+          display_name: body.display_name.trim(),
+          passkey_enabled: false,
+          mfa_enabled: false,
+          enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
+        };
+      }
+
+      const data = await loadBootstrapData();
+      const res = NextResponse.json(data);
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        expires,
+      });
+      return res;
+    }
+
+    if (raw.action === "login") {
+      const body = LoginSchema.parse(raw);
+      const email = body.email.trim().toLowerCase();
+      const token = createSessionToken();
+      const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
+
+      if (await isDatabaseReady()) {
+        const pool = getPool();
+        const uRes = await pool.query("SELECT id, password_hash FROM users WHERE email = $1", [email]);
+        const userRow = uRes.rows[0];
+        if (!userRow || !verifyPassword(body.password, userRow.password_hash)) {
+          return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
+        }
+        await pool.query(
+          `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
+          [token, userRow.id, expires]
+        );
+      } else {
+        const store = getMemoryStore();
+        if (store.user) {
+          store.user.email = email;
+        }
+      }
+
+      const data = await loadBootstrapData();
+      const res = NextResponse.json(data);
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        expires,
+      });
+      return res;
+    }
+
+    if (raw.action === "update_profile") {
+      const body = UpdateProfileSchema.parse(raw);
+      if (await isDatabaseReady()) {
+        const pool = getPool();
+        const token = await getSessionCookie();
+        let userId: string | null = null;
+        if (token) {
+          const sRes = await pool.query(
+            "SELECT user_id FROM user_sessions WHERE token = $1 AND expires_at > NOW()",
+            [token]
+          );
+          userId = sRes.rows[0]?.user_id ?? null;
+        }
+        if (!userId) {
+          const first = await pool.query("SELECT id FROM users ORDER BY created_at ASC LIMIT 1");
+          userId = first.rows[0]?.id ?? null;
+        }
+        if (!userId) {
+          const inserted = await pool.query(
+            `INSERT INTO users (email, display_name, password_hash, passkey_enabled, mfa_enabled, enabled_modules)
+             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+            [
+              body.email ?? "thierry@ankora.be",
+              body.display_name ?? "Thierry",
+              hashPassword(randomUUID()),
+              body.passkey_enabled ?? false,
+              body.mfa_enabled ?? false,
+              JSON.stringify(
+                body.enabled_modules ?? { taxes: true, commitments: true, lissage: true, csvImport: true }
+              ),
+            ]
+          );
+          userId = inserted.rows[0].id;
+        } else {
+          await pool.query(
+            `UPDATE users
+             SET display_name = COALESCE($1, display_name),
+                 email = COALESCE($2, email),
+                 passkey_enabled = COALESCE($3, passkey_enabled),
+                 mfa_enabled = COALESCE($4, mfa_enabled),
+                 enabled_modules = COALESCE($5::jsonb, enabled_modules)
+             WHERE id = $6`,
+            [
+              body.display_name ?? null,
+              body.email ?? null,
+              body.passkey_enabled ?? null,
+              body.mfa_enabled ?? null,
+              body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
+              userId,
+            ]
+          );
+        }
+      } else {
+        const store = getMemoryStore();
+        if (store.user) {
+          if (body.display_name !== undefined) store.user.display_name = body.display_name;
+          if (body.email !== undefined) store.user.email = body.email;
+          if (body.passkey_enabled !== undefined) store.user.passkey_enabled = body.passkey_enabled;
+          if (body.mfa_enabled !== undefined) store.user.mfa_enabled = body.mfa_enabled;
+          if (body.enabled_modules !== undefined) store.user.enabled_modules = body.enabled_modules;
+        }
+      }
+      return NextResponse.json(await loadBootstrapData());
+    }
+
+    return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur d'authentification" },
+      { status: 400 }
+    );
+  }
+}

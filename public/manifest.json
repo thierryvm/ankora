@@ -1,0 +1,19 @@
+{
+  "name": "Ankora — Gestion budgétaire",
+  "short_name": "Ankora",
+  "description": "Pilotez vos rentrées, provisions lissées, multi-comptes, engagements SPF et préparation fiscale en toute clarté.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0c0e",
+  "theme_color": "#0b0c0e",
+  "lang": "fr-BE",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

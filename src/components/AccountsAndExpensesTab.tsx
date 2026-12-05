@@ -1,0 +1,660 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  Plus,
+  Upload,
+  Trash2,
+  Pencil,
+  Wallet,
+  PiggyBank,
+  CreditCard,
+  Landmark,
+  Search,
+} from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { computeMonthlySummary, formatEur, formatShortDate } from "@/lib/budget";
+import { getCategoryMeta, detectSmartCategory } from "@/lib/smart-categories";
+import type { Account, AccountRole, BootstrapPayload } from "@/lib/types";
+
+interface AccountsAndExpensesTabProps {
+  data: BootstrapPayload;
+  onOpenQuickExpense: () => void;
+  onCreateAccount: (payload: {
+    name: string;
+    role: AccountRole;
+    institution: string;
+    balance: number;
+    color: string;
+  }) => Promise<void>;
+  onUpdateAccount: (payload: {
+    id: string;
+    name?: string;
+    institution?: string;
+    balance?: number;
+    role?: AccountRole;
+  }) => Promise<void>;
+  onDeleteAccount: (id: string) => Promise<void>;
+  onDeleteTransaction: (id: string) => Promise<void>;
+  onBulkImportCsv: (
+    accountId: string | null,
+    items: { title: string; amount: number; kind: "income" | "expense"; occurred_on: string; category: string }[]
+  ) => Promise<void>;
+}
+
+const ROLE_LABELS: Record<AccountRole, string> = {
+  main: "Compte principal",
+  savings: "Compte épargne",
+  daily: "Vie courante",
+  other: "Autre compte",
+};
+
+function AccountIcon({ role }: { role: AccountRole }) {
+  if (role === "savings") return <PiggyBank className="h-4 w-4" />;
+  if (role === "daily") return <CreditCard className="h-4 w-4" />;
+  if (role === "main") return <Landmark className="h-4 w-4" />;
+  return <Wallet className="h-4 w-4" />;
+}
+
+export function AccountsAndExpensesTab({
+  data,
+  onOpenQuickExpense,
+  onCreateAccount,
+  onUpdateAccount,
+  onDeleteAccount,
+  onDeleteTransaction,
+  onBulkImportCsv,
+}: AccountsAndExpensesTabProps) {
+  const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [csvSheetOpen, setCsvSheetOpen] = useState(false);
+
+  // Formulaire compte
+  const [accName, setAccName] = useState("");
+  const [accRole, setAccRole] = useState<AccountRole>("other");
+  const [accInstitution, setAccInstitution] = useState("");
+  const [accBalanceStr, setAccBalanceStr] = useState("0");
+  const [accColor, setAccColor] = useState("#14b8a6");
+  const [savingAcc, setSavingAcc] = useState(false);
+
+  // Import CSV
+  const [csvAccountId, setCsvAccountId] = useState<string>(data.accounts[0]?.id ?? "");
+  const [csvPreview, setCsvPreview] = useState<
+    { title: string; amount: number; kind: "income" | "expense"; occurred_on: string; category: string }[]
+  >([]);
+  const [importingCsv, setImportingCsv] = useState(false);
+
+  const summary = useMemo(
+    () =>
+      computeMonthlySummary(
+        data.settings,
+        data.accounts,
+        data.recurringItems,
+        data.commitments
+      ),
+    [data]
+  );
+
+  const filteredTx = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return data.transactions.filter((tx) => {
+      if (selectedAccountFilter !== "all") {
+        if (tx.account_id !== selectedAccountFilter && tx.to_account_id !== selectedAccountFilter) {
+          return false;
+        }
+      }
+      if (q) {
+        const hay = `${tx.title} ${tx.category} ${tx.notes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data.transactions, selectedAccountFilter, searchQuery]);
+
+  // Synthèse par catégorie intelligente (dépenses)
+  const categoryBreakdown = useMemo(() => {
+    const map = new Map<string, number>();
+    let total = 0;
+    for (const tx of filteredTx) {
+      if (tx.kind !== "expense") continue;
+      map.set(tx.category, (map.get(tx.category) ?? 0) + tx.amount);
+      total += tx.amount;
+    }
+    return {
+      total,
+      entries: Array.from(map.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6),
+    };
+  }, [filteredTx]);
+
+  const openNewAccount = () => {
+    setEditingAccount(null);
+    setAccName("");
+    setAccRole("other");
+    setAccInstitution("");
+    setAccBalanceStr("0");
+    setAccColor("#14b8a6");
+    setAccountSheetOpen(true);
+  };
+
+  const openEditAccount = (acc: Account) => {
+    setEditingAccount(acc);
+    setAccName(acc.name);
+    setAccRole(acc.role);
+    setAccInstitution(acc.institution);
+    setAccBalanceStr(String(acc.balance));
+    setAccColor(acc.color);
+    setAccountSheetOpen(true);
+  };
+
+  const handleSaveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const balance = Number(accBalanceStr.replace(",", "."));
+    if (!accName.trim() || !Number.isFinite(balance)) return;
+    setSavingAcc(true);
+    try {
+      if (editingAccount) {
+        await onUpdateAccount({
+          id: editingAccount.id,
+          name: accName.trim(),
+          role: accRole,
+          institution: accInstitution.trim(),
+          balance,
+        });
+      } else {
+        await onCreateAccount({
+          name: accName.trim(),
+          role: accRole,
+          institution: accInstitution.trim(),
+          balance,
+          color: accColor,
+        });
+      }
+      setAccountSheetOpen(false);
+    } finally {
+      setSavingAcc(false);
+    }
+  };
+
+  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length < 2) return;
+
+    const sep = lines[0].includes(";") ? ";" : ",";
+    const parsed: {
+      title: string;
+      amount: number;
+      kind: "income" | "expense";
+      occurred_on: string;
+      category: string;
+    }[] = [];
+
+    for (let i = 1; i < lines.length && parsed.length < 150; i++) {
+      const cols = lines[i].split(sep).map((c) => c.replace(/^"|"$/g, "").trim());
+      if (cols.length < 2) continue;
+
+      // Détection souple : date, libellé, montant (compatible Belfius, Revolut, ING, BNP)
+      const dateCol = cols.find((c) => /^\d{4}-\d{2}-\d{2}/.test(c) || /^\d{2}[/-]\d{2}[/-]\d{4}/.test(c));
+      let isoDate = new Date().toISOString().slice(0, 10);
+      if (dateCol) {
+        if (/^\d{4}-\d{2}-\d{2}/.test(dateCol)) {
+          isoDate = dateCol.slice(0, 10);
+        } else {
+          const [dd, mm, yyyy] = dateCol.split(/[/-]/);
+          if (dd && mm && yyyy) isoDate = `${yyyy}-${mm}-${dd}`;
+        }
+      }
+
+      const amountCol = [...cols]
+        .reverse()
+        .find((c) => /^-?\d+([.,]\d{1,2})?$/.test(c.replace(/\s|€/g, "")));
+      if (!amountCol) continue;
+      const val = Number(amountCol.replace(/\s|€/g, "").replace(",", "."));
+      if (!Number.isFinite(val) || val === 0) continue;
+
+      const labelCol =
+        cols.find((c) => c !== dateCol && c !== amountCol && c.length > 2) ?? "Opération importée";
+      const detected = detectSmartCategory(labelCol);
+
+      parsed.push({
+        title: labelCol.slice(0, 90),
+        amount: Math.abs(val),
+        kind: val >= 0 ? "income" : "expense",
+        occurred_on: isoDate,
+        category: val >= 0 ? "Revenus" : detected?.id ?? "Vie courante",
+      });
+    }
+
+    setCsvPreview(parsed);
+  };
+
+  const confirmCsvImport = async () => {
+    if (csvPreview.length === 0) return;
+    setImportingCsv(true);
+    try {
+      await onBulkImportCsv(csvAccountId || null, csvPreview);
+      setCsvPreview([]);
+      setCsvSheetOpen(false);
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
+  const savingsTotal = Math.max(1, summary.savingsAccountBalance);
+  const provPct = Math.min(100, Math.round((summary.totalProvisionedReserve / savingsTotal) * 100));
+
+  return (
+    <div className="space-y-4 pb-6">
+      {/* Actions rapides */}
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+            Patrimoine total
+          </p>
+          <p className="text-[28px] font-bold tracking-tight tabular-nums">
+            {formatEur(summary.totalNetWorth)}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCsvSheetOpen(true)}
+            className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] transition active:scale-95"
+          >
+            <Upload className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Import CSV
+          </button>
+          <button
+            type="button"
+            onClick={openNewAccount}
+            className="flex items-center gap-1.5 rounded-full bg-[var(--brand)] px-3.5 py-2 text-[12px] font-semibold text-white transition active:scale-95"
+          >
+            <Plus className="h-3.5 w-3.5" /> Compte
+          </button>
+        </div>
+      </div>
+
+      {/* Cartes Multi-Comptes Apple Wallet */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {data.accounts.map((acc) => {
+          const isSavings = acc.role === "savings";
+          return (
+            <div key={acc.id} className="apple-card p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="flex h-10 w-10 items-center justify-center rounded-[14px] text-white"
+                    style={{ backgroundColor: acc.color }}
+                  >
+                    <AccountIcon role={acc.role} />
+                  </span>
+                  <div>
+                    <p className="text-[15px] font-semibold">{acc.name}</p>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      {acc.institution || ROLE_LABELS[acc.role]}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openEditAccount(acc)}
+                  aria-label="Modifier ce compte"
+                  className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-secondary)] transition active:scale-95"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <p className="mt-4 text-[26px] font-bold tracking-tight tabular-nums">
+                {formatEur(acc.balance)}
+              </p>
+
+              {/* Double poche sur le Compte Épargne */}
+              {isSavings && (
+                <div className="mt-3 space-y-2 rounded-[14px] bg-[var(--bg-elevated)] p-3">
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+                    <div style={{ width: `${provPct}%` }} className="bg-[var(--brand)]" />
+                    <div style={{ width: `${Math.max(0, 100 - provPct)}%` }} className="bg-[var(--green)]" />
+                  </div>
+                  <div className="flex justify-between text-[12px] tabular-nums">
+                    <div>
+                      <span className="text-[var(--brand-strong)]">● Provisions lissées</span>
+                      <p className="font-semibold">{formatEur(summary.totalProvisionedReserve)}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[var(--green)]">● Épargne libre</span>
+                      <p className="font-semibold">{formatEur(summary.savingsFreePocket)}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Répartition par catégories intelligentes */}
+      {categoryBreakdown.entries.length > 0 && (
+        <section className="apple-card p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[14px] font-semibold">Dépenses par catégorie</h3>
+            <span className="text-[13px] font-semibold tabular-nums">
+              {formatEur(categoryBreakdown.total)}
+            </span>
+          </div>
+          <div className="space-y-2.5">
+            {categoryBreakdown.entries.map(([catName, total]) => {
+              const meta = getCategoryMeta(catName);
+              const pct = Math.max(4, Math.round((total / Math.max(1, categoryBreakdown.total)) * 100));
+              return (
+                <div key={catName} className="space-y-1">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span>
+                      {meta.emoji} {catName}
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatEur(total)}</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+                    <div
+                      style={{ width: `${pct}%`, backgroundColor: meta.color }}
+                      className="h-full rounded-full"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Journal des dépenses & opérations avec filtres */}
+      <section className="apple-card p-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-[15px] font-semibold">Dépenses & mouvements</h3>
+          <button
+            type="button"
+            onClick={onOpenQuickExpense}
+            className="flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--brand-strong)]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Encoder
+          </button>
+        </div>
+
+        {/* Recherche */}
+        <div className="relative mb-3">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            placeholder="Rechercher un magasin, une catégorie ou une note..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="apple-input w-full py-2.5 pl-9 pr-3 text-[14px]"
+          />
+        </div>
+
+        {/* Filtre par compte */}
+        <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedAccountFilter("all")}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-medium transition ${
+              selectedAccountFilter === "all"
+                ? "bg-[var(--brand)] text-white"
+                : "bg-[var(--bg-control)] text-[var(--text-secondary)]"
+            }`}
+          >
+            Tous les comptes
+          </button>
+          {data.accounts.map((acc) => (
+            <button
+              key={acc.id}
+              type="button"
+              onClick={() => setSelectedAccountFilter(acc.id)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-medium transition ${
+                selectedAccountFilter === acc.id
+                  ? "bg-[var(--brand)] text-white"
+                  : "bg-[var(--bg-control)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {acc.name}
+            </button>
+          ))}
+        </div>
+
+        {filteredTx.length === 0 ? (
+          <p className="py-6 text-center text-[13px] text-[var(--text-muted)]">
+            Aucune opération trouvée pour ce filtre.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--border-subtle)]">
+            {filteredTx.map((tx) => {
+              const cat = getCategoryMeta(tx.category);
+              const fromAcc = data.accounts.find((a) => a.id === tx.account_id);
+              const toAcc = data.accounts.find((a) => a.id === tx.to_account_id);
+              return (
+                <div key={tx.id} className="flex items-start gap-3 py-3">
+                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-control)] text-[16px]">
+                    {tx.kind === "transfer" ? "↔️" : cat.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-medium">{tx.title}</p>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      {tx.kind === "transfer"
+                        ? `${fromAcc?.name ?? "Source"} → ${toAcc?.name ?? "Destination"}`
+                        : `${fromAcc?.name ?? "Compte"} · ${tx.category}`}{" "}
+                      · {formatShortDate(tx.occurred_on)}
+                    </p>
+                    {tx.notes && (
+                      <p className="mt-1 text-[12px] italic text-[var(--text-muted)]">
+                        « {tx.notes} »
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[14px] font-semibold tabular-nums ${
+                        tx.kind === "income"
+                          ? "text-[var(--green)]"
+                          : tx.kind === "transfer"
+                            ? "text-[var(--blue)]"
+                            : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
+                      {formatEur(tx.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTransaction(tx.id)}
+                      aria-label="Supprimer"
+                      className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* BottomSheet Compte */}
+      <BottomSheet
+        open={accountSheetOpen}
+        onClose={() => setAccountSheetOpen(false)}
+        title={editingAccount ? "Modifier le compte" : "Ajouter un compte"}
+        subtitle="Belfius, Revolut, épargne ou compte secondaire"
+      >
+        <form onSubmit={handleSaveAccount} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Nom du compte</label>
+            <input
+              type="text"
+              required
+              placeholder="Ex. Belfius Principal, Revolut..."
+              value={accName}
+              onChange={(e) => setAccName(e.target.value)}
+              className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[12px] text-[var(--text-secondary)]">Rôle</label>
+              <select
+                value={accRole}
+                onChange={(e) => setAccRole(e.target.value as AccountRole)}
+                className="apple-input w-full px-3 py-2.5 text-[14px]"
+              >
+                <option value="main">Compte principal</option>
+                <option value="savings">Compte épargne (lissage)</option>
+                <option value="daily">Vie courante (Revolut)</option>
+                <option value="other">Autre compte</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[12px] text-[var(--text-secondary)]">Banque</label>
+              <input
+                type="text"
+                placeholder="Belfius, Revolut..."
+                value={accInstitution}
+                onChange={(e) => setAccInstitution(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Solde actuel (€)</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              required
+              value={accBalanceStr}
+              onChange={(e) => setAccBalanceStr(e.target.value)}
+              className="apple-input w-full px-3.5 py-2.5 text-[16px] font-semibold tabular-nums"
+            />
+          </div>
+
+          {!editingAccount && (
+            <div className="space-y-1.5">
+              <label className="text-[12px] text-[var(--text-secondary)]">Couleur</label>
+              <div className="flex gap-2">
+                {["#14b8a6", "#30d158", "#0a84ff", "#ffd60a", "#bf5af2", "#ff453a"].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setAccColor(c)}
+                    style={{ backgroundColor: c }}
+                    className={`h-8 w-8 rounded-full transition ${
+                      accColor === c ? "ring-2 ring-white ring-offset-2 ring-offset-[#16171a]" : ""
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex gap-2 pt-1">
+            {editingAccount && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await onDeleteAccount(editingAccount.id);
+                  setAccountSheetOpen(false);
+                }}
+                className="rounded-[14px] bg-[var(--red-soft)] px-4 py-3 text-[14px] font-semibold text-[var(--red)]"
+              >
+                Supprimer
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={savingAcc}
+              className="flex-1 rounded-[14px] bg-[var(--brand)] py-3 text-[15px] font-semibold text-white"
+            >
+              {savingAcc ? "Enregistrement..." : "Enregistrer"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* BottomSheet Import CSV */}
+      <BottomSheet
+        open={csvSheetOpen}
+        onClose={() => setCsvSheetOpen(false)}
+        title="Importer un relevé bancaire (CSV)"
+        subtitle="Compatible Belfius, Revolut, ING, BNP — auto-catégorisé"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-[12px] text-[var(--text-secondary)]">Compte cible</label>
+            <select
+              value={csvAccountId}
+              onChange={(e) => setCsvAccountId(e.target.value)}
+              className="apple-input w-full px-3 py-2.5 text-[14px]"
+            >
+              {data.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-6 text-center">
+            <Upload className="h-6 w-6 text-[var(--brand-strong)]" />
+            <span className="mt-2 text-[14px] font-medium">Sélectionner un fichier .CSV</span>
+            <span className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+              Analyse locale instantanée avant import
+            </span>
+            <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="hidden" />
+          </label>
+
+          {csvPreview.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[13px] font-semibold text-[var(--brand-strong)]">
+                {csvPreview.length} opérations détectées
+              </p>
+              <div className="max-h-48 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3">
+                {csvPreview.slice(0, 15).map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between py-2 text-[12px]">
+                    <div className="min-w-0 pr-2">
+                      <p className="truncate font-medium">{item.title}</p>
+                      <p className="text-[var(--text-muted)]">
+                        {item.occurred_on} · {item.category}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${
+                        item.kind === "income" ? "text-[var(--green)]" : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {item.kind === "income" ? "+" : "−"}
+                      {formatEur(item.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={importingCsv}
+                onClick={confirmCsvImport}
+                className="w-full rounded-[14px] bg-[var(--brand)] py-3 text-[14px] font-semibold text-white"
+              >
+                {importingCsv ? "Import en cours..." : `Importer les ${csvPreview.length} opérations`}
+              </button>
+            </div>
+          )}
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}

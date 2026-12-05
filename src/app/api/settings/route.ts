@@ -1,0 +1,64 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+
+const SettingsPatchSchema = z.object({
+  app_name: z.string().min(1).max(40).optional(),
+  theme: z.enum(["dark", "light"]).optional(),
+  savings_target_mode: z.enum(["fixed", "percent"]).optional(),
+  savings_target_amount: z.number().min(0).optional(),
+  savings_target_percent: z.number().min(0).max(100).optional(),
+});
+
+export async function PATCH(request: Request) {
+  try {
+    const body = SettingsPatchSchema.parse(await request.json());
+
+    if (await isDatabaseReady()) {
+      const pool = getPool();
+      const existing = await pool.query("SELECT id FROM app_settings LIMIT 1");
+      if (existing.rows.length === 0) {
+        await pool.query(
+          `INSERT INTO app_settings (app_name, theme, savings_target_mode, savings_target_amount, savings_target_percent)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            body.app_name ?? "Ankora",
+            body.theme ?? "dark",
+            body.savings_target_mode ?? "fixed",
+            body.savings_target_amount ?? 250,
+            body.savings_target_percent ?? 10,
+          ]
+        );
+      } else {
+        await pool.query(
+          `UPDATE app_settings
+           SET app_name = COALESCE($1, app_name),
+               theme = COALESCE($2, theme),
+               savings_target_mode = COALESCE($3, savings_target_mode),
+               savings_target_amount = COALESCE($4, savings_target_amount),
+               savings_target_percent = COALESCE($5, savings_target_percent),
+               updated_at = NOW()
+           WHERE id = $6`,
+          [
+            body.app_name ?? null,
+            body.theme ?? null,
+            body.savings_target_mode ?? null,
+            body.savings_target_amount ?? null,
+            body.savings_target_percent ?? null,
+            existing.rows[0].id,
+          ]
+        );
+      }
+    } else {
+      const store = getMemoryStore();
+      store.settings = { ...store.settings, ...body };
+    }
+
+    return NextResponse.json(await loadBootstrapData());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur de mise à jour des paramètres" },
+      { status: 400 }
+    );
+  }
+}
