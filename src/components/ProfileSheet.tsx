@@ -23,8 +23,9 @@ import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
 import { BankLogo } from "./BankLogos";
+import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
 import { computeMonthlySummary, formatEur, round2 } from "@/lib/budget";
-import type { AccountRole, BootstrapPayload, ThemeMode } from "@/lib/types";
+import type { AccountRole, BootstrapPayload, CardNetwork, CardTier, ThemeMode } from "@/lib/types";
 
 interface ProfileSheetProps {
   open: boolean;
@@ -61,6 +62,10 @@ interface ProfileSheetProps {
     institution: string;
     balance: number;
     color: string;
+    card_network?: CardNetwork;
+    card_tier?: CardTier;
+    iban?: string;
+    card_last4?: string;
   }) => Promise<void>;
   onUpdateAccount: (payload: {
     id: string;
@@ -69,6 +74,10 @@ interface ProfileSheetProps {
     institution?: string;
     balance?: number;
     color?: string;
+    card_network?: CardNetwork;
+    card_tier?: CardTier;
+    iban?: string;
+    card_last4?: string;
   }) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
 }
@@ -133,6 +142,10 @@ export function ProfileSheet({
   const [newAccBank, setNewAccBank] = useState("");
   const [newAccBalance, setNewAccBalance] = useState("0");
   const [newAccColor, setNewAccColor] = useState("#C8102E");
+  const [newAccNetwork, setNewAccNetwork] = useState<CardNetwork>("bancontact");
+  const [newAccTier, setNewAccTier] = useState<CardTier>("classic");
+  const [newAccIban, setNewAccIban] = useState("");
+  const [newAccLast4, setNewAccLast4] = useState("");
 
   // App settings & simulateur d'épargne
   const [appName, setAppName] = useState(data.settings.app_name);
@@ -205,6 +218,8 @@ export function ProfileSheet({
     e.preventDefault();
     const bal = Number(newAccBalance.replace(",", "."));
     if (!newAccName.trim() || !Number.isFinite(bal)) return;
+    const cleanIban = newAccIban.replace(/\s+/g, "").toUpperCase();
+    const cleanLast4 = newAccLast4.replace(/\D/g, "").slice(-4);
     if (editingAccId) {
       await onUpdateAccount({
         id: editingAccId,
@@ -213,9 +228,13 @@ export function ProfileSheet({
         institution: newAccBank.trim(),
         balance: bal,
         color: newAccColor,
+        card_network: newAccNetwork,
+        card_tier: newAccTier,
+        iban: cleanIban,
+        card_last4: cleanLast4,
       });
       setEditingAccId(null);
-      flashSaved("Compte et solde mis à jour");
+      flashSaved("Compte, carte et IBAN mis à jour");
     } else {
       await onCreateAccount({
         name: newAccName.trim(),
@@ -223,12 +242,18 @@ export function ProfileSheet({
         institution: newAccBank.trim(),
         balance: bal,
         color: newAccColor,
+        card_network: newAccNetwork,
+        card_tier: newAccTier,
+        iban: cleanIban,
+        card_last4: cleanLast4,
       });
       flashSaved("Compte ajouté à votre profil");
     }
     setNewAccName("");
     setNewAccBank("");
     setNewAccBalance("0");
+    setNewAccIban("");
+    setNewAccLast4("");
   };
 
   const handleSaveApp = async (e: React.FormEvent) => {
@@ -464,6 +489,10 @@ export function ProfileSheet({
                           setNewAccBank(acc.institution);
                           setNewAccBalance(String(acc.balance));
                           setNewAccColor(acc.color);
+                          setNewAccNetwork(acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact"));
+                          setNewAccTier(acc.card_tier ?? "classic");
+                          setNewAccIban(acc.iban ?? "");
+                          setNewAccLast4(acc.card_last4 ?? "");
                         }}
                         aria-label="Modifier ce compte et son solde"
                         className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -497,6 +526,8 @@ export function ProfileSheet({
                       setNewAccName("");
                       setNewAccBank("");
                       setNewAccBalance("0");
+                      setNewAccIban("");
+                      setNewAccLast4("");
                     }}
                     className="text-[11px] font-semibold text-[var(--text-secondary)] underline"
                   >
@@ -537,6 +568,54 @@ export function ProfileSheet({
                   value={newAccBalance}
                   onChange={(e) => setNewAccBalance(e.target.value)}
                   className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <AppleSelect
+                value={newAccNetwork}
+                onChange={(v) => setNewAccNetwork(v as CardNetwork)}
+                options={CARD_NETWORK_OPTIONS}
+              />
+              <div className="grid grid-cols-5 gap-1.5">
+                {CARD_TIER_OPTIONS.map((tier) => (
+                  <button
+                    key={tier.value}
+                    type="button"
+                    onClick={() => setNewAccTier(tier.value)}
+                    className={`flex flex-col items-center gap-1 rounded-[10px] border p-1.5 text-center transition ${
+                      newAccTier === tier.value
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                    }`}
+                  >
+                    <span
+                      className="h-4 w-full rounded-[5px] border border-white/20"
+                      style={{
+                        background:
+                          tier.value === "classic"
+                            ? `linear-gradient(135deg, ${newAccColor}, #0f172a)`
+                            : tier.swatch,
+                      }}
+                    />
+                    <span className="text-[9px] font-semibold leading-tight">{tier.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="IBAN (BE68 ...)"
+                  value={newAccIban}
+                  onChange={(e) => setNewAccIban(e.target.value.toUpperCase())}
+                  className="apple-input col-span-2 px-3.5 py-2.5 font-mono text-[13px] uppercase"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="4 chiff."
+                  value={newAccLast4}
+                  onChange={(e) => setNewAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className="apple-input px-3 py-2.5 font-mono text-[13px]"
                 />
               </div>
               <BankColorPicker

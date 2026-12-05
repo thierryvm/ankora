@@ -16,6 +16,9 @@ interface LiquidGlassDockProps<T extends string> {
   onQuickAdd: () => void;
 }
 
+// Largeurs sur mesure par emplacement pour que chaque libellé respire sans jamais déborder ni paraître surdimensionné
+const SLOT_PILL_WIDTHS = [66, 70, 46, 72, 82];
+
 export function LiquidGlassDock<T extends string>({
   items,
   activeTab,
@@ -98,71 +101,84 @@ export function LiquidGlassDock<T extends string>({
     }
   };
 
-  const effectiveCenterPct = dragging && lensX !== null ? lensX : slotToCenterPct(activeSlot);
   const currentHighlightedSlot = dragging && hoverSlot !== null ? hoverSlot : activeSlot;
+  const effectiveCenterPct = dragging && lensX !== null ? lensX : slotToCenterPct(activeSlot);
   const overQuickAdd = dragging && hoverSlot === 2;
+  const baseWidth = SLOT_PILL_WIDTHS[currentHighlightedSlot] ?? 70;
+  const pillWidth = dragging ? baseWidth + 8 : baseWidth;
+  const pillHeight = dragging ? 48 : 42;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 safe-pb lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3.5 pb-3 safe-pb lg:hidden">
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         style={{ touchAction: "none" }}
-        className="apple-dock pointer-events-auto mx-auto max-w-[388px] select-none rounded-full p-1.5"
+        className="apple-dock pointer-events-auto mx-auto max-w-[404px] select-none rounded-full p-1.5"
       >
-        {/* Piste interne sans padding : centrage géométrique parfait sur les 5 colonnes */}
+        {/* Piste interne parfaitement alignée sur 5 colonnes égales */}
         <div ref={trackRef} className="relative grid h-[46px] grid-cols-5 items-center">
-          {/* Pilule active compacte + loupe iOS 26 Liquid Glass au glisser */}
+          {/* Pilule active ajustée au libellé + loupe Liquid Glass réfractive au glisser */}
           <div
             aria-hidden="true"
             style={{
               left: `${effectiveCenterPct}%`,
-              opacity: overQuickAdd ? 0 : 1,
-              transform: `translate(-50%, -50%) scale(${dragging ? 1.13 : 1})`,
+              width: `${pillWidth}px`,
+              height: `${pillHeight}px`,
+              opacity: overQuickAdd ? 0.35 : 1,
+              transform: "translate(-50%, -50%)",
               transition: dragging
-                ? "transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease"
-                : "left 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
+                ? "width 160ms cubic-bezier(0.22, 1, 0.36, 1), height 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease"
+                : "left 280ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease",
               background: dragging
-                ? "linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(20,184,166,0.26) 58%, rgba(255,255,255,0.14) 100%)"
+                ? "radial-gradient(120% 100% at 50% 0%, rgba(255,255,255,0.44) 0%, rgba(45,212,191,0.28) 48%, rgba(255,255,255,0.14) 100%)"
                 : "linear-gradient(180deg, rgba(20,184,166,0.24) 0%, rgba(20,184,166,0.12) 100%)",
+              borderColor: dragging ? "rgba(255,255,255,0.62)" : "rgba(255,255,255,0.24)",
               boxShadow: dragging
-                ? "0 10px 24px -6px rgba(20,184,166,0.55), inset 0 1.5px 1px rgba(255,255,255,0.55), inset 0 -1px 2px rgba(20,184,166,0.32)"
-                : "0 4px 12px -4px rgba(20,184,166,0.32), inset 0 1px 0 rgba(255,255,255,0.26)",
+                ? "0 12px 28px -6px rgba(20,184,166,0.62), 0 0 0 1px rgba(255,255,255,0.22), inset 0 2px 2px rgba(255,255,255,0.75), inset 0 -2px 4px rgba(13,148,136,0.35)"
+                : "0 4px 12px -4px rgba(20,184,166,0.32), inset 0 1px 0 rgba(255,255,255,0.28)",
+              backdropFilter: dragging ? "blur(14px) saturate(220%) brightness(1.14)" : "blur(10px)",
+              WebkitBackdropFilter: dragging
+                ? "blur(14px) saturate(220%) brightness(1.14)"
+                : "blur(10px)",
             }}
-            className="pointer-events-none absolute top-1/2 z-0 h-[42px] w-[min(18.5%,68px)] rounded-full border border-white/25 backdrop-blur-md"
+            className="pointer-events-none absolute top-1/2 z-0 rounded-full border"
           />
 
           {/* Slots 0 & 1 */}
           {items.slice(0, 2).map((item, i) => {
             const Icon = item.icon;
             const slot = i;
-            const magnified = currentHighlightedSlot === slot;
+            const isHighlighted = currentHighlightedSlot === slot;
+            const underLoupe = dragging && hoverSlot === slot;
             return (
               <div
                 key={item.id}
                 className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-semibold leading-none transition-transform duration-150 ${
-                  magnified
-                    ? "scale-105 text-[var(--brand-strong)]"
-                    : "scale-100 text-[var(--text-secondary)]"
+                  underLoupe
+                    ? "scale-[1.16] text-white drop-shadow-[0_1px_6px_rgba(20,184,166,0.65)]"
+                    : isHighlighted
+                      ? "scale-[1.03] text-[var(--brand-strong)]"
+                      : "scale-100 text-[var(--text-secondary)]"
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" />
-                <span className="max-w-full truncate px-1">{item.label}</span>
+                <span className="whitespace-nowrap">{item.label}</span>
               </div>
             );
           })}
 
-          {/* Slot 2 : Orbe centrale + (positionnée en absolu pour ne pas décaler la hauteur de la piste) */}
+          {/* Slot 2 : Bouton + aligné dans la piste (zéro décrochage vertical au glisser) */}
           <div className="relative z-10 flex h-full items-center justify-center">
             <div
               aria-label="Nouvelle opération"
-              className={`apple-btn-primary absolute -top-3 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 transition-transform duration-150 ${
-                overQuickAdd ? "scale-115 ring-4 ring-teal-400/40" : "scale-100"
+              className={`apple-btn-primary flex h-10 w-10 items-center justify-center rounded-full border border-white/35 transition-all duration-150 ${
+                overQuickAdd ? "scale-110 brightness-110 ring-2 ring-white/50" : "scale-100"
               }`}
             >
-              <Plus className="h-6 w-6 stroke-[2.5]" />
+              <Plus className="h-5 w-5 stroke-[2.6]" />
             </div>
           </div>
 
@@ -170,18 +186,21 @@ export function LiquidGlassDock<T extends string>({
           {items.slice(2).map((item, i) => {
             const Icon = item.icon;
             const slot = i + 3;
-            const magnified = currentHighlightedSlot === slot;
+            const isHighlighted = currentHighlightedSlot === slot;
+            const underLoupe = dragging && hoverSlot === slot;
             return (
               <div
                 key={item.id}
                 className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-semibold leading-none transition-transform duration-150 ${
-                  magnified
-                    ? "scale-105 text-[var(--brand-strong)]"
-                    : "scale-100 text-[var(--text-secondary)]"
+                  underLoupe
+                    ? "scale-[1.16] text-white drop-shadow-[0_1px_6px_rgba(20,184,166,0.65)]"
+                    : isHighlighted
+                      ? "scale-[1.03] text-[var(--brand-strong)]"
+                      : "scale-100 text-[var(--text-secondary)]"
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" />
-                <span className="max-w-full truncate px-1">{item.label}</span>
+                <span className="whitespace-nowrap">{item.label}</span>
               </div>
             );
           })}

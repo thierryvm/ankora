@@ -5,17 +5,20 @@ import {
   Plus,
   Upload,
   Trash2,
-  Pencil,
   Search,
-  Wifi,
+  ShieldCheck,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
-import { BankLogo } from "./BankLogos";
+import {
+  BankCardVisual,
+  CARD_NETWORK_OPTIONS,
+  CARD_TIER_OPTIONS,
+} from "./BankCardVisual";
 import { computeMonthlySummary, formatEur, formatShortDate } from "@/lib/budget";
 import { getCategoryMeta, detectSmartCategory } from "@/lib/smart-categories";
-import type { Account, AccountRole, BootstrapPayload } from "@/lib/types";
+import type { Account, AccountRole, BootstrapPayload, CardNetwork, CardTier } from "@/lib/types";
 
 interface AccountsAndExpensesTabProps {
   data: BootstrapPayload;
@@ -26,6 +29,10 @@ interface AccountsAndExpensesTabProps {
     institution: string;
     balance: number;
     color: string;
+    card_network: CardNetwork;
+    card_tier: CardTier;
+    iban: string;
+    card_last4: string;
   }) => Promise<void>;
   onUpdateAccount: (payload: {
     id: string;
@@ -34,6 +41,10 @@ interface AccountsAndExpensesTabProps {
     balance?: number;
     role?: AccountRole;
     color?: string;
+    card_network?: CardNetwork;
+    card_tier?: CardTier;
+    iban?: string;
+    card_last4?: string;
   }) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
@@ -79,6 +90,10 @@ export function AccountsAndExpensesTab({
   const [accInstitution, setAccInstitution] = useState("");
   const [accBalanceStr, setAccBalanceStr] = useState("0");
   const [accColor, setAccColor] = useState("#14b8a6");
+  const [accCardNetwork, setAccCardNetwork] = useState<CardNetwork>("bancontact");
+  const [accCardTier, setAccCardTier] = useState<CardTier>("classic");
+  const [accIban, setAccIban] = useState("");
+  const [accLast4, setAccLast4] = useState("");
   const [savingAcc, setSavingAcc] = useState(false);
 
   // Import CSV
@@ -155,6 +170,10 @@ export function AccountsAndExpensesTab({
     setAccInstitution("");
     setAccBalanceStr("0");
     setAccColor("#14b8a6");
+    setAccCardNetwork("visa");
+    setAccCardTier("classic");
+    setAccIban("");
+    setAccLast4("");
     setAccountSheetOpen(true);
   };
 
@@ -165,6 +184,10 @@ export function AccountsAndExpensesTab({
     setAccInstitution(acc.institution);
     setAccBalanceStr(String(acc.balance));
     setAccColor(acc.color);
+    setAccCardNetwork(acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact"));
+    setAccCardTier(acc.card_tier ?? "classic");
+    setAccIban(acc.iban ?? "");
+    setAccLast4(acc.card_last4 ?? "");
     setAccountSheetOpen(true);
   };
 
@@ -172,6 +195,8 @@ export function AccountsAndExpensesTab({
     e.preventDefault();
     const balance = Number(accBalanceStr.replace(",", "."));
     if (!accName.trim() || !Number.isFinite(balance)) return;
+    const cleanIban = accIban.replace(/\s+/g, "").toUpperCase();
+    const cleanLast4 = accLast4.replace(/\D/g, "").slice(-4);
     setSavingAcc(true);
     try {
       if (editingAccount) {
@@ -182,6 +207,10 @@ export function AccountsAndExpensesTab({
           institution: accInstitution.trim(),
           balance,
           color: accColor,
+          card_network: accCardNetwork,
+          card_tier: accCardTier,
+          iban: cleanIban,
+          card_last4: cleanLast4,
         });
       } else {
         await onCreateAccount({
@@ -190,6 +219,10 @@ export function AccountsAndExpensesTab({
           institution: accInstitution.trim(),
           balance,
           color: accColor,
+          card_network: accCardNetwork,
+          card_tier: accCardTier,
+          iban: cleanIban,
+          card_last4: cleanLast4,
         });
       }
       setAccountSheetOpen(false);
@@ -308,139 +341,31 @@ export function AccountsAndExpensesTab({
 
       {/* Cartes Multi-Comptes au format authentique Carte de Crédit (ISO 7810 — ratio 1.586:1) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {data.accounts.map((acc, idx) => {
-          const isSavings = acc.role === "savings";
-          const last4 = String(4102 + idx * 1739).slice(-4);
-          const networkLabel =
-            acc.institution.toLowerCase().includes("revolut")
-              ? "MASTERCARD"
-              : acc.role === "savings"
-                ? "ÉPARGNE BE"
-                : "BANCONTACT · VISA";
-          return (
-            <div
-              key={acc.id}
-              className="relative flex aspect-[1.586/1] w-full flex-col justify-between overflow-hidden rounded-[24px] border border-white/18 p-4 sm:p-5 transition duration-200 hover:-translate-y-0.5"
-              style={{
-                background: `linear-gradient(135deg, ${acc.color}55 0%, ${acc.color}22 38%, rgba(14, 16, 22, 0.96) 78%, rgba(8, 9, 13, 0.99) 100%)`,
-                boxShadow: `0 22px 44px -22px ${acc.color}70, inset 0 1px 0 rgba(255,255,255,0.22)`,
-              }}
-            >
-              {/* Reflet métallique diagonal réaliste */}
-              <div
-                className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full blur-2xl"
-                style={{ backgroundColor: `${acc.color}55` }}
-              />
-              <div
-                className="pointer-events-none absolute inset-0 opacity-25"
-                style={{
-                  background:
-                    "linear-gradient(115deg, rgba(255,255,255,0.22) 0%, transparent 32%, transparent 68%, rgba(255,255,255,0.12) 100%)",
-                }}
-              />
-
-              {/* Ligne supérieure : Logo banque + Nom + Badge rôle + Crayon */}
-              <div className="relative flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <BankLogo
-                    institution={acc.institution}
-                    name={acc.name}
-                    role={acc.role}
-                    color={acc.color}
-                    size="sm"
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-[14px] font-semibold leading-tight tracking-tight text-white">
-                      {acc.name}
-                    </p>
-                    <p className="truncate text-[11px] text-white/65">
-                      {acc.institution || ROLE_LABELS[acc.role]}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="rounded-full border border-white/15 bg-black/35 px-2 py-0.5 text-[9px] font-bold tracking-wider text-white/85 backdrop-blur-md">
-                    {ROLE_BADGE_LABELS[acc.role]}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openEditAccount(acc)}
-                    aria-label="Modifier ce compte"
-                    className="rounded-full border border-white/15 bg-white/10 p-1.5 text-white/85 backdrop-blur-md transition hover:bg-white/20 active:scale-95"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Zone centrale : Puce EMV dorée + Sans contact + Solde net */}
-              <div className="relative flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  {/* Puce EMV dorée métallique */}
-                  <svg viewBox="0 0 42 30" className="h-7 w-10 shrink-0 drop-shadow" fill="none">
-                    <rect
-                      x="0.5"
-                      y="0.5"
-                      width="41"
-                      height="29"
-                      rx="5.5"
-                      fill="url(#emvGold)"
-                      stroke="rgba(255,255,255,0.4)"
-                    />
-                    <path
-                      d="M14 1V29M28 1V29M1 10.5H14M28 10.5H41M1 19.5H14M28 19.5H41"
-                      stroke="rgba(90,65,15,0.45)"
-                      strokeWidth="1.2"
-                    />
-                    <defs>
-                      <linearGradient id="emvGold" x1="0" y1="0" x2="42" y2="30" gradientUnits="userSpaceOnUse">
-                        <stop stopColor="#fde68a" />
-                        <stop offset="0.5" stopColor="#d4a017" />
-                        <stop offset="1" stopColor="#f5d061" />
-                      </linearGradient>
-                    </defs>
-                  </svg>
-                  <Wifi className="h-4 w-4 rotate-90 text-white/45" />
-                </div>
-
-                <p className="display-figure text-right text-[26px] font-bold leading-none text-white sm:text-[28px]">
-                  {formatEur(acc.balance)}
-                </p>
-              </div>
-
-              {/* Pied de carte uniforme : Double poche compacte (Épargne) OU Numéro carte + Réseau */}
-              {isSavings ? (
-                <div className="relative space-y-1.5 rounded-[12px] border border-white/12 bg-black/35 px-3 py-2 backdrop-blur-md">
-                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                    <div style={{ width: `${provPct}%` }} className="bg-[var(--brand-strong)]" />
-                    <div
-                      style={{ width: `${Math.max(0, 100 - provPct)}%` }}
-                      className="bg-[var(--green)]"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="text-[var(--brand-strong)]">
-                      ● Prov. <strong className="text-white">{formatEur(summary.totalProvisionedReserve)}</strong>
-                    </span>
-                    <span className="text-[var(--green)]">
-                      ● Libre <strong className="text-white">{formatEur(summary.savingsFreePocket)}</strong>
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="relative flex items-end justify-between text-white/75">
-                  <p className="font-mono text-[12px] tracking-[0.18em]">
-                    •••• •••• •••• {last4}
-                  </p>
-                  <span className="text-[10px] font-bold tracking-widest text-white/60">
-                    {networkLabel}
-                  </span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {data.accounts.map((acc, idx) => (
+          <BankCardVisual
+            key={acc.id}
+            name={acc.name}
+            role={acc.role}
+            institution={acc.institution}
+            balance={acc.balance}
+            color={acc.color}
+            cardNetwork={acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact")}
+            cardTier={acc.card_tier ?? "classic"}
+            iban={acc.iban}
+            cardLast4={acc.card_last4}
+            fallbackIndex={idx}
+            savingsPocket={
+              acc.role === "savings"
+                ? {
+                    provPct,
+                    provisioned: summary.totalProvisionedReserve,
+                    free: summary.savingsFreePocket,
+                  }
+                : undefined
+            }
+            onEdit={() => openEditAccount(acc)}
+          />
+        ))}
       </div>
 
       {/* Répartition par catégories intelligentes — Cartes tactiles Apple Liquid Glass */}
@@ -679,6 +604,22 @@ export function AccountsAndExpensesTab({
         subtitle="Belfius, Revolut, épargne ou compte secondaire"
       >
         <form onSubmit={handleSaveAccount} className="space-y-4">
+          {/* Aperçu en direct de votre carte bancaire */}
+          <div className="mx-auto max-w-[330px]">
+            <BankCardVisual
+              name={accName || "Nouveau compte"}
+              role={accRole}
+              institution={accInstitution}
+              balance={Number(accBalanceStr.replace(",", ".")) || 0}
+              color={accColor}
+              cardNetwork={accCardNetwork}
+              cardTier={accCardTier}
+              iban={accIban}
+              cardLast4={accLast4}
+              compact
+            />
+          </div>
+
           <div className="apple-hero p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
               Solde actuel du compte
@@ -733,6 +674,95 @@ export function AccountsAndExpensesTab({
                 value={accInstitution}
                 onChange={(e) => setAccInstitution(e.target.value)}
                 className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+            </div>
+          </div>
+
+          {/* Personnalisation visuelle de la carte : Réseau & Finition */}
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Type de carte / réseau
+              </label>
+              <AppleSelect
+                value={accCardNetwork}
+                onChange={(v) => setAccCardNetwork(v as CardNetwork)}
+                options={CARD_NETWORK_OPTIONS}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Finition de la carte
+              </label>
+              <div className="grid grid-cols-5 gap-1.5">
+                {CARD_TIER_OPTIONS.map((tier) => {
+                  const selected = accCardTier === tier.value;
+                  return (
+                    <button
+                      key={tier.value}
+                      type="button"
+                      onClick={() => setAccCardTier(tier.value)}
+                      className={`flex flex-col items-center gap-1 rounded-[12px] border p-1.5 text-center transition active:scale-95 ${
+                        selected
+                          ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                      }`}
+                    >
+                      <span
+                        className="h-5 w-full rounded-[6px] border border-white/25 shadow-inner"
+                        style={{
+                          background:
+                            tier.value === "classic"
+                              ? `linear-gradient(135deg, ${accColor}, #0f172a)`
+                              : tier.swatch,
+                        }}
+                      />
+                      <span className="text-[9px] font-semibold leading-tight text-[var(--text-primary)]">
+                        {tier.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Numéro de compte IBAN (masqué par défaut) & 4 derniers chiffres carte */}
+          <div className="apple-card space-y-3.5 p-4">
+            <div className="flex items-start gap-2 rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
+              <span>
+                L&apos;IBAN reste masqué sur la carte (bouton œil + copie 1 tap, re-masquage auto 15 s).
+                Ne saisissez jamais les 16 chiffres ni le CVV d&apos;une carte bancaire.
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                Numéro de compte IBAN (optionnel)
+              </label>
+              <input
+                type="text"
+                placeholder="Ex. BE68 5390 0754 7034"
+                value={accIban}
+                onChange={(e) => setAccIban(e.target.value.toUpperCase())}
+                className="apple-input w-full px-3.5 py-2.5 font-mono text-[14px] uppercase"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                4 derniers chiffres de la carte (optionnel)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="Ex. 4821"
+                value={accLast4}
+                onChange={(e) => setAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                className="apple-input w-32 px-3.5 py-2.5 font-mono text-[14px]"
               />
             </div>
           </div>

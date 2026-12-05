@@ -9,6 +9,10 @@ const CreateAccountSchema = z.object({
   institution: z.string().max(60).optional().default(""),
   balance: z.number(),
   color: z.string().max(20).optional().default("#14b8a6"),
+  card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional().default("bancontact"),
+  card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional().default("classic"),
+  iban: z.string().max(42).optional().default(""),
+  card_last4: z.string().max(4).optional().default(""),
 });
 
 const PatchAccountSchema = z.object({
@@ -18,6 +22,10 @@ const PatchAccountSchema = z.object({
   institution: z.string().max(60).optional(),
   balance: z.number().optional(),
   color: z.string().max(20).optional(),
+  card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional(),
+  card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional(),
+  iban: z.string().max(42).optional(),
+  card_last4: z.string().max(4).optional(),
 });
 
 export async function POST(request: Request) {
@@ -28,9 +36,20 @@ export async function POST(request: Request) {
       const pool = getPool();
       const countRes = await pool.query("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM accounts");
       await pool.query(
-        `INSERT INTO accounts (name, role, institution, balance, color, sort_order)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [body.name, body.role, body.institution, body.balance, body.color, Number(countRes.rows[0].next_order)]
+        `INSERT INTO accounts (name, role, institution, balance, color, card_network, card_tier, iban, card_last4, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          body.name,
+          body.role,
+          body.institution,
+          body.balance,
+          body.color,
+          body.card_network,
+          body.card_tier,
+          body.iban,
+          body.card_last4,
+          Number(countRes.rows[0].next_order),
+        ]
       );
     } else {
       const store = getMemoryStore();
@@ -41,6 +60,10 @@ export async function POST(request: Request) {
         institution: body.institution,
         balance: body.balance,
         color: body.color,
+        card_network: body.card_network,
+        card_tier: body.card_tier,
+        iban: body.iban,
+        card_last4: body.card_last4,
         sort_order: store.accounts.length + 1,
       });
     }
@@ -65,14 +88,22 @@ export async function PATCH(request: Request) {
              role = COALESCE($2, role),
              institution = COALESCE($3, institution),
              balance = COALESCE($4, balance),
-             color = COALESCE($5, color)
-         WHERE id = $6`,
+             color = COALESCE($5, color),
+             card_network = COALESCE($6, card_network),
+             card_tier = COALESCE($7, card_tier),
+             iban = COALESCE($8, iban),
+             card_last4 = COALESCE($9, card_last4)
+         WHERE id = $10`,
         [
           body.name ?? null,
           body.role ?? null,
           body.institution ?? null,
           body.balance ?? null,
           body.color ?? null,
+          body.card_network ?? null,
+          body.card_tier ?? null,
+          body.iban ?? null,
+          body.card_last4 ?? null,
           body.id,
         ]
       );

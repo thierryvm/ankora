@@ -1,5 +1,7 @@
 export type ThemeMode = "dark" | "light";
 export type AccountRole = "main" | "savings" | "daily" | "other";
+export type CardNetwork = "bancontact" | "visa" | "mastercard" | "amex" | "savings";
+export type CardTier = "classic" | "black" | "gold" | "platinum" | "rose";
 export type RecurringKind = "income" | "fixed_bill" | "smoothed_provision";
 export type Frequency = "monthly" | "quarterly" | "semiannual" | "annual";
 export type CommitmentType = "tax_plan" | "loan" | "installment";
@@ -23,6 +25,10 @@ export interface Account {
   institution: string;
   balance: number;
   color: string;
+  card_network: CardNetwork;
+  card_tier: CardTier;
+  iban: string;
+  card_last4: string;
   sort_order: number;
 }
 
