@@ -270,114 +270,172 @@ export function AccountsAndExpensesTab({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* Actions rapides */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-            Patrimoine total
-          </p>
-          <p className="text-[28px] font-bold tracking-tight tabular-nums">
-            {formatEur(summary.totalNetWorth)}
-          </p>
+      {/* En-tête Patrimoine total + 2 boutons parfaitement symétriques (50/50, même hauteur) */}
+      <section className="apple-card space-y-3.5 p-4 sm:p-5">
+        <div className="flex items-baseline justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              Patrimoine total
+            </p>
+            <p className="display-figure mt-0.5 text-[30px] font-bold leading-tight">
+              {formatEur(summary.totalNetWorth)}
+            </p>
+          </div>
+          <span className="rounded-full bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+            {data.accounts.length} compte{data.accounts.length > 1 ? "s" : ""}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={() => setCsvSheetOpen(true)}
-            className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] transition active:scale-95"
+            className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
           >
-            <Upload className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Import CSV
+            <Upload className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
+            <span>Import CSV</span>
           </button>
           <button
             type="button"
             onClick={openNewAccount}
-            className="apple-btn-primary flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-semibold"
+            className="apple-btn-primary flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[14px] px-3 text-[13px] font-semibold"
           >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Compte
+            <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
+            <span>Nouveau compte</span>
           </button>
         </div>
-      </div>
+      </section>
 
-      {/* Cartes Multi-Comptes façon Apple Wallet métallisé */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        {data.accounts.map((acc) => {
+      {/* Cartes Multi-Comptes au format authentique Carte de Crédit (ISO 7810 — ratio 1.586:1) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {data.accounts.map((acc, idx) => {
           const isSavings = acc.role === "savings";
+          const last4 = String(4102 + idx * 1739).slice(-4);
+          const networkLabel =
+            acc.institution.toLowerCase().includes("revolut")
+              ? "MASTERCARD"
+              : acc.role === "savings"
+                ? "ÉPARGNE BE"
+                : "BANCONTACT · VISA";
           return (
             <div
               key={acc.id}
-              className="relative overflow-hidden rounded-[26px] border border-white/15 p-5 shadow-2xl shadow-black/50 transition duration-200 hover:-translate-y-0.5"
+              className="relative flex aspect-[1.586/1] w-full flex-col justify-between overflow-hidden rounded-[24px] border border-white/18 p-4 sm:p-5 transition duration-200 hover:-translate-y-0.5"
               style={{
-                background: `linear-gradient(145deg, ${acc.color}38 0%, rgba(18, 20, 26, 0.94) 55%, rgba(10, 11, 15, 0.98) 100%)`,
-                boxShadow: `0 22px 44px -24px ${acc.color}66, inset 0 1px 0 rgba(255,255,255,0.18)`,
+                background: `linear-gradient(135deg, ${acc.color}55 0%, ${acc.color}22 38%, rgba(14, 16, 22, 0.96) 78%, rgba(8, 9, 13, 0.99) 100%)`,
+                boxShadow: `0 22px 44px -22px ${acc.color}70, inset 0 1px 0 rgba(255,255,255,0.22)`,
               }}
             >
-              {/* Reflet diagonal Apple Card */}
+              {/* Reflet métallique diagonal réaliste */}
               <div
-                className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full blur-2xl"
-                style={{ backgroundColor: `${acc.color}40` }}
+                className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full blur-2xl"
+                style={{ backgroundColor: `${acc.color}55` }}
+              />
+              <div
+                className="pointer-events-none absolute inset-0 opacity-25"
+                style={{
+                  background:
+                    "linear-gradient(115deg, rgba(255,255,255,0.22) 0%, transparent 32%, transparent 68%, rgba(255,255,255,0.12) 100%)",
+                }}
               />
 
+              {/* Ligne supérieure : Logo banque + Nom + Badge rôle + Crayon */}
               <div className="relative flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <BankLogo
                     institution={acc.institution}
                     name={acc.name}
                     role={acc.role}
                     color={acc.color}
+                    size="sm"
                   />
-                  <div>
-                    <p className="text-[16px] font-semibold tracking-tight text-white">{acc.name}</p>
-                    <p className="text-[12px] text-white/65">
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-semibold leading-tight tracking-tight text-white">
+                      {acc.name}
+                    </p>
+                    <p className="truncate text-[11px] text-white/65">
                       {acc.institution || ROLE_LABELS[acc.role]}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <span className="rounded-full border border-white/15 bg-black/30 px-2 py-0.5 text-[9px] font-bold tracking-wider text-white/80 backdrop-blur-md">
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded-full border border-white/15 bg-black/35 px-2 py-0.5 text-[9px] font-bold tracking-wider text-white/85 backdrop-blur-md">
                     {ROLE_BADGE_LABELS[acc.role]}
                   </span>
-                  <Wifi className="h-3.5 w-3.5 rotate-90 text-white/35" />
                   <button
                     type="button"
                     onClick={() => openEditAccount(acc)}
                     aria-label="Modifier ce compte"
-                    className="rounded-full border border-white/15 bg-white/10 p-1.5 text-white/80 backdrop-blur-md transition hover:bg-white/20 active:scale-95"
+                    className="rounded-full border border-white/15 bg-white/10 p-1.5 text-white/85 backdrop-blur-md transition hover:bg-white/20 active:scale-95"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-3 w-3" />
                   </button>
                 </div>
               </div>
 
-              <p className="display-figure relative mt-5 text-[30px] font-bold leading-none text-white">
-                {formatEur(acc.balance)}
-              </p>
+              {/* Zone centrale : Puce EMV dorée + Sans contact + Solde net */}
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  {/* Puce EMV dorée métallique */}
+                  <svg viewBox="0 0 42 30" className="h-7 w-10 shrink-0 drop-shadow" fill="none">
+                    <rect
+                      x="0.5"
+                      y="0.5"
+                      width="41"
+                      height="29"
+                      rx="5.5"
+                      fill="url(#emvGold)"
+                      stroke="rgba(255,255,255,0.4)"
+                    />
+                    <path
+                      d="M14 1V29M28 1V29M1 10.5H14M28 10.5H41M1 19.5H14M28 19.5H41"
+                      stroke="rgba(90,65,15,0.45)"
+                      strokeWidth="1.2"
+                    />
+                    <defs>
+                      <linearGradient id="emvGold" x1="0" y1="0" x2="42" y2="30" gradientUnits="userSpaceOnUse">
+                        <stop stopColor="#fde68a" />
+                        <stop offset="0.5" stopColor="#d4a017" />
+                        <stop offset="1" stopColor="#f5d061" />
+                      </linearGradient>
+                    </defs>
+                  </svg>
+                  <Wifi className="h-4 w-4 rotate-90 text-white/45" />
+                </div>
 
-              {/* Double poche verre dépoli sur le Compte Épargne */}
-              {isSavings && (
-                <div className="relative mt-4 space-y-2 rounded-[16px] border border-white/10 bg-black/35 p-3 backdrop-blur-md">
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <p className="display-figure text-right text-[26px] font-bold leading-none text-white sm:text-[28px]">
+                  {formatEur(acc.balance)}
+                </p>
+              </div>
+
+              {/* Pied de carte uniforme : Double poche compacte (Épargne) OU Numéro carte + Réseau */}
+              {isSavings ? (
+                <div className="relative space-y-1.5 rounded-[12px] border border-white/12 bg-black/35 px-3 py-2 backdrop-blur-md">
+                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                     <div style={{ width: `${provPct}%` }} className="bg-[var(--brand-strong)]" />
                     <div
                       style={{ width: `${Math.max(0, 100 - provPct)}%` }}
                       className="bg-[var(--green)]"
                     />
                   </div>
-                  <div className="flex justify-between text-[12px] tabular-nums">
-                    <div>
-                      <span className="text-[var(--brand-strong)]">● Provisions</span>
-                      <p className="font-semibold text-white">
-                        {formatEur(summary.totalProvisionedReserve)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[var(--green)]">● Épargne libre</span>
-                      <p className="font-semibold text-white">
-                        {formatEur(summary.savingsFreePocket)}
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between text-[11px] tabular-nums">
+                    <span className="text-[var(--brand-strong)]">
+                      ● Prov. <strong className="text-white">{formatEur(summary.totalProvisionedReserve)}</strong>
+                    </span>
+                    <span className="text-[var(--green)]">
+                      ● Libre <strong className="text-white">{formatEur(summary.savingsFreePocket)}</strong>
+                    </span>
                   </div>
+                </div>
+              ) : (
+                <div className="relative flex items-end justify-between text-white/75">
+                  <p className="font-mono text-[12px] tracking-[0.18em]">
+                    •••• •••• •••• {last4}
+                  </p>
+                  <span className="text-[10px] font-bold tracking-widest text-white/60">
+                    {networkLabel}
+                  </span>
                 </div>
               )}
             </div>
