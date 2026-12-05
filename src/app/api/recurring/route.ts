@@ -1,0 +1,250 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { z } from "zod";
+import { FREQUENCY_DIVISOR, round2, toMonthlyAmount } from "@/lib/budget";
+import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import type { Frequency } from "@/lib/types";
+
+const CreateRecurringSchema = z.object({
+  title: z.string().min(1).max(100),
+  kind: z.enum(["income", "fixed_bill", "smoothed_provision"]),
+  amount: z.number().min(0),
+  frequency: z.enum(["monthly", "quarterly", "semiannual", "annual"]),
+  account_id: z.string().uuid().nullable().optional(),
+  provision_account_id: z.string().uuid().nullable().optional(),
+  provisioned_so_far: z.number().min(0).optional().default(0),
+  due_day: z.number().int().min(1).max(31).optional().default(1),
+  next_due_date: z.string().nullable().optional(),
+  category: z.string().max(60).optional().default("Autre"),
+  tax_category: z.string().nullable().optional(),
+  notes: z.string().max(300).optional().default(""),
+});
+
+const PatchRecurringSchema = z.object({
+  id: z.string().uuid(),
+  action: z.enum(["update", "fund_month", "mark_paid", "toggle_month_paid"]).optional().default("update"),
+  year_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  title: z.string().min(1).max(100).optional(),
+  amount: z.number().min(0).optional(),
+  frequency: z.enum(["monthly", "quarterly", "semiannual", "annual"]).optional(),
+  provisioned_so_far: z.number().min(0).optional(),
+  next_due_date: z.string().nullable().optional(),
+  category: z.string().max(60).optional(),
+  tax_category: z.string().nullable().optional(),
+  active: z.boolean().optional(),
+  notes: z.string().max(300).optional(),
+});
+
+function advanceDueDate(isoDate: string | null, frequency: Frequency): string {
+  const base = isoDate ? new Date(isoDate) : new Date();
+  const valid = Number.isNaN(base.getTime()) ? new Date() : base;
+  valid.setMonth(valid.getMonth() + (FREQUENCY_DIVISOR[frequency] ?? 12));
+  return valid.toISOString().slice(0, 10);
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = CreateRecurringSchema.parse(await request.json());
+
+    if (await isDatabaseReady()) {
+      await getPool().query(
+        `INSERT INTO recurring_items
+          (title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          body.title,
+          body.kind,
+          body.amount,
+          body.frequency,
+          body.account_id ?? null,
+          body.provision_account_id ?? null,
+          body.provisioned_so_far,
+          body.due_day,
+          body.next_due_date ?? null,
+          body.category,
+          body.tax_category ?? null,
+          body.notes,
+        ]
+      );
+    } else {
+      const store = getMemoryStore();
+      store.recurringItems.push({
+        id: randomUUID(),
+        title: body.title,
+        kind: body.kind,
+        amount: body.amount,
+        frequency: body.frequency,
+        account_id: body.account_id ?? null,
+        provision_account_id: body.provision_account_id ?? null,
+        provisioned_so_far: body.provisioned_so_far,
+        due_day: body.due_day,
+        next_due_date: body.next_due_date ?? null,
+        category: body.category,
+        tax_category: body.tax_category ?? null,
+        paid_months: [],
+        active: true,
+        notes: body.notes,
+      });
+    }
+
+    return NextResponse.json(await loadBootstrapData());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur de création du flux" },
+      { status: 400 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = PatchRecurringSchema.parse(await request.json());
+
+    if (await isDatabaseReady()) {
+      const pool = getPool();
+      const res = await pool.query("SELECT * FROM recurring_items WHERE id = $1", [body.id]);
+      const item = res.rows[0];
+      if (!item) {
+        return NextResponse.json({ error: "Élément introuvable" }, { status: 404 });
+      }
+
+      if (body.action === "toggle_month_paid" && body.year_month) {
+        const current: string[] = Array.isArray(item.paid_months) ? item.paid_months : [];
+        const exists = current.includes(body.year_month);
+        const updated = exists
+          ? current.filter((m) => m !== body.year_month)
+          : [...current, body.year_month];
+        await pool.query("UPDATE recurring_items SET paid_months = $1 WHERE id = $2", [
+          updated,
+          body.id,
+        ]);
+      } else if (body.action === "fund_month") {
+        const monthly = toMonthlyAmount(Number(item.amount), item.frequency as Frequency);
+        const nextVal = round2(Math.min(Number(item.amount), Number(item.provisioned_so_far) + monthly));
+        await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
+          nextVal,
+          body.id,
+        ]);
+      } else if (body.action === "mark_paid") {
+        const nextDate = advanceDueDate(
+          item.next_due_date ? String(item.next_due_date).slice(0, 10) : null,
+          item.frequency as Frequency
+        );
+        await pool.query(
+          "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2",
+          [nextDate, body.id]
+        );
+        if (item.provision_account_id) {
+          await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+            Number(item.amount),
+            item.provision_account_id,
+          ]);
+        }
+        await pool.query(
+          `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
+           VALUES ($1, $2, 'expense', $3, $4, $5, CURRENT_DATE, 'Paiement échéance lissée')`,
+          [
+            item.title,
+            Number(item.amount),
+            item.provision_account_id ?? item.account_id,
+            item.category,
+            item.tax_category,
+          ]
+        );
+      } else {
+        await pool.query(
+          `UPDATE recurring_items
+           SET title = COALESCE($1, title),
+               amount = COALESCE($2, amount),
+               frequency = COALESCE($3, frequency),
+               provisioned_so_far = COALESCE($4, provisioned_so_far),
+               next_due_date = COALESCE($5, next_due_date),
+               category = COALESCE($6, category),
+               tax_category = $7,
+               active = COALESCE($8, active),
+               notes = COALESCE($9, notes)
+           WHERE id = $10`,
+          [
+            body.title ?? null,
+            body.amount ?? null,
+            body.frequency ?? null,
+            body.provisioned_so_far ?? null,
+            body.next_due_date ?? null,
+            body.category ?? null,
+            body.tax_category === undefined ? item.tax_category : body.tax_category,
+            body.active ?? null,
+            body.notes ?? null,
+            body.id,
+          ]
+        );
+      }
+    } else {
+      const store = getMemoryStore();
+      const item = store.recurringItems.find((i) => i.id === body.id);
+      if (item) {
+        if (body.action === "toggle_month_paid" && body.year_month) {
+          const exists = item.paid_months.includes(body.year_month);
+          item.paid_months = exists
+            ? item.paid_months.filter((m) => m !== body.year_month)
+            : [...item.paid_months, body.year_month];
+        } else if (body.action === "fund_month") {
+          const monthly = toMonthlyAmount(item.amount, item.frequency);
+          item.provisioned_so_far = round2(Math.min(item.amount, item.provisioned_so_far + monthly));
+        } else if (body.action === "mark_paid") {
+          item.provisioned_so_far = 0;
+          item.next_due_date = advanceDueDate(item.next_due_date, item.frequency);
+          const acc = store.accounts.find((a) => a.id === (item.provision_account_id ?? item.account_id));
+          if (acc) acc.balance = round2(acc.balance - item.amount);
+          store.transactions.unshift({
+            id: randomUUID(),
+            title: item.title,
+            amount: item.amount,
+            kind: "expense",
+            account_id: item.provision_account_id ?? item.account_id,
+            to_account_id: null,
+            category: item.category,
+            tax_category: item.tax_category,
+            tax_year: new Date().getFullYear(),
+            receipt_label: null,
+            occurred_on: new Date().toISOString().slice(0, 10),
+            is_provision_transfer: false,
+            notes: "Paiement échéance lissée",
+          });
+        } else {
+          Object.assign(item, body);
+        }
+      }
+    }
+
+    return NextResponse.json(await loadBootstrapData());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur de mise à jour du flux" },
+      { status: 400 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) {
+      return NextResponse.json({ error: "ID manquant" }, { status: 400 });
+    }
+
+    if (await isDatabaseReady()) {
+      await getPool().query("DELETE FROM recurring_items WHERE id = $1", [id]);
+    } else {
+      const store = getMemoryStore();
+      store.recurringItems = store.recurringItems.filter((i) => i.id !== id);
+    }
+
+    return NextResponse.json(await loadBootstrapData());
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { status: 400 }
+    );
+  }
+}
