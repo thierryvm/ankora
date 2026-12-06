@@ -59,10 +59,10 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
       "Ankora sépare automatiquement l'argent réservé aux factures, l'argent mis de côté (provisions + épargne) et ce que vous pouvez dépenser librement au quotidien.",
     highlights: [
       "Compte Principal : reçoit vos rentrées et paie vos factures fixes.",
-      "Compte Épargne (double poche) : distingue vos provisions lissées de votre vraie épargne libre.",
-      "Compte Vie courante (ex. Revolut) : reçoit uniquement votre reste à vivre disponible.",
+      "Compte Épargne (double poche) : distingue vos provisions lissées de votre vraie épargne libre et de vos projets.",
+      "Épargne proactive intelligente : protège votre plancher de vie courante (ex. 600 €) et anticipe les mois plus chargés.",
     ],
-    tip: "Chaque virement assisté est réversible immédiatement grâce au bouton Annuler.",
+    tip: "Cliquez sur « Épargne intelligente · Régler » dans le Plan de virements pour choisir entre Intelligent, Fixe (€) ou %.",
     accent: "#14b8a6",
     targetTab: "overview",
     targetLabel: "Ouvrir l'Accueil",
@@ -85,16 +85,16 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   },
   {
     id: "cards",
-    badge: "Étape 3 · Comptes & Cartes",
-    title: "Vos cartes bancaires et vos IBAN toujours sous la main",
+    badge: "Étape 3 · Comptes, Projets & Dépenses",
+    title: "Cartes bancaires, cagnottes et historique mensuel clair",
     summary:
-      "Personnalisez chaque compte avec le vrai réseau (Bancontact, Visa, Mastercard, Amex), la finition (Banque, Black Metal, Gold, Platinum) et son IBAN masqué.",
+      "Comptes & Projets rassemble vos cartes (IBAN masqué AES-256) et vos projets d'épargne. L'onglet Dépenses par mois suit uniquement vos achats de vie courante, sans jamais les mélanger avec vos factures fixes.",
     highlights: [
-      "IBAN masqué par défaut (BE•• •••• •••• 7034) et chiffré en AES-256-GCM en base.",
-      "Bouton œil : affiche le numéro complet pendant 15 secondes puis le re-masque tout seul.",
-      "Copie en 1 tap : pratique pour donner votre IBAN sans ouvrir votre application bancaire.",
+      "Projets d'épargne : répartissez votre épargne libre en cagnottes (Fonds d'urgence, Vacances…) avec +50 € / +100 € en 1 tap.",
+      "Dépenses par mois : histogramme 6 mois, budget Reste à vivre restant, édition/suppression et bouton « Historique complet des opérations » si besoin.",
+      "Import CSV belge (Belfius, ING, BNP, Revolut) avec détection anti-doublons automatique.",
     ],
-    tip: "Par sécurité, ne saisissez jamais les 16 chiffres complets ni le code CVV d'une carte bancaire.",
+    tip: "Les enveloppes variables dans Analyse & Santé (Courses, Carburant, Restos & Sorties) se déduisent automatiquement dès que vous encodez une dépense avec +.",
     accent: "#0a84ff",
     targetTab: "accounts",
     targetLabel: "Gérer mes Comptes",
@@ -107,7 +107,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
       "Gérez les plans en plusieurs étapes (ex. 6 mensualités + solde final renégociable SPF Finances) et regroupez vos dépenses déductibles par cadre fiscal belge.",
     highlights: [
       "Bouton Renégocier : recalcule instantanément vos futures mensualités si un accord change.",
-      "Cadres Tax-on-web intégrés : épargne-pension, titres-services, dons, frais pro, garde d'enfants.",
+      "Cadres Tax-on-web à jour : pension alimentaire (70 % en 2025 · 60 % en 2026 · 50 % dès 2027), épargne-pension, titres-services, dons.",
       "Export CSV & impression PDF prêts pour votre déclaration annuelle.",
     ],
     tip: "Quand vous encodez une dépense avec +, dépliez « Options impôts » pour la classer en 2 secondes.",
@@ -117,16 +117,16 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   },
   {
     id: "security",
-    badge: "Étape 5 · Compte, Passkey & 2FA",
-    title: "Une connexion simple et ultra-sécurisée, même sans être informaticien",
+    badge: "Étape 5 · Notifications, Sécurité & Support",
+    title: "Alertes proactives, RGPD et espace Retours direct",
     summary:
-      "Vous pouvez utiliser votre compte habituel (Google, Apple, Microsoft) ou un e-mail classique, puis renforcer l'accès avec une Passkey ou la double authentification (2FA).",
+      "La cloche en haut à droite vous alerte avant chaque rapatriement ou facture importante. En cas de bug ou d'idée d'amélioration, écrivez directement depuis Profil → Retours.",
     highlights: [
-      "Passkey sur téléphone : connexion avec Face ID ou votre empreinte, sans mot de passe.",
-      "Passkey sur ordinateur SANS empreinte : scannez le QR code avec votre téléphone (ou utilisez votre code PIN Windows).",
-      "Double authentification (2FA) : s'active après création du compte dans Profil → Sécurité.",
+      "Cloche intelligente : rappels de rapatriement en 1 clic, factures imminentes et support Push iPhone (HTTPS).",
+      "Confidentialité & Cookies : zéro traceur publicitaire, chiffrement AES-256-GCM des IBAN et export RGPD JSON.",
+      "Profil → Retours : signalez un bug, une incohérence d'interface ou proposez une idée en toute confidentialité.",
     ],
-    tip: "Chaque utilisateur disposera de son espace totalement étanche lors de la mise en ligne publique.",
+    tip: "Passkey (Face ID / empreinte / QR code) et double authentification (2FA) sont prêts pour la mise en ligne Supabase.",
     accent: "#a855f7",
   },
 ];
@@ -233,6 +233,66 @@ const GUIDE_ARTICLES: GuideArticle[] = [
       "Dans l'onglet SPF & Impôts, chaque engagement peut combiner une phase de mensualités fixes (ex. 220 €/mois × 6 mois) et un solde final renégociable. Si vous obtenez un nouvel accord, touchez « Renégocier » pour ajuster la nouvelle mensualité et la durée sans perdre l'historique déjà payé.",
     keywords: "spf finances plan apurement credit renegocier mensualite impots tax-on-web",
   },
+  {
+    id: "monthly-envelopes",
+    category: "budget",
+    question: "Comment fonctionnent les enveloppes mensuelles variables (Courses, Carburant, Restos) ?",
+    answer:
+      "Les enveloppes mensuelles dans Accueil → Analyse & Santé sont 100 % automatiques. Dès que vous encodez une dépense avec le bouton +, Ankora reconnaît le magasin (Colruyt, Delhaize, TotalEnergies, Friterie…) et déduit instantanément le montant de l'enveloppe correspondante.",
+    steps: [
+      "Ouvrez Accueil → Analyse & Santé → section « Enveloppes mensuelles variables ».",
+      "Ajustez les plafonds ou ajoutez une catégorie avec « + Enveloppe ».",
+      "Encodez vos achats quotidiens avec + : la barre de progression et le reste disponible se mettent à jour tout seuls, puis repartent à zéro le 1er du mois suivant.",
+    ],
+    keywords: "enveloppes mensuelles variables courses carburant restos sorties automatique plafond",
+  },
+  {
+    id: "proactive-savings",
+    category: "budget",
+    question: "Comment fonctionne l'épargne libre intelligente et où régler mon objectif ?",
+    answer:
+      "En mode Intelligent, Ankora calcule 20 % de ce qu'il reste après vos charges fixes, provisions et engagements, tout en protégeant votre plancher de reste à vivre (600 € par défaut) et en ajoutant un coussin proactif si un mois plus chargé arrive dans les 60 prochains jours.",
+    steps: [
+      "Sur l'Accueil, cliquez directement sur « Épargne intelligente · Régler » dans le Plan de virements du mois (ou Profil → Épargne).",
+      "Choisissez votre mode : Intelligent (conseillé), Montant fixe (€) ou % des rentrées.",
+      "En mode Intelligent, réglez votre plancher minimum garanti sur Revolut.",
+    ],
+    keywords: "epargne libre intelligente proactive coussin plancher pourcentage fixe objectif",
+  },
+  {
+    id: "expenses-history",
+    category: "cards",
+    question: "Où voir mes dépenses réalisées mois par mois (et pourquoi les factures n'y sont pas) ?",
+    answer:
+      "Pour ne jamais mélanger vos achats quotidiens avec vos factures fixes ou mensualités SPF, l'onglet Comptes → Dépenses par mois affiche uniquement vos dépenses de vie courante face à votre budget Reste à vivre.",
+    steps: [
+      "Allez dans Comptes → sélecteur « Dépenses par mois » (ou cliquez sur « Dépenses par mois → » depuis l'Accueil).",
+      "Naviguez de mois en mois ou touchez une barre de l'histogramme sur 6 mois.",
+      "Modifiez (crayon), supprimez ou exportez en CSV. Pour voir aussi les factures, rentrées et virements internes, cliquez sur « Historique complet des opérations ».",
+    ],
+    keywords: "depenses par mois historique complet operations modifier supprimer csv filtre",
+  },
+  {
+    id: "savings-goals",
+    category: "cards",
+    question: "À quoi servent les Projets d'épargne (Cagnottes) ?",
+    answer:
+      "Dans Comptes → Comptes & Projets, les Projets d'épargne permettent de répartir votre épargne libre en objectifs concrets (Fonds d'urgence, Vacances, Voiture…) avec jauge de progression, date cible et boutons rapides +50 € / +100 € / −50 €.",
+    keywords: "projets epargne cagnottes objectifs fonds urgence vacances",
+  },
+  {
+    id: "notifications-feedback",
+    category: "security",
+    question: "Comment activer les notifications iPhone et signaler un bug ou une idée ?",
+    answer:
+      "Touchez la cloche en haut à droite pour voir vos rappels de rapatriements et activer les alertes push (actives sur écran verrouillé iPhone iOS 16.4+ dès que l'app est en HTTPS et ajoutée sur l'écran d'accueil). Pour signaler un bug, une incohérence d'interface ou proposer une amélioration, ouvrez Profil → Retours.",
+    steps: [
+      "Cloche en haut à droite : rappels de rapatriement en 1 clic et alertes de réponses.",
+      "Profil → onglet Retours : choisissez Bug, Idée, Cohérence ou Question puis envoyez.",
+      "Vos messages restent strictement privés entre vous et l'administrateur Ankora.",
+    ],
+    keywords: "notification cloche iphone veille push bug idee suggestion retour support coherence",
+  },
 ];
 
 export function InteractiveGuideSheet({
@@ -278,7 +338,7 @@ export function InteractiveGuideSheet({
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
-            placeholder="Rechercher : Passkey, IBAN, lissage, Solidaris, 2FA..."
+            placeholder="Rechercher : enveloppes, épargne, dépenses, Passkey, IBAN, retours..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="apple-input w-full py-2.5 pl-10 pr-9 text-[14px]"
