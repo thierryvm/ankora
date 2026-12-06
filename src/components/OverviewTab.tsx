@@ -37,6 +37,8 @@ import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 export interface TransferResultMeta {
   transactionId: string | null;
   fundAllProvisions: boolean;
+  repatriateProvisionId?: string | null;
+  repatriatedDeducted?: number;
 }
 
 interface OverviewTabProps {
@@ -48,6 +50,7 @@ interface OverviewTabProps {
     toAccountId: string | null;
     isProvision: boolean;
     fundAllProvisions: boolean;
+    repatriateProvisionId?: string | null;
     notes: string;
   }) => Promise<TransferResultMeta | null>;
   onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
@@ -545,6 +548,9 @@ export function OverviewTab({
                                   toAccountId: mainAccount?.id ?? null,
                                   isProvision: false,
                                   fundAllProvisions: false,
+                                  repatriateProvisionId: alert.id.startsWith("due-")
+                                    ? alert.id.slice(4)
+                                    : null,
                                   notes: `Préparation échéance du ${formatShortDate(alert.dueDate)}`,
                                 });
                                 if (meta) {

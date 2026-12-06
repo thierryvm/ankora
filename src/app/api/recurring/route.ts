@@ -161,7 +161,8 @@ export async function PATCH(request: Request) {
         const prevDue = normalizeIsoDate(item.next_due_date);
         const prevProvisioned = Number(item.provisioned_so_far);
         const nextDate = advanceDueDate(prevDue, item.frequency as Frequency);
-        const targetAccId = item.provision_account_id ?? item.account_id;
+        // La facture lissée est payée depuis le compte courant (Principal) après rapatriement depuis l'épargne
+        const targetAccId = item.account_id ?? item.provision_account_id;
         const todayIso = todayBrusselsIso();
         const client = await pool.connect();
         let createdTxId: string | null = null;
@@ -211,7 +212,7 @@ export async function PATCH(request: Request) {
           },
         });
       } else if (body.action === "undo_mark_paid") {
-        const targetAccId = item.provision_account_id ?? item.account_id;
+        const targetAccId = item.account_id ?? item.provision_account_id;
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
@@ -287,14 +288,14 @@ export async function PATCH(request: Request) {
           const txId = randomUUID();
           item.provisioned_so_far = 0;
           item.next_due_date = advanceDueDate(item.next_due_date, item.frequency);
-          const acc = store.accounts.find((a) => a.id === (item.provision_account_id ?? item.account_id));
+          const acc = store.accounts.find((a) => a.id === (item.account_id ?? item.provision_account_id));
           if (acc) acc.balance = round2(acc.balance - item.amount);
           store.transactions.unshift({
             id: txId,
             title: item.title,
             amount: item.amount,
             kind: "expense",
-            account_id: item.provision_account_id ?? item.account_id,
+            account_id: item.account_id ?? item.provision_account_id,
             to_account_id: null,
             category: item.category,
             tax_category: item.tax_category,
@@ -319,7 +320,7 @@ export async function PATCH(request: Request) {
         } else if (body.action === "undo_mark_paid") {
           item.provisioned_so_far = body.restore_provisioned ?? 0;
           item.next_due_date = body.restore_due_date ?? item.next_due_date;
-          const acc = store.accounts.find((a) => a.id === (item.provision_account_id ?? item.account_id));
+          const acc = store.accounts.find((a) => a.id === (item.account_id ?? item.provision_account_id));
           if (acc) acc.balance = round2(acc.balance + item.amount);
           if (body.undo_transaction_id) {
             store.transactions = store.transactions.filter((t) => t.id !== body.undo_transaction_id);
