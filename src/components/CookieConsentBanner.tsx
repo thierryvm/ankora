@@ -52,8 +52,8 @@ export function CookieConsentBanner() {
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 Ankora utilise uniquement un cookie technique{" "}
                 <strong className="text-[var(--text-primary)]">strictement nécessaire</strong> à
-                votre session sécurisée (<code className="text-[11px]">HttpOnly</code>). Aucun
-                traceur publicitaire ni revente de données.
+                votre session sécurisée et chiffrée. Aucun traceur publicitaire ni revente de
+                données.
               </p>
             </div>
           </div>
