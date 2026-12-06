@@ -153,6 +153,8 @@ export function OverviewTab({
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
   const [showSavingsBreakdown, setShowSavingsBreakdown] = useState(false);
+  const [customSavingsStr, setCustomSavingsStr] = useState<string>("");
+  const [editingSavingsAmount, setEditingSavingsAmount] = useState(false);
 
   // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
   const activeTransferMetaByKey = useMemo(() => {
@@ -278,19 +280,39 @@ export function OverviewTab({
     [annualProjection]
   );
 
+  const effectiveSavingsAmount = useMemo(() => {
+    if (!customSavingsStr.trim()) return summary.recommendedTransferToSavings;
+    const parsed = Number(customSavingsStr.replace(",", "."));
+    return Number.isFinite(parsed) && parsed > 0
+      ? round2(parsed)
+      : summary.recommendedTransferToSavings;
+  }, [customSavingsStr, summary.recommendedTransferToSavings]);
+
   const runTransfer = async (key: "savings" | "daily") => {
     setBusyTransfer(key);
     try {
       let meta: TransferResultMeta | null = null;
-      if (key === "savings" && summary.recommendedTransferToSavings > 0) {
+      if (key === "savings" && effectiveSavingsAmount > 0) {
+        const coversProvisions =
+          summary.monthlySmoothedProvisions > 0 &&
+          effectiveSavingsAmount >= summary.monthlySmoothedProvisions - 0.01;
+        const extraFree = round2(
+          Math.max(0, effectiveSavingsAmount - summary.monthlySmoothedProvisions)
+        );
         meta = await onExecuteTransfer({
-          title: "Virement provisions lissées & épargne",
-          amount: summary.recommendedTransferToSavings,
+          title: coversProvisions
+            ? extraFree > 0
+              ? "Virement provisions lissées & épargne"
+              : "Virement provisions lissées du mois"
+            : "Virement épargne (montant ajusté)",
+          amount: effectiveSavingsAmount,
           fromAccountId: mainAccount?.id ?? null,
           toAccountId: savingsAccount?.id ?? null,
-          isProvision: true,
-          fundAllProvisions: true,
-          notes: `Provisions ${formatEur(summary.monthlySmoothedProvisions)} + Épargne libre ${formatEur(summary.recommendedFreeSavings)}`,
+          isProvision: coversProvisions,
+          fundAllProvisions: coversProvisions,
+          notes: coversProvisions
+            ? `Provisions ${formatEur(summary.monthlySmoothedProvisions)} + Épargne libre ${formatEur(extraFree)}`
+            : `Virement ajusté manuellement (${formatEur(effectiveSavingsAmount)})`,
         });
       }
       if (key === "daily" && summary.recommendedTransferToDaily > 0) {
@@ -767,24 +789,82 @@ export function OverviewTab({
                       )}
                     </p>
                     {savingsBreakdown.items.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowSavingsBreakdown((v) => !v)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-strong)] transition hover:underline"
+                        >
+                          {showSavingsBreakdown ? "Masquer le détail" : "Voir le détail par projet"}
+                          <ChevronRight
+                            className={`h-3 w-3 transition-transform ${
+                              showSavingsBreakdown ? "rotate-90" : ""
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingSavingsAmount((v) => !v)}
+                          className="text-[11px] font-semibold text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                        >
+                          {editingSavingsAmount ? "Fermer l'ajustement" : "Ajuster le montant"}
+                        </button>
+                      </div>
+                    )}
+                    {savingsBreakdown.items.length === 0 && (
                       <button
                         type="button"
-                        onClick={() => setShowSavingsBreakdown((v) => !v)}
-                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-strong)] transition hover:underline"
+                        onClick={() => setEditingSavingsAmount((v) => !v)}
+                        className="mt-1 text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
                       >
-                        {showSavingsBreakdown ? "Masquer le détail" : "Voir le détail par projet"}
-                        <ChevronRight
-                          className={`h-3 w-3 transition-transform ${
-                            showSavingsBreakdown ? "rotate-90" : ""
-                          }`}
-                        />
+                        {editingSavingsAmount ? "Fermer l'ajustement" : "Ajuster le montant ce mois-ci"}
                       </button>
                     )}
                   </div>
                   <p className="display-figure shrink-0 text-[20px] font-bold text-[var(--green)]">
-                    {formatEur(summary.recommendedTransferToSavings)}
+                    {formatEur(effectiveSavingsAmount)}
                   </p>
                 </div>
+
+                {editingSavingsAmount && !activeTransferMetaByKey.savings && (
+                  <div className="mt-3 space-y-2 rounded-[14px] border border-[var(--brand)]/25 bg-[var(--bg-card)]/80 p-3">
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCustomSavingsStr(summary.monthlySmoothedProvisions.toFixed(2))
+                        }
+                        className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-2.5 py-1 text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+                      >
+                        Provisions seules ({formatEur(summary.monthlySmoothedProvisions)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomSavingsStr("")}
+                        className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-2.5 py-1 text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+                      >
+                        Plan complet ({formatEur(summary.recommendedTransferToSavings)})
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={customSavingsStr}
+                        onChange={(e) => setCustomSavingsStr(e.target.value)}
+                        placeholder={summary.recommendedTransferToSavings.toFixed(2)}
+                        aria-label="Montant personnalisé vers l'épargne"
+                        className="apple-input w-full px-3 py-1.5 text-[13.5px] font-bold tabular-nums"
+                      />
+                      <span className="text-[12px] font-semibold text-[var(--text-muted)]">€</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      {effectiveSavingsAmount >= summary.monthlySmoothedProvisions - 0.01
+                        ? `Incrémentera automatiquement toutes vos provisions lissées (${formatEur(summary.monthlySmoothedProvisions)}).`
+                        : `Montant inférieur aux ${formatEur(summary.monthlySmoothedProvisions)} de lissage : les provisions ne seront pas incrémentées automatiquement.`}
+                    </p>
+                  </div>
+                )}
 
                 {showSavingsBreakdown && savingsBreakdown.items.length > 0 && (
                   <div className="mt-3 space-y-1.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2.5 text-[11.5px] tabular-nums">
@@ -833,7 +913,7 @@ export function OverviewTab({
                 ) : (
                   <button
                     type="button"
-                    disabled={busyTransfer === "savings" || summary.recommendedTransferToSavings <= 0}
+                    disabled={busyTransfer === "savings" || effectiveSavingsAmount <= 0}
                     onClick={() => runTransfer("savings")}
                     className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--green)]/25 bg-[var(--green-soft)] py-2.5 text-[13px] font-semibold text-[var(--green)] transition active:scale-[0.98] disabled:opacity-50"
                   >
@@ -841,7 +921,8 @@ export function OverviewTab({
                       "Enregistrement..."
                     ) : (
                       <>
-                        Valider le virement vers {savingsAccount?.name ?? "l'épargne"}
+                        Valider {formatEur(effectiveSavingsAmount)} vers{" "}
+                        {savingsAccount?.name ?? "l'épargne"}
                         <ArrowRight className="h-3.5 w-3.5" />
                       </>
                     )}

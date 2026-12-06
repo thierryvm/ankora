@@ -1,12 +1,9 @@
+import { NextResponse } from "next/server";
 import { Pool, types } from "pg";
 import { getSessionCookie } from "./auth";
 import { todayBrusselsIso } from "./budget";
 import { decryptSensitiveField, hashSessionToken } from "./crypto";
 import { createInitialFallbackState } from "./seed-fallback";
-
-// Conserver les colonnes PostgreSQL DATE (OID 1082) en chaîne brute "YYYY-MM-DD"
-// pour éviter tout décalage -1 jour entre minuit CET/CEST et UTC.
-types.setTypeParser(1082, (val: string) => val);
 import type {
   Account,
   AppSettings,
@@ -21,6 +18,10 @@ import type {
   UserProfile,
 } from "./types";
 
+// Conserver les colonnes PostgreSQL DATE (OID 1082) en chaîne brute "YYYY-MM-DD"
+// pour éviter tout décalage -1 jour entre minuit CET/CEST et UTC.
+types.setTypeParser(1082, (val: string) => val);
+
 declare global {
   // eslint-disable-next-line no-var
   var __ankoraPool: Pool | undefined;
@@ -33,13 +34,24 @@ declare global {
 const DEFAULT_DB_URL =
   process.env.DATABASE_URL || "postgresql://ankora:ankora_local_dev@localhost:5440/ankora";
 
+function needsSsl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("supabase.co") ||
+    lower.includes("supabase.com") ||
+    lower.includes("sslmode=require") ||
+    process.env.PGSSLMODE === "require"
+  );
+}
+
 export function getPool(): Pool {
   if (!globalThis.__ankoraPool) {
     globalThis.__ankoraPool = new Pool({
       connectionString: DEFAULT_DB_URL,
-      connectionTimeoutMillis: 1500,
+      connectionTimeoutMillis: 4000,
       idleTimeoutMillis: 15000,
       max: 8,
+      ssl: needsSsl(DEFAULT_DB_URL) ? { rejectUnauthorized: false } : undefined,
     });
   }
   return globalThis.__ankoraPool;
@@ -90,21 +102,43 @@ export function isAdminEmail(email: string | null | undefined): boolean {
   return configured.includes(email.trim().toLowerCase());
 }
 
+function mapUserRow(u: Record<string, unknown>): UserProfile {
+  const email = String(u.email || "");
+  return {
+    id: String(u.id),
+    email,
+    display_name: String(u.display_name || "Utilisateur"),
+    is_admin: Boolean(u.is_admin) || isAdminEmail(email),
+    passkey_enabled: Boolean(u.passkey_enabled),
+    mfa_enabled: Boolean(u.mfa_enabled),
+    enabled_modules: (u.enabled_modules as UserProfile["enabled_modules"]) ?? {
+      taxes: true,
+      commitments: true,
+      lissage: true,
+      csvImport: true,
+    },
+  };
+}
+
 export async function ensureFeatureTables(): Promise<void> {
   if (globalThis.__ankoraFeatureTablesReady) return;
   const pool = getPool();
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+
     CREATE TABLE IF NOT EXISTS category_budgets (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      category TEXT UNIQUE NOT NULL,
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      category TEXT NOT NULL,
       monthly_limit NUMERIC(12, 2) NOT NULL CHECK (monthly_limit > 0),
       color TEXT NOT NULL DEFAULT '#2dd4bf',
       active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
     CREATE TABLE IF NOT EXISTS savings_goals (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
       target_amount NUMERIC(12, 2) NOT NULL CHECK (target_amount > 0),
       current_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (current_amount >= 0),
@@ -114,8 +148,10 @@ export async function ensureFeatureTables(): Promise<void> {
       notes TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
     CREATE TABLE IF NOT EXISTS user_feedback (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
       kind TEXT NOT NULL CHECK (kind IN ('bug', 'suggestion', 'coherence', 'question')),
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
@@ -125,21 +161,33 @@ export async function ensureFeatureTables(): Promise<void> {
       user_email TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    -- Isolation multi-utilisateurs (user_id sur toutes les tables métier)
+    ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE accounts ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE recurring_items ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE commitments ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE commitment_phases ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE transactions ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE category_budgets ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE savings_goals ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+    ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+
+    -- Contraintes d'unicité par utilisateur (remplace l'ancienne contrainte globale)
+    ALTER TABLE category_budgets DROP CONSTRAINT IF EXISTS category_budgets_category_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_category_budgets_user_category ON category_budgets(user_id, category);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_user_id ON app_settings(user_id);
+
+    CREATE INDEX IF NOT EXISTS idx_accounts_user_id ON accounts(user_id);
+    CREATE INDEX IF NOT EXISTS idx_recurring_user_id ON recurring_items(user_id);
+    CREATE INDEX IF NOT EXISTS idx_commitments_user_id ON commitments(user_id);
+    CREATE INDEX IF NOT EXISTS idx_commitment_phases_user_id ON commitment_phases(user_id);
+    CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_category_budgets_user_id ON category_budgets(user_id);
+    CREATE INDEX IF NOT EXISTS idx_savings_goals_user_id ON savings_goals(user_id);
+    CREATE INDEX IF NOT EXISTS idx_user_feedback_user_id ON user_feedback(user_id);
   `);
-  await pool.query(`
-    UPDATE category_budgets SET category = 'Restos & Sorties' WHERE category = 'Resto & Loisirs'
-      AND NOT EXISTS (SELECT 1 FROM category_budgets WHERE category = 'Restos & Sorties');
-    INSERT INTO category_budgets (category, monthly_limit, color) VALUES
-      ('Courses', 350.00, '#5eead4'),
-      ('Restos & Sorties', 120.00, '#7aa2f7'),
-      ('Carburant & Mobilité', 150.00, '#d4a853')
-    ON CONFLICT (category) DO NOTHING;
-  `);
-  await pool.query(`
-    INSERT INTO savings_goals (title, target_amount, current_amount, target_date, icon, color, notes)
-    SELECT 'Fonds d''urgence (3 mois)', 3000.00, 1200.00, '2027-12-31', '🛡️', '#5eead4', 'Matelas de sécurité prioritaire'
-    WHERE NOT EXISTS (SELECT 1 FROM savings_goals);
-  `);
+
   const adminEmails = (process.env.ANKORA_ADMIN_EMAIL || "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
@@ -150,266 +198,369 @@ export async function ensureFeatureTables(): Promise<void> {
       [adminEmails]
     );
   }
+
+  // Rattacher sans perte les éventuelles données locales historiques (user_id IS NULL) au compte principal
+  const ownerRes = await pool.query(
+    `SELECT id FROM users ORDER BY is_admin DESC, created_at ASC LIMIT 1`
+  );
+  const defaultOwnerId = ownerRes.rows[0]?.id as string | undefined;
+  if (defaultOwnerId) {
+    const tables = [
+      "app_settings",
+      "accounts",
+      "recurring_items",
+      "commitments",
+      "commitment_phases",
+      "transactions",
+      "category_budgets",
+      "savings_goals",
+      "user_feedback",
+    ];
+    for (const tbl of tables) {
+      await pool.query(`UPDATE ${tbl} SET user_id = $1 WHERE user_id IS NULL`, [defaultOwnerId]);
+    }
+  }
+
   globalThis.__ankoraFeatureTablesReady = true;
 }
 
-export async function loadBootstrapData(overrideUserId?: string): Promise<BootstrapPayload> {
+/**
+ * Initialise un espace 100 % vierge et privé pour un nouvel utilisateur inscrit.
+ * Ne copie jamais aucune donnée ni solde d'un autre compte.
+ */
+export async function seedNewUserWorkspace(userId: string): Promise<void> {
+  const pool = getPool();
+  await ensureFeatureTables();
+  const client = await pool.connect();
   try {
-    const pool = getPool();
-    await ensureFeatureTables();
-    const [
-      settingsRes,
-      accountsRes,
-      recurringRes,
-      commitmentsRes,
-      phasesRes,
-      txRes,
-      budgetsRes,
-      goalsRes,
-      feedbackRes,
-    ] = await Promise.all([
-      pool.query("SELECT * FROM app_settings LIMIT 1"),
-      pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, name ASC, id ASC"),
-      pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, due_day ASC, title ASC, id ASC"),
-      pool.query("SELECT * FROM commitments ORDER BY title ASC, id ASC"),
-      pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
-      pool.query(
-        `SELECT * FROM (
-           (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 2000)
-           UNION
-           (SELECT * FROM transactions WHERE tax_category IS NOT NULL)
-         ) AS t
-         ORDER BY occurred_on DESC, created_at DESC, id DESC`
-      ),
-      pool.query("SELECT * FROM category_budgets ORDER BY monthly_limit DESC, category ASC"),
-      pool.query("SELECT * FROM savings_goals ORDER BY created_at ASC, title ASC"),
-      pool.query("SELECT * FROM user_feedback ORDER BY created_at DESC LIMIT 50"),
-    ]);
-
-    const rawSettings = settingsRes.rows[0];
-    const settings: AppSettings = rawSettings
-      ? {
-          id: rawSettings.id,
-          app_name: rawSettings.app_name,
-          currency: rawSettings.currency,
-          theme: rawSettings.theme,
-          savings_target_mode: rawSettings.savings_target_mode,
-          savings_target_amount: num(rawSettings.savings_target_amount),
-          savings_target_percent: num(rawSettings.savings_target_percent),
-          living_floor_amount:
-            rawSettings.living_floor_amount === undefined || rawSettings.living_floor_amount === null
-              ? 600
-              : num(rawSettings.living_floor_amount),
-        }
-      : createInitialFallbackState().settings;
-
-    const accounts: Account[] = accountsRes.rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      role: r.role,
-      institution: r.institution || "",
-      balance: num(r.balance),
-      color: r.color || "#14b8a6",
-      card_network: r.card_network || (r.role === "savings" ? "savings" : "bancontact"),
-      card_tier: r.card_tier || "classic",
-      iban: decryptSensitiveField(r.iban),
-      card_last4: r.card_last4 || "",
-      sort_order: Number(r.sort_order ?? 0),
-    }));
-
-    const recurringItems: RecurringItem[] = recurringRes.rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      kind: r.kind,
-      amount: num(r.amount),
-      frequency: r.frequency,
-      account_id: r.account_id,
-      provision_account_id: r.provision_account_id,
-      provisioned_so_far: num(r.provisioned_so_far),
-      due_day: Number(r.due_day ?? 1),
-      next_due_date: isoDateOnly(r.next_due_date),
-      category: r.category || "Autre",
-      tax_category: r.tax_category || null,
-      paid_months: Array.isArray(r.paid_months) ? r.paid_months : [],
-      active: Boolean(r.active),
-      notes: r.notes || "",
-    }));
-
-    const phasesByCommitment = new Map<string, CommitmentPhase[]>();
-    for (const p of phasesRes.rows) {
-      const list = phasesByCommitment.get(p.commitment_id) ?? [];
-      list.push({
-        id: p.id,
-        commitment_id: p.commitment_id,
-        phase_order: Number(p.phase_order ?? 1),
-        label: p.label,
-        monthly_amount: num(p.monthly_amount),
-        months_count: Number(p.months_count ?? 1),
-        months_paid: Number(p.months_paid ?? 0),
-        start_date: isoDateOnly(p.start_date),
-        is_balloon_balance: Boolean(p.is_balloon_balance),
-      });
-      phasesByCommitment.set(p.commitment_id, list);
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO app_settings (user_id, app_name, currency, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
+       VALUES ($1, 'Ankora', 'EUR', 'dark', 'smart', 200, 10, 600)
+       ON CONFLICT (user_id) DO NOTHING`,
+      [userId]
+    );
+    const existingAcc = await client.query(
+      "SELECT COUNT(*)::int AS cnt FROM accounts WHERE user_id = $1",
+      [userId]
+    );
+    if (Number(existingAcc.rows[0]?.cnt ?? 0) === 0) {
+      await client.query(
+        `INSERT INTO accounts (user_id, name, role, institution, balance, color, card_network, card_tier, sort_order)
+         VALUES
+           ($1, 'Compte Principal', 'main', 'Ma banque', 0.00, '#14b8a6', 'bancontact', 'classic', 1),
+           ($1, 'Compte Épargne', 'savings', 'Épargne', 0.00, '#0d9488', 'savings', 'classic', 2),
+           ($1, 'Vie courante', 'daily', 'Carte quotidienne', 0.00, '#0075EB', 'mastercard', 'classic', 3)`,
+        [userId]
+      );
     }
+    await client.query(
+      `INSERT INTO category_budgets (user_id, category, monthly_limit, color)
+       VALUES
+         ($1, 'Courses', 350.00, '#5eead4'),
+         ($1, 'Restos & Sorties', 120.00, '#7aa2f7'),
+         ($1, 'Carburant & Mobilité', 150.00, '#d4a853')
+       ON CONFLICT (user_id, category) DO NOTHING`,
+      [userId]
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
 
-    const commitments: Commitment[] = commitmentsRes.rows.map((c) => ({
-      id: c.id,
-      title: c.title,
-      creditor: c.creditor,
-      commitment_type: c.commitment_type,
-      total_initial: num(c.total_initial),
-      remaining_balance: num(c.remaining_balance),
-      account_id: c.account_id,
-      tax_category: c.tax_category || null,
-      renegotiable: Boolean(c.renegotiable),
-      review_date: isoDateOnly(c.review_date),
-      status: c.status,
-      paid_months: Array.isArray(c.paid_months) ? c.paid_months : [],
-      notes: c.notes || "",
-      phases: phasesByCommitment.get(c.id) ?? [],
-    }));
+/**
+ * Résout strictement l'utilisateur connecté via le cookie de session HttpOnly.
+ * Ne renvoie JAMAIS un autre utilisateur en cas d'absence ou d'expiration de session.
+ */
+export async function getAuthenticatedUser(): Promise<UserProfile | null> {
+  if (!(await isDatabaseReady())) {
+    return getMemoryStore().user;
+  }
+  await ensureFeatureTables();
+  const token = await getSessionCookie();
+  if (!token) return null;
 
-    const transactions: Transaction[] = txRes.rows.map((t) => ({
-      id: t.id,
-      title: t.title,
-      amount: num(t.amount),
-      kind: t.kind,
-      account_id: t.account_id,
-      to_account_id: t.to_account_id,
-      category: t.category || "Vie courante",
-      tax_category: t.tax_category || null,
-      tax_year: Number(t.tax_year ?? new Date().getFullYear()),
-      receipt_label: t.receipt_label || null,
-      occurred_on: isoDateOnly(t.occurred_on) || todayBrusselsIso(),
-      is_provision_transfer: Boolean(t.is_provision_transfer),
-      notes: t.notes || "",
-    }));
+  const hashedToken = hashSessionToken(token);
+  const sessRes = await getPool().query(
+    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
+     FROM user_sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
+     LIMIT 1`,
+    [hashedToken, token]
+  );
+  if (!sessRes.rows[0]) return null;
+  return mapUserRow(sessRes.rows[0]);
+}
 
-    const token = overrideUserId ? null : await getSessionCookie();
-    let user: UserProfile | null = createInitialFallbackState().user;
-    if (overrideUserId) {
-      const uRes = await pool.query(
-        `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules
-         FROM users WHERE id = $1 LIMIT 1`,
-        [overrideUserId]
-      );
-      if (uRes.rows[0]) {
-        const u = uRes.rows[0];
-        user = {
-          id: u.id,
-          email: u.email,
-          display_name: u.display_name,
-          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
-          passkey_enabled: Boolean(u.passkey_enabled),
-          mfa_enabled: Boolean(u.mfa_enabled),
-          enabled_modules: u.enabled_modules ?? {
-            taxes: true,
-            commitments: true,
-            lissage: true,
-            csvImport: true,
-          },
-        };
-      }
-    } else if (token) {
-      const hashedToken = hashSessionToken(token);
-      const sessRes = await pool.query(
-        `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
-         FROM user_sessions s
-         JOIN users u ON u.id = s.user_id
-         WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
-         LIMIT 1`,
-        [hashedToken, token]
-      );
-      if (sessRes.rows[0]) {
-        const u = sessRes.rows[0];
-        user = {
-          id: u.id,
-          email: u.email,
-          display_name: u.display_name,
-          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
-          passkey_enabled: Boolean(u.passkey_enabled),
-          mfa_enabled: Boolean(u.mfa_enabled),
-          enabled_modules: u.enabled_modules ?? {
-            taxes: true,
-            commitments: true,
-            lissage: true,
-            csvImport: true,
-          },
-        };
-      }
-    } else {
-      const anyUser = await pool.query(
-        `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules FROM users ORDER BY created_at ASC LIMIT 1`
-      );
-      if (anyUser.rows[0]) {
-        const u = anyUser.rows[0];
-        user = {
-          id: u.id,
-          email: u.email,
-          display_name: u.display_name,
-          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
-          passkey_enabled: Boolean(u.passkey_enabled),
-          mfa_enabled: Boolean(u.mfa_enabled),
-          enabled_modules: u.enabled_modules ?? {
-            taxes: true,
-            commitments: true,
-            lissage: true,
-            csvImport: true,
-          },
-        };
-      }
+export type ApiAuthResult =
+  | { ok: true; isDb: boolean; user: UserProfile }
+  | { ok: false; response: NextResponse };
+
+export async function requireApiUser(): Promise<ApiAuthResult> {
+  const dbReady = await isDatabaseReady();
+  if (!dbReady) {
+    if (process.env.VERCEL === "1" || process.env.ANKORA_STRICT_DB === "true") {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Base de données temporairement indisponible." },
+          { status: 503 }
+        ),
+      };
     }
+    const memUser = getMemoryStore().user;
+    if (!memUser) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Authentification requise." }, { status: 401 }),
+      };
+    }
+    return { ok: true, isDb: false, user: memUser };
+  }
 
-    const categoryBudgets: CategoryBudget[] = budgetsRes.rows.map((b) => ({
-      id: b.id,
-      category: b.category,
-      monthly_limit: num(b.monthly_limit),
-      color: b.color || "#5eead4",
-      active: Boolean(b.active),
-    }));
-
-    const savingsGoals: SavingsGoal[] = goalsRes.rows.map((g) => ({
-      id: g.id,
-      title: g.title,
-      target_amount: num(g.target_amount),
-      current_amount: num(g.current_amount),
-      target_date: isoDateOnly(g.target_date),
-      icon: g.icon || "🎯",
-      color: g.color || "#5eead4",
-      notes: g.notes || "",
-    }));
-
-    // Isolation stricte : l'administrateur voit tous les retours, un utilisateur lambda ne voit QUE les siens
-    const viewerIsAdmin = Boolean(user?.is_admin);
-    const viewerEmailLower = (user?.email || "").trim().toLowerCase();
-    const feedbackItems: UserFeedbackItem[] = feedbackRes.rows
-      .map((f) => ({
-        id: f.id,
-        kind: f.kind,
-        title: f.title,
-        description: f.description || "",
-        page_context: f.page_context || "",
-        status: f.status || "open",
-        admin_reply: f.admin_reply || "",
-        user_email: f.user_email || "",
-        created_at:
-          f.created_at instanceof Date ? f.created_at.toISOString() : String(f.created_at || ""),
-      }))
-      .filter((f) => viewerIsAdmin || (viewerEmailLower !== "" && f.user_email.trim().toLowerCase() === viewerEmailLower));
-
+  const user = await getAuthenticatedUser();
+  if (!user) {
     return {
-      storageMode: "postgres",
-      user,
-      settings,
-      accounts,
-      recurringItems,
-      commitments,
-      transactions,
-      categoryBudgets,
-      savingsGoals,
-      feedbackItems,
+      ok: false,
+      response: NextResponse.json({ error: "Authentification requise." }, { status: 401 }),
     };
-  } catch {
+  }
+  return { ok: true, isDb: true, user };
+}
+
+/**
+ * Charge l'espace complet d'un utilisateur authentifié, strictement isolé par user_id.
+ * Retourne `null` si aucun utilisateur n'est connecté en mode PostgreSQL (affichera l'écran de connexion).
+ */
+export async function loadBootstrapData(overrideUserId?: string): Promise<BootstrapPayload | null> {
+  const dbReady = await isDatabaseReady();
+  if (!dbReady) {
+    if (process.env.VERCEL === "1" || process.env.ANKORA_STRICT_DB === "true") {
+      return null;
+    }
     return getMemoryStore();
   }
+
+  const pool = getPool();
+  await ensureFeatureTables();
+
+  let user: UserProfile | null = null;
+  if (overrideUserId) {
+    const uRes = await pool.query(
+      `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules
+       FROM users WHERE id = $1 LIMIT 1`,
+      [overrideUserId]
+    );
+    if (uRes.rows[0]) {
+      user = mapUserRow(uRes.rows[0]);
+    }
+  } else {
+    user = await getAuthenticatedUser();
+  }
+
+  if (!user) {
+    return null;
+  }
+
+  const uid = user.id;
+  const viewerEmailLower = user.email.trim().toLowerCase();
+
+  const [
+    settingsRes,
+    accountsRes,
+    recurringRes,
+    commitmentsRes,
+    phasesRes,
+    txRes,
+    budgetsRes,
+    goalsRes,
+    feedbackRes,
+  ] = await Promise.all([
+    pool.query("SELECT * FROM app_settings WHERE user_id = $1 LIMIT 1", [uid]),
+    pool.query(
+      "SELECT * FROM accounts WHERE user_id = $1 ORDER BY sort_order ASC, name ASC, id ASC",
+      [uid]
+    ),
+    pool.query(
+      "SELECT * FROM recurring_items WHERE user_id = $1 ORDER BY kind ASC, due_day ASC, title ASC, id ASC",
+      [uid]
+    ),
+    pool.query("SELECT * FROM commitments WHERE user_id = $1 ORDER BY title ASC, id ASC", [uid]),
+    pool.query(
+      "SELECT * FROM commitment_phases WHERE user_id = $1 ORDER BY phase_order ASC, id ASC",
+      [uid]
+    ),
+    pool.query(
+      `SELECT * FROM (
+         (SELECT * FROM transactions WHERE user_id = $1 ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 2000)
+         UNION
+         (SELECT * FROM transactions WHERE user_id = $1 AND tax_category IS NOT NULL)
+       ) AS t
+       ORDER BY occurred_on DESC, created_at DESC, id DESC`,
+      [uid]
+    ),
+    pool.query(
+      "SELECT * FROM category_budgets WHERE user_id = $1 ORDER BY monthly_limit DESC, category ASC",
+      [uid]
+    ),
+    pool.query(
+      "SELECT * FROM savings_goals WHERE user_id = $1 ORDER BY created_at ASC, title ASC",
+      [uid]
+    ),
+    user.is_admin
+      ? pool.query("SELECT * FROM user_feedback ORDER BY created_at DESC LIMIT 80")
+      : pool.query(
+          "SELECT * FROM user_feedback WHERE user_id = $1 OR LOWER(user_email) = $2 ORDER BY created_at DESC LIMIT 50",
+          [uid, viewerEmailLower]
+        ),
+  ]);
+
+  const rawSettings = settingsRes.rows[0];
+  const settings: AppSettings = rawSettings
+    ? {
+        id: rawSettings.id,
+        app_name: rawSettings.app_name,
+        currency: rawSettings.currency,
+        theme: rawSettings.theme,
+        savings_target_mode: rawSettings.savings_target_mode,
+        savings_target_amount: num(rawSettings.savings_target_amount),
+        savings_target_percent: num(rawSettings.savings_target_percent),
+        living_floor_amount:
+          rawSettings.living_floor_amount === undefined || rawSettings.living_floor_amount === null
+            ? 600
+            : num(rawSettings.living_floor_amount),
+      }
+    : createInitialFallbackState().settings;
+
+  const accounts: Account[] = accountsRes.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    role: r.role,
+    institution: r.institution || "",
+    balance: num(r.balance),
+    color: r.color || "#14b8a6",
+    card_network: r.card_network || (r.role === "savings" ? "savings" : "bancontact"),
+    card_tier: r.card_tier || "classic",
+    iban: decryptSensitiveField(r.iban),
+    card_last4: r.card_last4 || "",
+    sort_order: Number(r.sort_order ?? 0),
+  }));
+
+  const recurringItems: RecurringItem[] = recurringRes.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    kind: r.kind,
+    amount: num(r.amount),
+    frequency: r.frequency,
+    account_id: r.account_id,
+    provision_account_id: r.provision_account_id,
+    provisioned_so_far: num(r.provisioned_so_far),
+    due_day: Number(r.due_day ?? 1),
+    next_due_date: isoDateOnly(r.next_due_date),
+    category: r.category || "Autre",
+    tax_category: r.tax_category || null,
+    paid_months: Array.isArray(r.paid_months) ? r.paid_months : [],
+    active: Boolean(r.active),
+    notes: r.notes || "",
+  }));
+
+  const phasesByCommitment = new Map<string, CommitmentPhase[]>();
+  for (const p of phasesRes.rows) {
+    const list = phasesByCommitment.get(p.commitment_id) ?? [];
+    list.push({
+      id: p.id,
+      commitment_id: p.commitment_id,
+      phase_order: Number(p.phase_order ?? 1),
+      label: p.label,
+      monthly_amount: num(p.monthly_amount),
+      months_count: Number(p.months_count ?? 1),
+      months_paid: Number(p.months_paid ?? 0),
+      start_date: isoDateOnly(p.start_date),
+      is_balloon_balance: Boolean(p.is_balloon_balance),
+    });
+    phasesByCommitment.set(p.commitment_id, list);
+  }
+
+  const commitments: Commitment[] = commitmentsRes.rows.map((c) => ({
+    id: c.id,
+    title: c.title,
+    creditor: c.creditor,
+    commitment_type: c.commitment_type,
+    total_initial: num(c.total_initial),
+    remaining_balance: num(c.remaining_balance),
+    account_id: c.account_id,
+    tax_category: c.tax_category || null,
+    renegotiable: Boolean(c.renegotiable),
+    review_date: isoDateOnly(c.review_date),
+    status: c.status,
+    paid_months: Array.isArray(c.paid_months) ? c.paid_months : [],
+    notes: c.notes || "",
+    phases: phasesByCommitment.get(c.id) ?? [],
+  }));
+
+  const transactions: Transaction[] = txRes.rows.map((t) => ({
+    id: t.id,
+    title: t.title,
+    amount: num(t.amount),
+    kind: t.kind,
+    account_id: t.account_id,
+    to_account_id: t.to_account_id,
+    category: t.category || "Vie courante",
+    tax_category: t.tax_category || null,
+    tax_year: Number(t.tax_year ?? new Date().getFullYear()),
+    receipt_label: t.receipt_label || null,
+    occurred_on: isoDateOnly(t.occurred_on) || todayBrusselsIso(),
+    is_provision_transfer: Boolean(t.is_provision_transfer),
+    notes: t.notes || "",
+  }));
+
+  const categoryBudgets: CategoryBudget[] = budgetsRes.rows.map((b) => ({
+    id: b.id,
+    category: b.category,
+    monthly_limit: num(b.monthly_limit),
+    color: b.color || "#5eead4",
+    active: Boolean(b.active),
+  }));
+
+  const savingsGoals: SavingsGoal[] = goalsRes.rows.map((g) => ({
+    id: g.id,
+    title: g.title,
+    target_amount: num(g.target_amount),
+    current_amount: num(g.current_amount),
+    target_date: isoDateOnly(g.target_date),
+    icon: g.icon || "🎯",
+    color: g.color || "#5eead4",
+    notes: g.notes || "",
+  }));
+
+  const feedbackItems: UserFeedbackItem[] = feedbackRes.rows.map((f) => ({
+    id: f.id,
+    kind: f.kind,
+    title: f.title,
+    description: f.description || "",
+    page_context: f.page_context || "",
+    status: f.status || "open",
+    admin_reply: f.admin_reply || "",
+    user_email: f.user_email || "",
+    created_at:
+      f.created_at instanceof Date ? f.created_at.toISOString() : String(f.created_at || ""),
+  }));
+
+  return {
+    storageMode: "postgres",
+    user,
+    settings,
+    accounts,
+    recurringItems,
+    commitments,
+    transactions,
+    categoryBudgets,
+    savingsGoals,
+    feedbackItems,
+  };
 }

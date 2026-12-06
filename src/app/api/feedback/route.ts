@@ -5,8 +5,8 @@ import {
   ensureFeatureTables,
   getMemoryStore,
   getPool,
-  isDatabaseReady,
   loadBootstrapData,
+  requireApiUser,
 } from "@/lib/db";
 
 const CreateFeedbackSchema = z.object({
@@ -25,16 +25,19 @@ const PatchFeedbackSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const body = CreateFeedbackSchema.parse(await request.json());
-    const current = await loadBootstrapData();
-    const authorEmail = current.user?.email || body.user_email.trim();
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
 
-    if (await isDatabaseReady()) {
+    const body = CreateFeedbackSchema.parse(await request.json());
+    const authorEmail = auth.user.email || body.user_email.trim();
+
+    if (auth.isDb) {
       await ensureFeatureTables();
       await getPool().query(
-        `INSERT INTO user_feedback (kind, title, description, page_context, user_email)
-         VALUES ($1, $2, $3, $4, $5)`,
+        `INSERT INTO user_feedback (user_id, kind, title, description, page_context, user_email)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
         [
+          auth.user.id,
           body.kind,
           body.title.trim(),
           body.description.trim(),
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur lors de l'envoi du retour" },
@@ -68,8 +71,10 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const current = await loadBootstrapData();
-    if (!current.user?.is_admin) {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
+    if (!auth.user.is_admin) {
       return NextResponse.json(
         { error: "Action réservée au compte administrateur." },
         { status: 403 }
@@ -78,7 +83,7 @@ export async function PATCH(request: Request) {
 
     const body = PatchFeedbackSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
       await getPool().query(
         `UPDATE user_feedback
@@ -96,7 +101,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour du retour" },
@@ -107,24 +112,26 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id || !z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
-    const current = await loadBootstrapData();
-    const isAdmin = Boolean(current.user?.is_admin);
-    const viewerEmail = (current.user?.email || "").trim().toLowerCase();
+    const isAdmin = Boolean(auth.user.is_admin);
+    const viewerEmail = auth.user.email.trim().toLowerCase();
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
       if (isAdmin) {
         await getPool().query("DELETE FROM user_feedback WHERE id = $1", [id]);
       } else {
         await getPool().query(
-          "DELETE FROM user_feedback WHERE id = $1 AND LOWER(user_email) = $2",
-          [id, viewerEmail]
+          "DELETE FROM user_feedback WHERE id = $1 AND (user_id = $2 OR LOWER(user_email) = $3)",
+          [id, auth.user.id, viewerEmail]
         );
       }
     } else {
@@ -135,7 +142,7 @@ export async function DELETE(request: Request) {
       });
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression" },

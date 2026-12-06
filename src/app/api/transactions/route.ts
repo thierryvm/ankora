@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
-import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
 const SingleTxSchema = z.object({
@@ -71,6 +71,10 @@ function normalizeTxKey(
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
+    const uid = auth.user.id;
     const raw = await request.json();
 
     if (raw && raw.bulk === true) {
@@ -78,14 +82,24 @@ export async function POST(request: Request) {
       let importedCount = 0;
       let skippedDuplicates = 0;
 
-      if (await isDatabaseReady()) {
+      if (auth.isDb) {
         const client = await getPool().connect();
         try {
           await client.query("BEGIN");
+          if (bulk.account_id) {
+            const ownAcc = await client.query(
+              "SELECT id FROM accounts WHERE id = $1 AND user_id = $2",
+              [bulk.account_id, uid]
+            );
+            if (ownAcc.rows.length === 0) {
+              await client.query("ROLLBACK");
+              return NextResponse.json({ error: "Compte cible introuvable." }, { status: 404 });
+            }
+          }
           const existingRes = await client.query(
             `SELECT account_id, occurred_on, amount, kind, title FROM transactions
-             WHERE ($1::uuid IS NULL OR account_id = $1::uuid)`,
-            [bulk.account_id ?? null]
+             WHERE user_id = $1 AND ($2::uuid IS NULL OR account_id = $2::uuid)`,
+            [uid, bulk.account_id ?? null]
           );
           const seenKeys = new Set<string>(
             existingRes.rows.map((r) =>
@@ -115,16 +129,16 @@ export async function POST(request: Request) {
 
             const year = Number(item.occurred_on.slice(0, 4)) || new Date().getFullYear();
             await client.query(
-              `INSERT INTO transactions (title, amount, kind, account_id, category, tax_year, occurred_on, notes)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,'Import relevé CSV')`,
-              [item.title, item.amount, item.kind, bulk.account_id ?? null, item.category, year, item.occurred_on]
+              `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_year, occurred_on, notes)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Import relevé CSV')`,
+              [uid, item.title, item.amount, item.kind, bulk.account_id ?? null, item.category, year, item.occurred_on]
             );
             if (bulk.account_id) {
               const delta = item.kind === "income" ? item.amount : -item.amount;
-              await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-                delta,
-                bulk.account_id,
-              ]);
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [delta, bulk.account_id, uid]
+              );
             }
             importedCount += 1;
           }
@@ -179,7 +193,7 @@ export async function POST(request: Request) {
           importedCount += 1;
         }
       }
-      const payload = await loadBootstrapData();
+      const payload = await loadBootstrapData(uid);
       return NextResponse.json({
         ...payload,
         lastActionMeta: {
@@ -210,16 +224,17 @@ export async function POST(request: Request) {
     let createdTxId: string | null = null;
     let repatriatedDeducted = 0;
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const client = await getPool().connect();
       try {
         await client.query("BEGIN");
         const inserted = await client.query(
           `INSERT INTO transactions
-            (title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+            (user_id, title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            RETURNING id`,
           [
+            uid,
             body.title,
             body.amount,
             body.kind,
@@ -237,55 +252,56 @@ export async function POST(request: Request) {
         createdTxId = inserted.rows[0]?.id ?? null;
 
         if (body.kind === "income" && body.account_id) {
-          await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-            body.amount,
-            body.account_id,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+            [body.amount, body.account_id, uid]
+          );
         } else if (body.kind === "expense" && body.account_id) {
-          await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-            body.amount,
-            body.account_id,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+            [body.amount, body.account_id, uid]
+          );
         } else if (body.kind === "transfer") {
           if (body.account_id) {
-            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-              body.amount,
-              body.account_id,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [body.amount, body.account_id, uid]
+            );
           }
           if (body.to_account_id) {
-            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-              body.amount,
-              body.to_account_id,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [body.amount, body.to_account_id, uid]
+            );
           }
         }
 
         if (body.fund_all_provisions) {
           const provs = await client.query(
-            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE kind = 'smoothed_provision' AND active = TRUE"
+            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
+            [uid]
           );
           for (const p of provs.rows) {
             const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
             const nextVal = round2(Math.min(Number(p.amount), Number(p.provisioned_so_far) + monthly));
-            await client.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-              nextVal,
-              p.id,
-            ]);
+            await client.query(
+              "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+              [nextVal, p.id, uid]
+            );
           }
         }
         if (body.repatriate_provision_id) {
           const provRes = await client.query(
-            "SELECT provisioned_so_far FROM recurring_items WHERE id = $1 AND kind = 'smoothed_provision'",
-            [body.repatriate_provision_id]
+            "SELECT provisioned_so_far FROM recurring_items WHERE id = $1 AND user_id = $2 AND kind = 'smoothed_provision'",
+            [body.repatriate_provision_id, uid]
           );
           const curProv = Number(provRes.rows[0]?.provisioned_so_far ?? 0);
           repatriatedDeducted = round2(Math.min(curProv, body.amount));
           const nextProv = round2(Math.max(0, curProv - repatriatedDeducted));
-          await client.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-            nextProv,
-            body.repatriate_provision_id,
-          ]);
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+            [nextProv, body.repatriate_provision_id, uid]
+          );
         }
         await client.query("COMMIT");
       } catch (txErr) {
@@ -345,7 +361,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const payload = await loadBootstrapData();
+    const payload = await loadBootstrapData(uid);
     return NextResponse.json({
       ...payload,
       lastActionMeta: {
@@ -366,15 +382,20 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
+    const uid = auth.user.id;
     const body = PatchTxSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const client = await getPool().connect();
       try {
         await client.query("BEGIN");
-        const existingRes = await client.query("SELECT * FROM transactions WHERE id = $1", [
-          body.id,
-        ]);
+        const existingRes = await client.query(
+          "SELECT * FROM transactions WHERE id = $1 AND user_id = $2",
+          [body.id, uid]
+        );
         const oldTx = existingRes.rows[0];
         if (!oldTx) {
           await client.query("ROLLBACK");
@@ -398,34 +419,32 @@ export async function PATCH(request: Request) {
           );
         }
 
-        // 1. Annuler l'impact de l'ancienne opération sur les soldes
         const oldAmt = Number(oldTx.amount);
         if (oldTx.kind === "income" && oldTx.account_id) {
-          await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-            oldAmt,
-            oldTx.account_id,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+            [oldAmt, oldTx.account_id, uid]
+          );
         } else if (oldTx.kind === "expense" && oldTx.account_id) {
-          await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-            oldAmt,
-            oldTx.account_id,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+            [oldAmt, oldTx.account_id, uid]
+          );
         } else if (oldTx.kind === "transfer") {
           if (oldTx.account_id) {
-            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-              oldAmt,
-              oldTx.account_id,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [oldAmt, oldTx.account_id, uid]
+            );
           }
           if (oldTx.to_account_id) {
-            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-              oldAmt,
-              oldTx.to_account_id,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [oldAmt, oldTx.to_account_id, uid]
+            );
           }
         }
 
-        // 2. Mettre à jour l'opération
         await client.query(
           `UPDATE transactions
            SET title = $1,
@@ -439,7 +458,7 @@ export async function PATCH(request: Request) {
                receipt_label = $9,
                occurred_on = $10,
                notes = $11
-           WHERE id = $12`,
+           WHERE id = $12 AND user_id = $13`,
           [
             body.title?.trim() ?? oldTx.title,
             nextAmount,
@@ -453,39 +472,39 @@ export async function PATCH(request: Request) {
             nextOccurredOn,
             body.notes !== undefined ? body.notes : oldTx.notes,
             body.id,
+            uid,
           ]
         );
 
-        // 3. Appliquer le nouvel impact sur les soldes
         if (nextKind === "income" && nextAccountId) {
-          await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-            nextAmount,
-            nextAccountId,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+            [nextAmount, nextAccountId, uid]
+          );
         } else if (nextKind === "expense" && nextAccountId) {
-          await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-            nextAmount,
-            nextAccountId,
-          ]);
+          await client.query(
+            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+            [nextAmount, nextAccountId, uid]
+          );
         } else if (nextKind === "transfer") {
           if (nextAccountId) {
-            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-              nextAmount,
-              nextAccountId,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [nextAmount, nextAccountId, uid]
+            );
           }
           if (nextToAccountId) {
-            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-              nextAmount,
-              nextToAccountId,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [nextAmount, nextToAccountId, uid]
+            );
           }
         }
 
         await client.query("COMMIT");
-      } catch (patchErr) {
+      } catch (err) {
         await client.query("ROLLBACK");
-        throw patchErr;
+        throw err;
       } finally {
         client.release();
       }
@@ -495,7 +514,6 @@ export async function PATCH(request: Request) {
       if (!tx) {
         return NextResponse.json({ error: "Opération introuvable" }, { status: 404 });
       }
-      // Annuler ancien impact
       const oldFrom = store.accounts.find((a) => a.id === tx.account_id);
       const oldTo = store.accounts.find((a) => a.id === tx.to_account_id);
       if (tx.kind === "income" && oldFrom) oldFrom.balance = round2(oldFrom.balance - tx.amount);
@@ -521,7 +539,6 @@ export async function PATCH(request: Request) {
       }
       if (body.notes !== undefined) tx.notes = body.notes;
 
-      // Appliquer nouvel impact
       const newFrom = store.accounts.find((a) => a.id === tx.account_id);
       const newTo = store.accounts.find((a) => a.id === tx.to_account_id);
       if (tx.kind === "income" && newFrom) newFrom.balance = round2(newFrom.balance + tx.amount);
@@ -532,7 +549,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(uid));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de modification de l'opération" },
@@ -543,6 +560,10 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
+    const uid = auth.user.id;
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const unfundProvisions = searchParams.get("unfund") === "1";
@@ -552,57 +573,62 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "ID manquant" }, { status: 400 });
     }
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const pool = getPool();
-      const txRes = await pool.query("SELECT * FROM transactions WHERE id = $1", [id]);
+      const txRes = await pool.query(
+        "SELECT * FROM transactions WHERE id = $1 AND user_id = $2",
+        [id, uid]
+      );
       const tx = txRes.rows[0];
-      if (tx) {
-        const amt = Number(tx.amount);
-        if (tx.kind === "income" && tx.account_id) {
-          await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-            amt,
-            tx.account_id,
-          ]);
-        } else if (tx.kind === "expense" && tx.account_id) {
-          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-            amt,
-            tx.account_id,
-          ]);
-        } else if (tx.kind === "transfer") {
-          if (tx.account_id) {
-            await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-              amt,
-              tx.account_id,
-            ]);
-          }
-          if (tx.to_account_id) {
-            await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-              amt,
-              tx.to_account_id,
-            ]);
-          }
-        }
-        if (unfundProvisions || tx.is_provision_transfer) {
-          const provs = await pool.query(
-            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE kind = 'smoothed_provision' AND active = TRUE"
-          );
-          for (const p of provs.rows) {
-            const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
-            const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
-            await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-              nextVal,
-              p.id,
-            ]);
-          }
-        }
-        if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
-          await pool.query(
-            "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2",
-            [repatRestore, repatId]
-          );
-        }
-        await pool.query("DELETE FROM transactions WHERE id = $1", [id]);
+      if (!tx) {
+        return NextResponse.json({ error: "Opération introuvable." }, { status: 404 });
       }
+      const amt = Number(tx.amount);
+      if (tx.kind === "income" && tx.account_id) {
+        await pool.query(
+          "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+          [amt, tx.account_id, uid]
+        );
+      } else if (tx.kind === "expense" && tx.account_id) {
+        await pool.query(
+          "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+          [amt, tx.account_id, uid]
+        );
+      } else if (tx.kind === "transfer") {
+        if (tx.account_id) {
+          await pool.query(
+            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+            [amt, tx.account_id, uid]
+          );
+        }
+        if (tx.to_account_id) {
+          await pool.query(
+            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+            [amt, tx.to_account_id, uid]
+          );
+        }
+      }
+      if (unfundProvisions || tx.is_provision_transfer) {
+        const provs = await pool.query(
+          "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
+          [uid]
+        );
+        for (const p of provs.rows) {
+          const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
+          const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
+          await pool.query(
+            "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+            [nextVal, p.id, uid]
+          );
+        }
+      }
+      if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
+        await pool.query(
+          "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2 AND user_id = $3",
+          [repatRestore, repatId, uid]
+        );
+      }
+      await pool.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, uid]);
     } else {
       const store = getMemoryStore();
       const tx = store.transactions.find((t) => t.id === id);
@@ -637,7 +663,7 @@ export async function DELETE(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(uid));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression" },

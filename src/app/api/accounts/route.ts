@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { encryptSensitiveField } from "@/lib/crypto";
-import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import {
+  getMemoryStore,
+  getPool,
+  loadBootstrapData,
+  requireApiUser,
+} from "@/lib/db";
 
 const CreateAccountSchema = z.object({
   name: z.string().min(1).max(60),
@@ -31,16 +36,23 @@ const PatchAccountSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = CreateAccountSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const pool = getPool();
-      const countRes = await pool.query("SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM accounts");
+      const countRes = await pool.query(
+        "SELECT COALESCE(MAX(sort_order), 0) + 1 AS next_order FROM accounts WHERE user_id = $1",
+        [auth.user.id]
+      );
       const encryptedIban = encryptSensitiveField(body.iban);
       await pool.query(
-        `INSERT INTO accounts (name, role, institution, balance, color, card_network, card_tier, iban, card_last4, sort_order)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        `INSERT INTO accounts (user_id, name, role, institution, balance, color, card_network, card_tier, iban, card_last4, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
+          auth.user.id,
           body.name,
           body.role,
           body.institution,
@@ -70,7 +82,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de création de compte" },
@@ -81,12 +93,15 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = PatchAccountSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const encryptedIban =
         body.iban !== undefined ? encryptSensitiveField(body.iban) : null;
-      await getPool().query(
+      const res = await getPool().query(
         `UPDATE accounts
          SET name = COALESCE($1, name),
              role = COALESCE($2, role),
@@ -97,7 +112,7 @@ export async function PATCH(request: Request) {
              card_tier = COALESCE($7, card_tier),
              iban = COALESCE($8, iban),
              card_last4 = COALESCE($9, card_last4)
-         WHERE id = $10`,
+         WHERE id = $10 AND user_id = $11`,
         [
           body.name ?? null,
           body.role ?? null,
@@ -109,8 +124,12 @@ export async function PATCH(request: Request) {
           encryptedIban,
           body.card_last4 ?? null,
           body.id,
+          auth.user.id,
         ]
       );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Compte introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       const target = store.accounts.find((a) => a.id === body.id);
@@ -119,7 +138,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour du compte" },
@@ -130,20 +149,29 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "ID manquant" }, { status: 400 });
     }
 
-    if (await isDatabaseReady()) {
-      await getPool().query("DELETE FROM accounts WHERE id = $1", [id]);
+    if (auth.isDb) {
+      const res = await getPool().query(
+        "DELETE FROM accounts WHERE id = $1 AND user_id = $2",
+        [id, auth.user.id]
+      );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Compte introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       store.accounts = store.accounts.filter((a) => a.id !== id);
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression" },

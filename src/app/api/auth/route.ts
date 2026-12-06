@@ -9,7 +9,16 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { hashSessionToken } from "@/lib/crypto";
-import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import {
+  ensureFeatureTables,
+  getAuthenticatedUser,
+  getMemoryStore,
+  getPool,
+  isAdminEmail,
+  isDatabaseReady,
+  loadBootstrapData,
+  seedNewUserWorkspace,
+} from "@/lib/db";
 
 // Protection anti-brute-force (fenêtre glissante 15 min, max 12 essais par IP)
 const authAttempts = new Map<string, number[]>();
@@ -70,6 +79,12 @@ const UpdateProfileSchema = z.object({
     .optional(),
 });
 
+const ChangePasswordSchema = z.object({
+  action: z.literal("change_password"),
+  current_password: z.string().min(1),
+  new_password: z.string().min(8, "8 caractères minimum"),
+});
+
 export async function POST(request: Request) {
   try {
     const raw = await request.json();
@@ -110,16 +125,25 @@ export async function POST(request: Request) {
 
       let newUserId: string | undefined;
       if (await isDatabaseReady()) {
+        await ensureFeatureTables();
         const pool = getPool();
-        const existing = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
+        const existing = await pool.query("SELECT id FROM users WHERE LOWER(email) = $1", [email]);
         if (existing.rows.length > 0) {
-          return NextResponse.json({ error: "Un compte existe déjà avec cet e-mail." }, { status: 409 });
+          return NextResponse.json(
+            { error: "Un compte existe déjà avec cet e-mail." },
+            { status: 409 }
+          );
         }
         const inserted = await pool.query(
-          `INSERT INTO users (email, display_name, password_hash) VALUES ($1, $2, $3) RETURNING id`,
-          [email, body.display_name.trim(), pwHash]
+          `INSERT INTO users (email, display_name, password_hash, is_admin)
+           VALUES ($1, $2, $3, $4) RETURNING id`,
+          [email, body.display_name.trim(), pwHash, isAdminEmail(email)]
         );
-        newUserId = inserted.rows[0].id;
+        newUserId = inserted.rows[0].id as string;
+
+        // Créer son propre espace vierge (0 donnée d'un autre compte)
+        await seedNewUserWorkspace(newUserId);
+
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
           [tokenHash, newUserId, expires]
@@ -130,6 +154,7 @@ export async function POST(request: Request) {
           id: randomUUID(),
           email,
           display_name: body.display_name.trim(),
+          is_admin: isAdminEmail(email),
           passkey_enabled: false,
           mfa_enabled: false,
           enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
@@ -163,22 +188,27 @@ export async function POST(request: Request) {
 
       let loggedUserId: string | undefined;
       if (await isDatabaseReady()) {
+        await ensureFeatureTables();
         const pool = getPool();
-        const uRes = await pool.query("SELECT id, password_hash FROM users WHERE email = $1", [email]);
+        const uRes = await pool.query(
+          "SELECT id, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
+          [email]
+        );
         const userRow = uRes.rows[0];
         if (!userRow || !verifyPassword(body.password, userRow.password_hash)) {
           return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
         }
-        loggedUserId = userRow.id;
+        loggedUserId = userRow.id as string;
         await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-          [tokenHash, userRow.id, expires]
+          [tokenHash, loggedUserId, expires]
         );
       } else {
         const store = getMemoryStore();
         if (store.user) {
           store.user.email = email;
+          store.user.is_admin = isAdminEmail(email);
         }
       }
 
@@ -197,55 +227,29 @@ export async function POST(request: Request) {
     if (raw.action === "update_profile") {
       const body = UpdateProfileSchema.parse(raw);
       if (await isDatabaseReady()) {
+        const currentUser = await getAuthenticatedUser();
+        if (!currentUser) {
+          return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+        }
         const pool = getPool();
-        const token = await getSessionCookie();
-        let userId: string | null = null;
-        if (token) {
-          const sRes = await pool.query(
-            "SELECT user_id FROM user_sessions WHERE (token = $1 OR token = $2) AND expires_at > NOW()",
-            [hashSessionToken(token), token]
-          );
-          userId = sRes.rows[0]?.user_id ?? null;
-        }
-        if (!userId) {
-          const first = await pool.query("SELECT id FROM users ORDER BY created_at ASC LIMIT 1");
-          userId = first.rows[0]?.id ?? null;
-        }
-        if (!userId) {
-          const inserted = await pool.query(
-            `INSERT INTO users (email, display_name, password_hash, passkey_enabled, mfa_enabled, enabled_modules)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-            [
-              body.email ?? "thierry@ankora.be",
-              body.display_name ?? "Thierry",
-              hashPassword(randomUUID()),
-              body.passkey_enabled ?? false,
-              body.mfa_enabled ?? false,
-              JSON.stringify(
-                body.enabled_modules ?? { taxes: true, commitments: true, lissage: true, csvImport: true }
-              ),
-            ]
-          );
-          userId = inserted.rows[0].id;
-        } else {
-          await pool.query(
-            `UPDATE users
-             SET display_name = COALESCE($1, display_name),
-                 email = COALESCE($2, email),
-                 passkey_enabled = COALESCE($3, passkey_enabled),
-                 mfa_enabled = COALESCE($4, mfa_enabled),
-                 enabled_modules = COALESCE($5::jsonb, enabled_modules)
-             WHERE id = $6`,
-            [
-              body.display_name ?? null,
-              body.email ?? null,
-              body.passkey_enabled ?? null,
-              body.mfa_enabled ?? null,
-              body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
-              userId,
-            ]
-          );
-        }
+        await pool.query(
+          `UPDATE users
+           SET display_name = COALESCE($1, display_name),
+               email = COALESCE($2, email),
+               passkey_enabled = COALESCE($3, passkey_enabled),
+               mfa_enabled = COALESCE($4, mfa_enabled),
+               enabled_modules = COALESCE($5::jsonb, enabled_modules)
+           WHERE id = $6`,
+          [
+            body.display_name ?? null,
+            body.email ? body.email.trim().toLowerCase() : null,
+            body.passkey_enabled ?? null,
+            body.mfa_enabled ?? null,
+            body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
+            currentUser.id,
+          ]
+        );
+        return NextResponse.json(await loadBootstrapData(currentUser.id));
       } else {
         const store = getMemoryStore();
         if (store.user) {
@@ -255,8 +259,31 @@ export async function POST(request: Request) {
           if (body.mfa_enabled !== undefined) store.user.mfa_enabled = body.mfa_enabled;
           if (body.enabled_modules !== undefined) store.user.enabled_modules = body.enabled_modules;
         }
+        return NextResponse.json(await loadBootstrapData());
       }
-      return NextResponse.json(await loadBootstrapData());
+    }
+
+    if (raw.action === "change_password") {
+      const body = ChangePasswordSchema.parse(raw);
+      if (await isDatabaseReady()) {
+        const currentUser = await getAuthenticatedUser();
+        if (!currentUser) {
+          return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+        }
+        const pool = getPool();
+        const uRes = await pool.query("SELECT password_hash FROM users WHERE id = $1", [
+          currentUser.id,
+        ]);
+        const row = uRes.rows[0];
+        if (!row || !verifyPassword(body.current_password, row.password_hash)) {
+          return NextResponse.json({ error: "Mot de passe actuel incorrect." }, { status: 401 });
+        }
+        await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+          hashPassword(body.new_password),
+          currentUser.id,
+        ]);
+      }
+      return NextResponse.json({ ok: true });
     }
 
     return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
