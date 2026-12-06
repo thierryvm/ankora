@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  Anchor,
   ArrowRightLeft,
   BellRing,
   CalendarRange,
@@ -14,6 +13,7 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react";
+import { AnkoraLogoMark } from "./AnkoraLogo";
 
 type PhoneTab = "overview" | "accounts" | "smoothing" | "spf";
 
@@ -89,9 +89,7 @@ export function LandingPhonePreview() {
           {/* En-tête miniature Ankora V2 */}
           <div className="flex items-center justify-between px-4 pb-2.5 pt-1">
             <div className="flex items-center gap-2">
-              <span className="apple-btn-primary flex h-7 w-7 items-center justify-center rounded-[9px]">
-                <Anchor className="h-3.5 w-3.5" />
-              </span>
+              <AnkoraLogoMark className="h-7 w-7 shrink-0" />
               <div>
                 <p className="text-[12.5px] font-bold leading-none text-white">Bonjour Camille</p>
                 <p className="mt-0.5 text-[9.5px] text-slate-400">

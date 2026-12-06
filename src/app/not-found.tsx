@@ -1,19 +1,18 @@
 import Link from "next/link";
-import { Anchor, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { AnkoraLogoMark } from "@/components/AnkoraLogo";
 
 export default function NotFound() {
   return (
     <main className="ankora-ambient flex min-h-dvh flex-col items-center justify-center px-4 text-center text-[var(--text-primary)]">
       <div className="apple-card w-full max-w-md space-y-4 p-8">
-        <span className="apple-btn-primary mx-auto flex h-12 w-12 items-center justify-center rounded-[16px]">
-          <Anchor className="h-6 w-6" />
-        </span>
+        <AnkoraLogoMark className="mx-auto h-14 w-14 drop-shadow-[0_10px_22px_rgba(20,184,166,0.4)]" />
         <p className="text-[12px] font-semibold uppercase tracking-widest text-[var(--brand-strong)]">
-          Ankora V2
+          Ankora
         </p>
         <h1 className="text-[24px] font-bold tracking-tight">Cette adresse a changé</h1>
         <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
-          Ton espace Ankora V2 est désormais accessible directement à l&apos;accueil sur{" "}
+          Ton espace Ankora est désormais accessible directement à l&apos;accueil sur{" "}
           <strong className="text-[var(--text-primary)]">ankora.be</strong>.
         </p>
         <div className="pt-2">

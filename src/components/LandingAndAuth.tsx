@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Anchor,
   ArrowDown,
   ArrowRight,
   CheckCircle2,
@@ -25,6 +24,7 @@ import {
   Ban,
 } from "lucide-react";
 import { LANDING_FAQ_ITEMS } from "@/lib/seo";
+import { AnkoraLogoMark } from "./AnkoraLogo";
 import { LandingPhonePreview } from "./LandingPhonePreview";
 import { LandingBentoShowcase } from "./LandingBentoShowcase";
 
@@ -257,19 +257,12 @@ export function LandingAndAuth({
       <header className="safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#07090e]/80 pb-3 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <a href="#top" className="group flex items-center gap-2.5">
-            <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] transition group-hover:scale-105">
-              <Anchor className="h-4.5 w-4.5" />
-            </span>
+            <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.38)] transition duration-200 group-hover:scale-105" />
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[17px] font-bold leading-none tracking-tight text-white">
-                  Ankora
-                </span>
-                <span className="rounded-full border border-teal-400/30 bg-teal-500/12 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-teal-300">
-                  Belgique
-                </span>
-              </div>
-              <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+              <span className="block text-[17.5px] font-bold leading-none tracking-tight text-white">
+                Ankora
+              </span>
+              <span className="mt-0.5 block text-[10.5px] font-medium text-[var(--text-muted)]">
                 Budget · Lissage · Impôts
               </span>
             </div>
@@ -900,9 +893,9 @@ export function LandingAndAuth({
       {/* PIED DE PAGE LÉGAL */}
       <footer className="border-t border-white/[0.08] bg-[#07090e]/80 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-[12px] text-[var(--text-muted)] sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
-            <Anchor className="h-4 w-4 text-teal-400" />
-            <span>Ankora · Gestion budgétaire personnelle (Belgique / UE) · 2026</span>
+          <div className="flex items-center gap-2.5">
+            <AnkoraLogoMark className="h-6 w-6 shrink-0" />
+            <span>Ankora · Gestion budgétaire personnelle (UE) · 2026</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/confidentialite" className="transition hover:text-white">
@@ -930,9 +923,7 @@ export function LandingAndAuth({
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px]">
-                  <Anchor className="h-4.5 w-4.5" />
-                </span>
+                <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)]" />
                 <div>
                   <h3 className="text-[18px] font-bold tracking-tight">
                     {authModal === "login" ? "Connexion à Ankora" : "Créer mon espace privé"}
