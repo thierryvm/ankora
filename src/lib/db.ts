@@ -140,6 +140,16 @@ export async function ensureFeatureTables(): Promise<void> {
     SELECT 'Fonds d''urgence (3 mois)', 3000.00, 1200.00, '2027-12-31', '🛡️', '#5eead4', 'Matelas de sécurité prioritaire'
     WHERE NOT EXISTS (SELECT 1 FROM savings_goals);
   `);
+  const adminEmails = (process.env.ANKORA_ADMIN_EMAIL || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (adminEmails.length > 0) {
+    await pool.query(
+      `UPDATE users SET is_admin = TRUE WHERE LOWER(email) = ANY($1::text[])`,
+      [adminEmails]
+    );
+  }
   globalThis.__ankoraFeatureTablesReady = true;
 }
 

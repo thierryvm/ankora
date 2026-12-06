@@ -13,7 +13,8 @@ export function createInitialFallbackState(): BootstrapPayload {
       "PostgreSQL Docker non démarré : mode mémoire actif. Lancez `npm run db:up` pour enregistrer dans votre base PostgreSQL.",
     user: {
       id: "00000000-0000-4000-8000-000000000099",
-      email: "thierry@ankora.be",
+      email:
+        process.env.ANKORA_ADMIN_EMAIL?.split(",")[0]?.trim() || "thierry@ankora.be",
       display_name: "Thierry",
       is_admin: true,
       passkey_enabled: false,
