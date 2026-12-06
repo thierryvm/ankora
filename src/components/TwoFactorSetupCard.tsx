@@ -6,7 +6,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  ExternalLink,
   KeyRound,
   RefreshCw,
   ShieldCheck,
@@ -343,13 +342,12 @@ export function TwoFactorSetupCard({
               {setupData.manualKey}
             </code>
 
-            <a
-              href={setupData.otpauthUri}
-              className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] transition-[border-color] hover:border-[var(--brand)]"
-            >
-              <ExternalLink className="h-3.5 w-3.5 text-[var(--brand-strong)]" aria-hidden="true" />
-              Ouvrir directement dans l&apos;app d&apos;authentification
-            </a>
+            <p className="text-[11px] leading-snug text-[var(--text-muted)]">
+              Dans <strong>Dashlane</strong> : ouvrez la fiche <strong>Ankora</strong> →{" "}
+              <em>Modifier</em> → section <strong>Double authentification (2FA)</strong> → supprimez
+              l&apos;ancienne clé si présente → <em>Ajouter / Saisir la clé manuellement</em> → collez
+              la clé ci-dessus.
+            </p>
 
             <span className="sr-only" aria-live="polite">
               {copiedKey ? "Clé de configuration copiée dans le presse-papiers." : ""}
