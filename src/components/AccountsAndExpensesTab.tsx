@@ -21,7 +21,9 @@ import {
 } from "./BankCardVisual";
 import { MonthlyExpensesHistoryView } from "./MonthlyExpensesHistoryView";
 import {
+  computeGoalMonthlyPace,
   computeMonthlySummary,
+  computeSavingsGoalsPlan,
   formatEur,
   formatShortDate,
   getLocalIsoDate,
@@ -290,6 +292,7 @@ export function AccountsAndExpensesTab({
     () => round2(goals.reduce((s, g) => s + g.current_amount, 0)),
     [goals]
   );
+  const goalsPlan = useMemo(() => computeSavingsGoalsPlan(goals), [goals]);
 
   const openNewAccount = () => {
     setEditingAccount(null);
@@ -686,6 +689,30 @@ export function AccountsAndExpensesTab({
           </button>
         </div>
 
+        {goals.length > 0 && goalsPlan.totalMonthlyNeeded > 0 && (
+          <div className="mb-3.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 px-3.5 py-2.5 text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[var(--text-secondary)]">
+                Effort mensuel pour tenir vos dates cibles :
+              </span>
+              <strong
+                className={`tabular-nums ${
+                  goalsPlan.totalMonthlyNeeded <= summary.recommendedFreeSavings
+                    ? "text-[var(--green)]"
+                    : "text-[var(--gold)]"
+                }`}
+              >
+                {formatEur(goalsPlan.totalMonthlyNeeded)} / mois
+              </strong>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              {goalsPlan.totalMonthlyNeeded <= summary.recommendedFreeSavings
+                ? `Couvert par votre épargne libre recommandée (${formatEur(summary.recommendedFreeSavings)}/mois).`
+                : `Votre épargne libre recommandée est de ${formatEur(summary.recommendedFreeSavings)}/mois (plancher vie courante protégé). Écart de ${formatEur(round2(goalsPlan.totalMonthlyNeeded - summary.recommendedFreeSavings))}/mois : ajustez une date cible ou priorisez un projet.`}
+            </p>
+          </div>
+        )}
+
         {goals.length === 0 ? (
           <p className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-4 py-5 text-center text-[12.5px] text-[var(--text-muted)]">
             Créez une cagnotte (Fonds d&apos;urgence, Vacances, Auto…) pour donner un but clair à votre épargne libre.
@@ -694,7 +721,8 @@ export function AccountsAndExpensesTab({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {goals.map((g) => {
               const pct = g.target_amount > 0 ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100)) : 0;
-              const remaining = round2(Math.max(0, g.target_amount - g.current_amount));
+              const pace = computeGoalMonthlyPace(g);
+              const remaining = pace.remaining;
               return (
                 <div
                   key={g.id}
@@ -712,6 +740,11 @@ export function AccountsAndExpensesTab({
                             ? "Objectif atteint !"
                             : `Reste ${formatEur(remaining)}${g.target_date ? ` · ${formatShortDate(g.target_date)}` : ""}`}
                         </p>
+                        {pace.monthlyNeeded !== null && pace.monthlyNeeded > 0 && (
+                          <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-[var(--brand-strong)]">
+                            Objectif : {formatEur(pace.monthlyNeeded)} / mois ({pace.monthsLeft} mois)
+                          </p>
+                        )}
                       </div>
                     </div>
                     <button

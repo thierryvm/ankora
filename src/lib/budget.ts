@@ -7,6 +7,7 @@ import type {
   Frequency,
   MonthlySummary,
   RecurringItem,
+  SavingsGoal,
   Transaction,
   UpcomingAlert,
 } from "./types";
@@ -688,4 +689,46 @@ export function computeUpcomingAlerts(
   }
 
   return alerts.sort((a, b) => a.daysUntil - b.daysUntil);
+}
+
+/**
+ * Calcule la mensualité recommandée pour atteindre un projet d'épargne à sa date cible.
+ */
+export function computeGoalMonthlyPace(goal: SavingsGoal): {
+  remaining: number;
+  monthsLeft: number | null;
+  monthlyNeeded: number | null;
+} {
+  const remaining = round2(Math.max(0, goal.target_amount - goal.current_amount));
+  if (remaining <= 0) {
+    return { remaining: 0, monthsLeft: 0, monthlyNeeded: 0 };
+  }
+  if (!goal.target_date || !/^\d{4}-\d{2}-\d{2}$/.test(goal.target_date)) {
+    return { remaining, monthsLeft: null, monthlyNeeded: null };
+  }
+  const now = new Date();
+  const [y, m] = goal.target_date.split("-").map(Number);
+  const diffMonths = (y - now.getFullYear()) * 12 + (m - (now.getMonth() + 1));
+  const monthsLeft = Math.max(1, diffMonths);
+  return {
+    remaining,
+    monthsLeft,
+    monthlyNeeded: round2(remaining / monthsLeft),
+  };
+}
+
+export function computeSavingsGoalsPlan(goals: SavingsGoal[] = []): {
+  totalMonthlyNeeded: number;
+  datedProjectsCount: number;
+} {
+  let totalMonthlyNeeded = 0;
+  let datedProjectsCount = 0;
+  for (const g of goals) {
+    const pace = computeGoalMonthlyPace(g);
+    if (pace.monthlyNeeded !== null && pace.monthlyNeeded > 0) {
+      totalMonthlyNeeded = round2(totalMonthlyNeeded + pace.monthlyNeeded);
+      datedProjectsCount += 1;
+    }
+  }
+  return { totalMonthlyNeeded, datedProjectsCount };
 }
