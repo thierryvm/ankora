@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 export const SESSION_COOKIE_NAME = "ankora_session";
 export const GOOGLE_PKCE_COOKIE = "ankora_google_pkce";
 export const PENDING_2FA_COOKIE = "ankora_2fa_pending";
+export const WEBAUTHN_CHALLENGE_COOKIE = "ankora_webauthn_challenge";
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");

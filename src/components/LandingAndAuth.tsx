@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { startAuthentication } from "@simplewebauthn/browser";
 import {
   ArrowDown,
   ArrowLeft,
@@ -10,6 +11,7 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Fingerprint,
   KeyRound,
   Lock,
   LogIn,
@@ -177,7 +179,15 @@ export function LandingAndAuth({
   const [showPwd, setShowPwd] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [googleRedirecting, setGoogleRedirecting] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeySupported, setPasskeySupported] = useState(false);
   const [authError, setAuthError] = useState<string | null>(initialAuthError);
+
+  useEffect(() => {
+    setPasskeySupported(
+      typeof window !== "undefined" && typeof window.PublicKeyCredential !== "undefined"
+    );
+  }, []);
   const [pending2fa, setPending2fa] = useState<{ challengeToken: string; email: string } | null>(
     initialPending2fa
   );
@@ -309,6 +319,51 @@ export function LandingAndAuth({
     setTotpCode("");
     setUseBackupCode(false);
     setAuthError(null);
+  };
+
+  const handlePasskeyLogin = async () => {
+    setAuthError(null);
+    setPasskeyLoading(true);
+    try {
+      const optRes = await fetch("/api/auth/passkey", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login_options",
+          email: email.trim() || undefined,
+        }),
+      });
+      const optJson = await optRes.json().catch(() => ({}));
+      if (!optRes.ok || !optJson.options) {
+        setAuthError(optJson.error || "Impossible d'ouvrir la connexion par clé d'accès.");
+        return;
+      }
+
+      const assertion = await startAuthentication({ optionsJSON: optJson.options });
+
+      const verifyRes = await fetch("/api/auth/passkey", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login_verify",
+          response: assertion,
+        }),
+      });
+      const verifyJson = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) {
+        setAuthError(verifyJson.error || "Clé d'accès refusée ou non reconnue.");
+        return;
+      }
+      window.location.href = "/";
+    } catch (err) {
+      if (err instanceof Error && err.name === "NotAllowedError") {
+        setAuthError("Connexion par clé d'accès annulée.");
+      } else {
+        setAuthError("Aucune clé d'accès trouvée sur cet appareil. Connectez-vous d'abord par e-mail ou Google.");
+      }
+    } finally {
+      setPasskeyLoading(false);
+    }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -1064,7 +1119,7 @@ export function LandingAndAuth({
               ? { top: `${vvBox.top}px`, height: `${vvBox.height}px` }
               : undefined
           }
-          className="fixed inset-x-0 top-0 z-50 flex h-dvh items-start justify-center overflow-y-auto bg-black/80 px-3 pb-6 pt-4 backdrop-blur-md sm:inset-0 sm:h-auto sm:items-center sm:p-4"
+          className="fixed inset-x-0 top-0 z-[60] flex h-dvh items-start justify-center overflow-y-auto bg-black/80 px-3 pb-6 pt-4 backdrop-blur-md sm:inset-0 sm:h-auto sm:items-center sm:p-4"
           onClick={closeAuth}
         >
           <div
@@ -1220,27 +1275,44 @@ export function LandingAndAuth({
                   </button>
                 </div>
 
-                {googleEnabled && (
-                  <div className="mt-3 space-y-2.5 sm:mt-4">
-                    <a
-                      href="/api/auth/google"
-                      onClick={() => {
-                        setAuthError(null);
-                        setGoogleRedirecting(true);
-                      }}
-                      aria-disabled={googleRedirecting}
-                      className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-[14px] border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-[transform,background-color,border-color] hover:border-white/25 hover:bg-white/[0.11] active:scale-[0.985]"
-                    >
-                      <GoogleLogoGlyph />
-                      <span>
-                        {googleRedirecting
-                          ? "Redirection vers Google..."
-                          : authModal === "register"
-                            ? "Créer mon compte avec Google"
-                            : "Continuer avec Google"}
-                      </span>
-                    </a>
-                    <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--text-muted)]">
+                {(googleEnabled || (authModal === "login" && passkeySupported)) && (
+                  <div className="mt-3 space-y-2 sm:mt-4">
+                    {googleEnabled && (
+                      <a
+                        href="/api/auth/google"
+                        onClick={() => {
+                          setAuthError(null);
+                          setGoogleRedirecting(true);
+                        }}
+                        aria-disabled={googleRedirecting}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-[14px] border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-[transform,background-color,border-color] hover:border-white/25 hover:bg-white/[0.11] active:scale-[0.985]"
+                      >
+                        <GoogleLogoGlyph />
+                        <span>
+                          {googleRedirecting
+                            ? "Redirection vers Google..."
+                            : authModal === "register"
+                              ? "Créer mon compte avec Google"
+                              : "Continuer avec Google"}
+                        </span>
+                      </a>
+                    )}
+                    {authModal === "login" && passkeySupported && (
+                      <button
+                        type="button"
+                        disabled={passkeyLoading}
+                        onClick={handlePasskeyLogin}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] border border-teal-400/25 bg-teal-500/10 px-4 py-2.5 text-[13.5px] font-semibold text-teal-200 transition-[transform,background-color,border-color] hover:border-teal-400/45 hover:bg-teal-500/15 active:scale-[0.985] disabled:opacity-50"
+                      >
+                        <Fingerprint className="h-[18px] w-[18px] text-teal-300" aria-hidden="true" />
+                        <span>
+                          {passkeyLoading
+                            ? "Vérification biométrique..."
+                            : "Se connecter avec une clé d'accès"}
+                        </span>
+                      </button>
+                    )}
+                    <div className="flex items-center gap-3 pt-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                       <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
                       <span>ou par e-mail</span>
                       <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
