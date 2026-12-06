@@ -25,7 +25,11 @@ import {
   formatEur,
   formatShortDate,
   FREQUENCY_LABELS,
+  getLocalYearMonth,
+  getMonthlyCommitmentCost,
   isDailyLivingExpense,
+  round2,
+  toMonthlyAmount,
 } from "@/lib/budget";
 import { getCategoryMeta } from "@/lib/smart-categories";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
@@ -169,6 +173,49 @@ export function OverviewTab({
   const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts[1];
   const dailyAccount = data.accounts.find((a) => a.role === "daily") ?? data.accounts[2];
 
+  // Calcul du VRAI disponible instantané à partir des soldes bancaires réels et des factures encore à passer ce mois-ci
+  const currentYm = useMemo(() => getLocalYearMonth(), []);
+  const livePosition = useMemo(() => {
+    const mainBalance = mainAccount?.balance ?? 0;
+    const dailyBalance = dailyAccount?.balance ?? 0;
+    const currentAccountsTotal = round2(mainBalance + dailyBalance);
+
+    const unpaidFixedBills = round2(
+      data.recurringItems
+        .filter(
+          (i) =>
+            i.active &&
+            i.kind === "fixed_bill" &&
+            !(i.paid_months ?? []).includes(currentYm)
+        )
+        .reduce((s, item) => s + toMonthlyAmount(item.amount, item.frequency), 0)
+    );
+
+    const unpaidCommitments = round2(
+      data.commitments
+        .filter(
+          (c) =>
+            c.status === "active" &&
+            c.remaining_balance > 0 &&
+            !(c.paid_months ?? []).includes(currentYm)
+        )
+        .reduce((s, c) => s + getMonthlyCommitmentCost(c), 0)
+    );
+
+    const remainingBillsThisMonth = round2(unpaidFixedBills + unpaidCommitments);
+    const mainFreeAfterBills = round2(mainBalance - remainingBillsThisMonth);
+    const totalRealAvailable = round2(mainFreeAfterBills + dailyBalance);
+
+    return {
+      mainBalance,
+      dailyBalance,
+      currentAccountsTotal,
+      remainingBillsThisMonth,
+      mainFreeAfterBills,
+      totalRealAvailable,
+    };
+  }, [mainAccount, dailyAccount, data.recurringItems, data.commitments, currentYm]);
+
   const committedPct =
     summary.monthlyIncome > 0
       ? Math.round((summary.totalCommittedOutflows / summary.monthlyIncome) * 100)
@@ -282,26 +329,75 @@ export function OverviewTab({
         />
       ) : mode === "monthly" ? (
         <>
-          {/* HERO CARD — Apple Wallet / VisionOS Liquid Glass */}
+          {/* HERO CARD — Disponible réel instantané isolé par compte */}
           <section className="apple-hero relative overflow-hidden p-5 sm:p-6">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/30 bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
                   <span
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: dailyAccount?.color ?? "#0a84ff" }}
+                    style={{
+                      backgroundColor:
+                        livePosition.totalRealAvailable >= 0 ? "var(--green)" : "var(--red)",
+                    }}
                   />
-                  Reste à vivre · {dailyAccount?.name ?? "Revolut"}
+                  Disponible réel aujourd&apos;hui
                 </div>
 
-                <p className="display-figure display-figure-gradient mt-2.5 text-[42px] font-bold leading-none sm:text-[46px]">
-                  {formatEur(summary.recommendedTransferToDaily)}
+                <p
+                  className={`display-figure mt-2.5 text-[42px] font-bold leading-none sm:text-[46px] ${
+                    livePosition.totalRealAvailable < 0
+                      ? "text-[var(--red)]"
+                      : "display-figure-gradient"
+                  }`}
+                >
+                  {formatEur(livePosition.totalRealAvailable)}
                 </p>
 
                 <p className="mt-2.5 text-[13px] leading-snug text-[var(--text-secondary)]">
-                  Vraiment disponible après vos charges fixes, votre lissage, vos engagements et
-                  votre épargne.
+                  Solde réel de vos comptes courants (
+                  <strong className="text-[var(--text-primary)]">
+                    {formatEur(livePosition.currentAccountsTotal)}
+                  </strong>
+                  ) moins{" "}
+                  <strong className="text-[var(--text-primary)]">
+                    {formatEur(livePosition.remainingBillsThisMonth)}
+                  </strong>{" "}
+                  de factures encore à passer ce mois-ci.
                 </p>
+
+                {/* Détail isolé par compte courant */}
+                <div className="mt-3 flex flex-wrap gap-2 text-[11.5px]">
+                  <span className="inline-flex items-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[var(--text-secondary)] tabular-nums">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: mainAccount?.color ?? "#C8102E" }}
+                    />
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {mainAccount?.name ?? "Principal"} :
+                    </span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {formatEur(livePosition.mainFreeAfterBills)}
+                    </span>
+                    <span className="text-[var(--text-muted)]">
+                      ({formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)})
+                    </span>
+                  </span>
+                  {dailyAccount && (
+                    <span className="inline-flex items-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[var(--text-secondary)] tabular-nums">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: dailyAccount.color ?? "#0a84ff" }}
+                      />
+                      <span className="font-medium text-[var(--text-primary)]">
+                        {dailyAccount.name} :
+                      </span>
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {formatEur(livePosition.dailyBalance)}
+                      </span>
+                    </span>
+                  )}
+                </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <button
@@ -336,19 +432,19 @@ export function OverviewTab({
                   ]}
                 />
                 <span className="text-[10px] font-medium text-[var(--text-muted)]">
-                  Fixes + lissage + SPF
+                  Plan mensuel type
                 </span>
               </div>
             </div>
 
-            {/* Légende chiffrée épurée */}
+            {/* Légende chiffrée du plan mensuel type */}
             <div className="mt-5 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-4 text-[12px] sm:grid-cols-5">
               {[
-                { label: "Fixes", value: summary.monthlyFixedBills, color: "#94a3b8" },
-                { label: "Lissage", value: summary.monthlySmoothedProvisions, color: "#14b8a6" },
+                { label: "Fixes / mois", value: summary.monthlyFixedBills, color: "#94a3b8" },
+                { label: "Lissage / mois", value: summary.monthlySmoothedProvisions, color: "#14b8a6" },
                 { label: "SPF / Crédits", value: summary.monthlyCommitments, color: "#ffd60a" },
-                { label: "Épargne", value: summary.recommendedFreeSavings, color: "#30d158" },
-                { label: "Vie courante", value: summary.recommendedTransferToDaily, color: "#0a84ff" },
+                { label: "Épargne cible", value: summary.recommendedFreeSavings, color: "#30d158" },
+                { label: "Budget mois cible", value: summary.recommendedTransferToDaily, color: "#0a84ff" },
               ].map((pill) => (
                 <div
                   key={pill.label}
