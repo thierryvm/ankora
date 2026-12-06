@@ -649,7 +649,8 @@ export function computeUpcomingAlerts(
     const [y, m, d] = item.next_due_date.split("-").map(Number);
     const targetTime = new Date(y, m - 1, d).getTime();
     const daysUntil = Math.round((targetTime - todayMidnight) / msPerDay);
-    if (daysUntil >= -7 && daysUntil <= 120) {
+    // Alerte affichée uniquement dans le mois précédant l'échéance (≤ 31 jours) pour éviter le bruit trop tôt
+    if (daysUntil >= -7 && daysUntil <= 31) {
       const missing = round2(Math.max(0, item.amount - item.provisioned_so_far));
       alerts.push({
         id: `due-${item.id}`,
@@ -659,7 +660,7 @@ export function computeUpcomingAlerts(
         daysUntil,
         amount: item.amount,
         provisionedSoFar: item.provisioned_so_far,
-        urgency: daysUntil <= 45 ? "soon" : "upcoming",
+        urgency: daysUntil <= 14 ? "soon" : "upcoming",
         message:
           missing > 0.5
             ? `Pensez à rapatrier ${formatEur(item.amount)} vers votre compte principal (${formatEur(item.provisioned_so_far)} provisionnés, il manque ${formatEur(missing)}).`
@@ -674,7 +675,7 @@ export function computeUpcomingAlerts(
     const [y, m, d] = com.review_date.split("-").map(Number);
     const targetTime = new Date(y, m - 1, d).getTime();
     const daysUntil = Math.round((targetTime - todayMidnight) / msPerDay);
-    if (daysUntil >= 0 && daysUntil <= 120) {
+    if (daysUntil >= 0 && daysUntil <= 45) {
       alerts.push({
         id: `rev-${com.id}`,
         kind: "commitment_review",
@@ -682,7 +683,7 @@ export function computeUpcomingAlerts(
         dueDate: com.review_date,
         daysUntil,
         amount: com.remaining_balance,
-        urgency: daysUntil <= 45 ? "soon" : "upcoming",
+        urgency: daysUntil <= 21 ? "soon" : "upcoming",
         message: `Accord avec ${com.creditor} à renégocier avant le ${formatShortDate(com.review_date)} (solde : ${formatEur(com.remaining_balance)}).`,
       });
     }
