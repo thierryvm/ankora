@@ -50,12 +50,14 @@ const DB_SCHEMA = (process.env.ANKORA_DB_SCHEMA || "")
 
 export function getPool(): Pool {
   if (!globalThis.__ankoraPool) {
+    const isRemote = needsSsl(DEFAULT_DB_URL);
     globalThis.__ankoraPool = new Pool({
       connectionString: DEFAULT_DB_URL,
       connectionTimeoutMillis: 8000,
-      idleTimeoutMillis: 15000,
-      max: 8,
-      ssl: needsSsl(DEFAULT_DB_URL) ? { rejectUnauthorized: false } : undefined,
+      idleTimeoutMillis: isRemote ? 5000 : 15000,
+      max: isRemote ? 2 : 8,
+      allowExitOnIdle: true,
+      ssl: isRemote ? { rejectUnauthorized: false } : undefined,
       ...(DB_SCHEMA ? { options: `-c search_path=${DB_SCHEMA},public` } : {}),
     });
   }

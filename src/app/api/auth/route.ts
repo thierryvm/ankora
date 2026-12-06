@@ -91,6 +91,37 @@ const ChangePasswordSchema = z.object({
   new_password: StrongPasswordSchema,
 });
 
+async function verifyLegacySupabaseV1Password(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; displayName: string }> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnon) return { ok: false, displayName: "" };
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabaseAnon,
+      },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) return { ok: false, displayName: "" };
+    const json = (await res.json().catch(() => ({}))) as {
+      user?: { user_metadata?: { full_name?: string; name?: string } };
+    };
+    const metaName =
+      json.user?.user_metadata?.full_name ||
+      json.user?.user_metadata?.name ||
+      email.split("@")[0] ||
+      "Utilisateur";
+    return { ok: true, displayName: metaName };
+  } catch {
+    return { ok: false, displayName: "" };
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const raw = await request.json();
@@ -200,13 +231,39 @@ export async function POST(request: Request) {
           "SELECT id, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
           [email]
         );
-        const userRow = uRes.rows[0];
-        const passwordValid =
+        let userRow = uRes.rows[0];
+        let passwordValid =
           Boolean(userRow) &&
           (verifyPassword(body.password, userRow.password_hash) ||
             (body.password !== body.password.trim() &&
               verifyPassword(body.password.trim(), userRow.password_hash)));
+
+        // Passerelle transparente pour les anciens comptes e-mail/mot de passe de la V1 (Supabase Auth)
         if (!passwordValid) {
+          const cleanPwd = body.password.trim();
+          const legacy = await verifyLegacySupabaseV1Password(email, cleanPwd);
+          if (legacy.ok) {
+            const migratedHash = hashPassword(cleanPwd);
+            if (userRow) {
+              await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+                migratedHash,
+                userRow.id,
+              ]);
+            } else {
+              const inserted = await pool.query(
+                `INSERT INTO users (email, display_name, password_hash, is_admin)
+                 VALUES ($1, $2, $3, $4) RETURNING id`,
+                [email, legacy.displayName, migratedHash, isAdminEmail(email)]
+              );
+              const migratedId = inserted.rows[0].id as string;
+              await seedNewUserWorkspace(migratedId);
+              userRow = { id: migratedId, password_hash: migratedHash };
+            }
+            passwordValid = true;
+          }
+        }
+
+        if (!passwordValid || !userRow) {
           return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
         }
         loggedUserId = userRow.id as string;
