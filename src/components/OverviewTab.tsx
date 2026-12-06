@@ -21,6 +21,7 @@ import { AnalyticsView } from "./AnalyticsView";
 import {
   computeAnnualProjection,
   computeMonthlySummary,
+  computeSavingsGoalsPlan,
   computeUpcomingAlerts,
   formatEur,
   formatShortDate,
@@ -187,6 +188,11 @@ export function OverviewTab({
   const upcomingAlerts = useMemo(
     () => computeUpcomingAlerts(data.recurringItems, data.commitments).slice(0, 3),
     [data.recurringItems, data.commitments]
+  );
+
+  const goalsPlan = useMemo(
+    () => computeSavingsGoalsPlan(data.savingsGoals ?? []),
+    [data.savingsGoals]
   );
 
   const mainAccount = data.accounts.find((a) => a.role === "main") ?? data.accounts[0];
@@ -693,6 +699,32 @@ export function OverviewTab({
               <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                 {summary.proactiveDetail}
               </p>
+              {goalsPlan.totalMonthlyNeeded > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2 text-[11.5px]">
+                  <span className="text-[var(--text-secondary)]">
+                    Projets d&apos;épargne ({goalsPlan.datedProjectsCount}) :{" "}
+                    <strong
+                      className={`tabular-nums ${
+                        goalsPlan.totalMonthlyNeeded <= summary.recommendedFreeSavings
+                          ? "text-[var(--green)]"
+                          : "text-[var(--gold)]"
+                      }`}
+                    >
+                      {formatEur(goalsPlan.totalMonthlyNeeded)} / mois
+                    </strong>{" "}
+                    {goalsPlan.totalMonthlyNeeded <= summary.recommendedFreeSavings
+                      ? "· couverts par l'épargne libre"
+                      : "· dépasse l'épargne libre du mois"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("accounts")}
+                    className="font-semibold text-[var(--brand-strong)] hover:underline"
+                  >
+                    Ajuster →
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">
