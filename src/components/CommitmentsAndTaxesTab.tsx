@@ -14,12 +14,19 @@ import {
   Trash2,
   FileText,
   Sparkles,
+  Copy,
+  Check,
+  ExternalLink,
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleNumberStepper } from "./AppleStepperPicker";
 import {
+  estimateTaxCategoryBenefit,
   formatEur,
   formatShortDate,
   getAlimonyDeductibleRate,
@@ -136,6 +143,8 @@ export function CommitmentsAndTaxesTab({
   const [section, setSection] = useState<"commitments" | "taxes">("commitments");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
   const [pdfFeedback, setPdfFeedback] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [undoBanner, setUndoBanner] = useState<UndoInstallmentMeta | null>(null);
 
   // Édition rapide d'un engagement
@@ -350,6 +359,25 @@ export function CommitmentsAndTaxesTab({
     }
   };
 
+  // Années fiscales dynamiques : glissantes (N+1, N, N-1) + toutes les archives contenant des pièces
+  const availableTaxYears = useMemo(() => {
+    const nowYear = new Date().getFullYear();
+    const years = new Set<number>([nowYear + 1, nowYear, nowYear - 1]);
+    for (const t of data.transactions) {
+      if (t.tax_category && Number.isFinite(t.tax_year) && t.tax_year >= 2020) {
+        years.add(t.tax_year);
+      }
+    }
+    for (const r of data.recurringItems) {
+      if (!r.active || !r.tax_category) continue;
+      for (const ym of r.paid_months) {
+        const y = Number(ym.slice(0, 4));
+        if (Number.isFinite(y) && y >= 2020) years.add(y);
+      }
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [data.transactions, data.recurringItems]);
+
   // Données fiscales Belgique (Tax-on-web) :
   // Agrège AUTOMATIQUEMENT les opérations étiquetées + les factures récurrentes déductibles pointées (ex. Pension alimentaire 120 €)
   const taxData = useMemo(() => {
@@ -412,11 +440,25 @@ export function CommitmentsAndTaxesTab({
     const byCat = TAX_CATEGORIES.map((meta) => {
       const items = entries.filter((e) => e.tax_category === meta.code);
       const total = round2(items.reduce((s, e) => s + e.amount, 0));
-      return { meta, items, total };
+      const benefit = estimateTaxCategoryBenefit(meta.code, total, taxYear);
+      return { meta, items, total, benefit };
     });
     const grandTotal = round2(byCat.reduce((s, c) => s + c.total, 0));
-    return { byCat, yearTxs: entries, grandTotal };
+    const totalEstimatedSaving = round2(
+      byCat.reduce((s, c) => s + c.benefit.estimatedSaving, 0)
+    );
+    return { byCat, yearTxs: entries, grandTotal, totalEstimatedSaving };
   }, [data.transactions, data.recurringItems, taxYear]);
+
+  const copyTaxCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode((cur) => (cur === code ? null : cur)), 1800);
+    } catch {
+      // Fallback silencieux si clipboard non disponible
+    }
+  };
 
   const exportTaxCsv = () => {
     const sanitizeCsvCell = (val: string) => {
@@ -451,17 +493,20 @@ export function CommitmentsAndTaxesTab({
     const pdfBytes = buildTaxSummaryPdf({
       year: taxYear,
       grandTotal: taxData.grandTotal,
+      estimatedSaving: taxData.totalEstimatedSaving,
       userName: data.user?.display_name,
-      categories: taxData.byCat.map(({ meta, items, total }) => ({
+      categories: taxData.byCat.map(({ meta, items, total, benefit }) => ({
         code: meta.code,
         label: meta.label,
         taxOnWebCode: meta.taxOnWebCode,
+        ficheRef: meta.ficheRef,
         total,
         count: items.length,
         deductibleNote:
-          meta.code === "pension_alimentaire" && total > 0
+          benefit.note ??
+          (meta.code === "pension_alimentaire" && total > 0
             ? `Déductible ${taxYear} (${Math.round(getAlimonyDeductibleRate(taxYear) * 100)} % SPF) : ${formatEur(round2(total * getAlimonyDeductibleRate(taxYear)))}`
-            : null,
+            : null),
       })),
       entries: taxData.yearTxs.map((tx) => {
         const meta = TAX_CATEGORIES.find((c) => c.code === tx.tax_category);
@@ -757,6 +802,12 @@ export function CommitmentsAndTaxesTab({
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                   Total des éléments fiscaux suivis sur {taxYear} ({taxData.yearTxs.length} pièces)
                 </p>
+                {taxData.totalEstimatedSaving > 0 && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--green)]/30 bg-[var(--green-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--green)] tabular-nums">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Réduction directe estimée : ~{formatEur(taxData.totalEstimatedSaving)}
+                  </p>
+                )}
               </div>
               <div className="w-36 shrink-0">
                 <AppleSelect
@@ -764,7 +815,7 @@ export function CommitmentsAndTaxesTab({
                   onChange={(v) => setTaxYear(Number(v))}
                   compact
                   floating
-                  options={[2027, 2026, 2025].map((y) => ({
+                  options={availableTaxYears.map((y) => ({
                     value: String(y),
                     label: `Revenus ${y}`,
                   }))}
@@ -809,35 +860,69 @@ export function CommitmentsAndTaxesTab({
                   </>
                 )}
               </button>
+              <a
+                href="https://eservices.minfin.fgov.be/myminfin-web/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.98]"
+              >
+                MyMinfin <ExternalLink className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
+              </a>
             </div>
           </section>
 
           <div className="space-y-3">
-            {taxData.byCat.map(({ meta, items, total }) => {
+            {taxData.byCat.map(({ meta, items, total, benefit }) => {
               const pctCeiling = meta.ceiling
                 ? Math.min(100, Math.round((total / meta.ceiling) * 100))
                 : null;
               return (
                 <div key={meta.code} className="apple-card p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-[14px] font-semibold">{meta.label}</p>
-                      <p className="text-[11px] font-medium text-[var(--brand-strong)]">
-                        {meta.taxOnWebCode}
-                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <p className="text-[11px] font-medium text-[var(--brand-strong)]">
+                          {meta.taxOnWebCode}
+                        </p>
+                        {meta.copyCode !== "SPF" && (
+                          <button
+                            type="button"
+                            onClick={() => copyTaxCode(meta.copyCode)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--brand)] hover:text-[var(--text-primary)]"
+                          >
+                            {copiedCode === meta.copyCode ? (
+                              <>
+                                <Check className="h-2.5 w-2.5 text-[var(--green)]" /> Copié
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-2.5 w-2.5" /> Code {meta.copyCode}
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <span className="display-figure text-[17px] font-bold">{formatEur(total)}</span>
+                    <span className="display-figure shrink-0 text-[17px] font-bold">
+                      {formatEur(total)}
+                    </span>
                   </div>
                   <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{meta.hint}</p>
+                  <p className="mt-1 text-[10.5px] font-medium text-[var(--text-muted)]">
+                    Justificatif attendu : {meta.ficheRef}
+                  </p>
 
-                  {meta.code === "pension_alimentaire" && total > 0 && (
-                    <div className="mt-2.5 flex items-center justify-between rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2 text-[12px]">
-                      <span className="text-[var(--text-secondary)]">
-                        Déductible en {taxYear} ({Math.round(getAlimonyDeductibleRate(taxYear) * 100)} % SPF)
-                      </span>
-                      <span className="font-bold text-[var(--brand-strong)] tabular-nums">
-                        {formatEur(round2(total * getAlimonyDeductibleRate(taxYear)))}
-                      </span>
+                  {benefit.note && (
+                    <div className="mt-2.5 rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--brand-strong)] tabular-nums">
+                      {benefit.note}
+                    </div>
+                  )}
+
+                  {benefit.warning && (
+                    <div className="mt-2 flex items-start gap-2 rounded-[12px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-3 py-2 text-[11.5px] leading-snug text-[var(--gold)]">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{benefit.warning}</span>
                     </div>
                   )}
 
@@ -882,6 +967,86 @@ export function CommitmentsAndTaxesTab({
               );
             })}
           </div>
+
+          {/* Guide Comptable Belgique & Check-list MyMinfin */}
+          <section className="apple-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setGuideOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                  <BookOpen className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-[13.5px] font-semibold">
+                    Mémo Comptable Belgique &amp; Check-list MyMinfin
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Calendrier SPF, fiches 281, avantages supprimés &amp; passerelle Tax-on-web
+                  </p>
+                </div>
+              </div>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform ${
+                  guideOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {guideOpen && (
+              <div className="space-y-3 border-t border-[var(--border-subtle)] px-4 py-3.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    1. Calendrier officiel SPF Finances
+                  </p>
+                  <ul className="mt-1.5 space-y-1">
+                    <li>• <strong>Fin avril :</strong> Proposition de déclaration simplifiée (PDS) disponible sur MyMinfin.</li>
+                    <li>• <strong>Mi-juillet :</strong> Date limite de dépôt Tax-on-web pour les particuliers.</li>
+                    <li>• <strong>Mi-octobre / novembre :</strong> Date limite pour mandataires (comptables) &amp; revenus complexes.</li>
+                  </ul>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    2. Fiches 281 à croiser avant de signer
+                  </p>
+                  <ul className="mt-1.5 space-y-1">
+                    <li>• <strong>281.10 :</strong> Rémunérations &amp; précompte professionnel (employeur).</li>
+                    <li>• <strong>281.60 :</strong> Épargne-pension &amp; emprunts hypothécaires.</li>
+                    <li>• <strong>281.61 :</strong> Assurances-vie individuelles (épargne à long terme).</li>
+                    <li>• <strong>281.86 :</strong> Frais de garde d&apos;enfants (&lt; 14 ans).</li>
+                  </ul>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--gold)]/25 bg-[var(--gold-soft)] p-3">
+                  <p className="font-semibold text-[var(--gold)]">
+                    3. Rappel réformes : avantages fédéraux supprimés
+                  </p>
+                  <p className="mt-1 text-[var(--text-secondary)]">
+                    L&apos;<strong>assurance protection juridique</strong>, l&apos;installation d&apos;une{" "}
+                    <strong>borne de recharge à domicile</strong> et les{" "}
+                    <strong>titres-services en Flandre</strong> (depuis 2025) ne donnent plus droit
+                    à une réduction d&apos;impôt.
+                  </p>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] p-3">
+                  <p className="font-semibold text-[var(--brand-strong)]">
+                    4. Pourquoi pas d&apos;envoi direct vers Tax-on-web ?
+                  </p>
+                  <p className="mt-1 text-[var(--text-secondary)]">
+                    Pour votre sécurité, le SPF Finances réserve la soumission directe au portail
+                    officiel <strong>MyMinfin</strong> (Itsme / eID) ou au portail comptable agréé
+                    (TaxWorkBox). Ankora prépare votre dossier légal complet : copiez chaque code en
+                    1 clic, exportez votre PDF/CSV et vérifiez le calcul final dans{" "}
+                    <strong>Tax-Calc</strong> sur MyMinfin.
+                  </p>
+                </div>
+              </div>
+            )}
+          </section>
         </div>
       )}
 
