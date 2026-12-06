@@ -591,5 +591,6 @@ export function createInitialFallbackState(): BootstrapPayload {
         notes: "Budget congés et projets personnels",
       },
     ],
+    feedbackItems: [],
   };
 }

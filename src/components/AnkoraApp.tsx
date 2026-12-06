@@ -57,7 +57,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
-    "profile" | "accounts" | "app" | "security"
+    "profile" | "accounts" | "app" | "security" | "feedback"
   >("profile");
   const [guideOpen, setGuideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -693,6 +693,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           }
         }}
         onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenFeedback={() => {
+          setProfileInitialTab("feedback");
+          setProfileOpen(true);
+        }}
       />
 
       {/* BottomSheet Guide interactif & Aide */}
@@ -707,6 +711,17 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       <ProfileSheet
         open={profileOpen}
         initialSubTab={profileInitialTab}
+        currentScreenLabel={
+          activeTab === "overview"
+            ? "Accueil"
+            : activeTab === "bills"
+              ? "Factures & Lissage"
+              : activeTab === "accounts"
+                ? accountsSubView === "history"
+                  ? "Dépenses par mois"
+                  : "Comptes & Projets"
+                : "SPF & Impôts"
+        }
         onClose={() => setProfileOpen(false)}
         onOpenGuide={() => {
           setProfileOpen(false);
@@ -738,6 +753,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
         onDeleteAccount={async (id) => {
           await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
+        }}
+        onCreateFeedback={async (payload) => {
+          await mutate("/api/feedback", "POST", payload);
+        }}
+        onUpdateFeedback={async (payload) => {
+          await mutate("/api/feedback", "PATCH", payload);
+        }}
+        onDeleteFeedback={async (id) => {
+          await mutate(`/api/feedback?id=${encodeURIComponent(id)}`, "DELETE");
         }}
       />
     </div>

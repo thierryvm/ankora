@@ -25,6 +25,9 @@ import {
   Sparkles,
   Cookie,
   Globe,
+  MessageSquarePlus,
+  Copy,
+  Send,
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
@@ -45,13 +48,17 @@ import type {
   BootstrapPayload,
   CardNetwork,
   CardTier,
+  FeedbackKind,
+  FeedbackStatus,
   SavingsMode,
   ThemeMode,
+  UserFeedbackItem,
 } from "@/lib/types";
 
 interface ProfileSheetProps {
   open: boolean;
-  initialSubTab?: "profile" | "accounts" | "app" | "security";
+  initialSubTab?: "profile" | "accounts" | "app" | "security" | "feedback";
+  currentScreenLabel?: string;
   onClose: () => void;
   onOpenGuide?: () => void;
   data: BootstrapPayload;
@@ -105,6 +112,19 @@ interface ProfileSheetProps {
     card_last4?: string;
   }) => Promise<void>;
   onDeleteAccount: (id: string) => Promise<void>;
+  onCreateFeedback?: (payload: {
+    kind: FeedbackKind;
+    title: string;
+    description: string;
+    page_context: string;
+    user_email: string;
+  }) => Promise<void>;
+  onUpdateFeedback?: (payload: {
+    id: string;
+    status?: FeedbackStatus;
+    admin_reply?: string;
+  }) => Promise<void>;
+  onDeleteFeedback?: (id: string) => Promise<void>;
 }
 
 function AppleSwitch({
@@ -146,6 +166,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
 export function ProfileSheet({
   open,
   initialSubTab = "profile",
+  currentScreenLabel = "Accueil",
   onClose,
   onOpenGuide,
   data,
@@ -155,8 +176,22 @@ export function ProfileSheet({
   onCreateAccount,
   onUpdateAccount,
   onDeleteAccount,
+  onCreateFeedback,
+  onUpdateFeedback,
+  onDeleteFeedback,
 }: ProfileSheetProps) {
-  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security">(initialSubTab);
+  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security" | "feedback">(
+    initialSubTab
+  );
+
+  // Formulaire Retours & Support (Bugs, Cohérence UI, Suggestions)
+  const [fbKind, setFbKind] = useState<FeedbackKind>("bug");
+  const [fbTitle, setFbTitle] = useState("");
+  const [fbDesc, setFbDesc] = useState("");
+  const [fbContext, setFbContext] = useState(currentScreenLabel);
+  const [sendingFb, setSendingFb] = useState(false);
+  const [replyDraftById, setReplyDraftById] = useState<Record<string, string>>({});
+  const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
 
   // Profil
   const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
@@ -191,6 +226,7 @@ export function ProfileSheet({
   useEffect(() => {
     if (open) {
       setSubTab(initialSubTab);
+      setFbContext(currentScreenLabel);
       setDisplayName(data.user?.display_name ?? "Thierry");
       setEmail(data.user?.email ?? "thierry@ankora.be");
       setAppName(data.settings.app_name);
@@ -279,6 +315,66 @@ export function ProfileSheet({
     a.click();
     URL.revokeObjectURL(url);
     flashSaved("Export RGPD téléchargé (JSON)");
+  };
+
+  const formatFeedbackForAi = (items: UserFeedbackItem[]) => {
+    const kindLabels: Record<FeedbackKind, string> = {
+      bug: "Bug",
+      suggestion: "Suggestion",
+      coherence: "Cohérence UI",
+      question: "Question",
+    };
+    const statusLabels: Record<FeedbackStatus, string> = {
+      open: "Reçu",
+      in_progress: "En cours",
+      resolved: "Résolu",
+    };
+    return items
+      .map(
+        (f, i) =>
+          `### ${i + 1}. [${kindLabels[f.kind]}] ${f.title}\n` +
+          `- **Statut** : ${statusLabels[f.status]}\n` +
+          `- **Écran** : ${f.page_context || "Non précisé"}\n` +
+          `- **Auteur** : ${f.user_email || "Utilisateur"}\n` +
+          `- **Date** : ${f.created_at ? f.created_at.slice(0, 16).replace("T", " ") : "—"}\n` +
+          `- **Détail** : ${f.description || "(sans description)"}` +
+          (f.admin_reply ? `\n- **Réponse admin** : ${f.admin_reply}` : "")
+      )
+      .join("\n\n");
+  };
+
+  const handleCopyFeedback = async (items: UserFeedbackItem[]) => {
+    if (items.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(formatFeedbackForAi(items));
+      flashSaved(
+        items.length === 1
+          ? "Retour copié (prêt à coller dans le chat)"
+          : `${items.length} retours copiés en Markdown`
+      );
+    } catch {
+      flashSaved("Impossible d'accéder au presse-papiers");
+    }
+  };
+
+  const handleSubmitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateFeedback || !fbTitle.trim()) return;
+    setSendingFb(true);
+    try {
+      await onCreateFeedback({
+        kind: fbKind,
+        title: fbTitle.trim(),
+        description: fbDesc.trim(),
+        page_context: fbContext.trim() || currentScreenLabel,
+        user_email: data.user?.email ?? "",
+      });
+      setFbTitle("");
+      setFbDesc("");
+      flashSaved("Retour enregistré et notification ajoutée !");
+    } finally {
+      setSendingFb(false);
+    }
   };
 
   const initials = (data.user?.display_name ?? "AN")
@@ -410,29 +506,38 @@ export function ProfileSheet({
           </span>
         </div>
 
-        {/* Navigation interne haute lisibilité (4 onglets) */}
-        <div className="apple-segmented grid grid-cols-4 text-[11px] font-semibold sm:text-[12px]">
+        {/* Navigation interne haute lisibilité (5 onglets) */}
+        <div className="apple-segmented grid grid-cols-5 text-[10.5px] font-semibold sm:text-[11.5px]">
           {(
             [
               { id: "profile", label: "Profil" },
               { id: "accounts", label: "Comptes" },
               { id: "app", label: "Épargne" },
               { id: "security", label: "Sécurité" },
+              { id: "feedback", label: "Retours" },
             ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`rounded-[12px] py-2 transition ${
-                subTab === t.id
-                  ? "apple-segmented-active"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+          ).map((t) => {
+            const openFbCount = (data.feedbackItems ?? []).filter((f) => f.status !== "resolved").length;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSubTab(t.id)}
+                className={`relative rounded-[12px] py-2 transition ${
+                  subTab === t.id
+                    ? "apple-segmented-active"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {t.label}
+                {t.id === "feedback" && openFbCount > 0 && (
+                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[9.5px] font-bold text-slate-950">
+                    {openFbCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {savedNotice && (
@@ -1151,6 +1256,273 @@ export function ProfileSheet({
             >
               <LogOut className="h-4 w-4" /> Fermer la session active
             </button>
+          </div>
+        )}
+
+        {subTab === "feedback" && (
+          <div className="space-y-4">
+            <form onSubmit={handleSubmitFeedback} className="apple-card space-y-3.5 p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                  <MessageSquarePlus className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold">Signaler un bug ou proposer une idée</p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Stocké en base (PostgreSQL / Supabase) + alerte dans la cloche
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {(
+                  [
+                    { id: "bug", label: "🐛 Bug" },
+                    { id: "suggestion", label: "✨ Idée" },
+                    { id: "coherence", label: "🎨 Cohérence" },
+                    { id: "question", label: "❓ Question" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setFbKind(item.id)}
+                    className={`rounded-[11px] border py-2 text-[11.5px] font-semibold transition active:scale-95 ${
+                      fbKind === item.id
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Écran concerné
+                </label>
+                <input
+                  type="text"
+                  value={fbContext}
+                  onChange={(e) => setFbContext(e.target.value)}
+                  placeholder="Ex. Accueil, Factures, Comptes..."
+                  className="apple-input w-full px-3.5 py-2 text-[13px]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Résumé court
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fbTitle}
+                  onChange={(e) => setFbTitle(e.target.value)}
+                  placeholder="Ex. Ajouter un filtre par magasin, bouton décalé sur iPhone..."
+                  className="apple-input w-full px-3.5 py-2.5 text-[13.5px]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Détails (étapes pour reproduire ou idée complète)
+                </label>
+                <textarea
+                  rows={3}
+                  value={fbDesc}
+                  onChange={(e) => setFbDesc(e.target.value)}
+                  placeholder="Décrivez ce que vous avez vu ou ce que vous aimeriez améliorer..."
+                  className="apple-input w-full resize-none px-3.5 py-2.5 text-[13px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingFb || !fbTitle.trim()}
+                className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[14px] py-2.5 text-[13.5px] font-semibold disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                {sendingFb ? "Envoi en cours..." : "Envoyer le retour"}
+              </button>
+            </form>
+
+            {/* Liste des retours stockés + bouton Copier pour l'IA / Audit */}
+            <div className="apple-card space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[13.5px] font-semibold">
+                    Retours enregistrés ({(data.feedbackItems ?? []).length})
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Copiez en 1 clic pour coller dans votre chat d&apos;audit ou répondre
+                  </p>
+                </div>
+                {(data.feedbackItems ?? []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFeedback(data.feedbackItems ?? [])}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Tout copier (IA)
+                  </button>
+                )}
+              </div>
+
+              {(data.feedbackItems ?? []).length === 0 ? (
+                <p className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-3 py-5 text-center text-[12px] text-[var(--text-muted)]">
+                  Aucun retour enregistré pour l&apos;instant. Les bugs et idées envoyés apparaîtront ici et dans la cloche de notifications.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {(data.feedbackItems ?? []).map((fb) => {
+                    const kindEmoji =
+                      fb.kind === "bug"
+                        ? "🐛"
+                        : fb.kind === "coherence"
+                          ? "🎨"
+                          : fb.kind === "suggestion"
+                            ? "✨"
+                            : "❓";
+                    const statusLabel =
+                      fb.status === "resolved"
+                        ? "Résolu"
+                        : fb.status === "in_progress"
+                          ? "En cours"
+                          : "Reçu";
+                    const statusClass =
+                      fb.status === "resolved"
+                        ? "bg-[var(--green-soft)] text-[var(--green)]"
+                        : fb.status === "in_progress"
+                          ? "bg-[var(--gold-soft)] text-[var(--gold)]"
+                          : "bg-[var(--brand-soft)] text-[var(--brand-strong)]";
+
+                    return (
+                      <div
+                        key={fb.id}
+                        className="rounded-[15px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{kindEmoji}</span>
+                              <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                                {fb.title}
+                              </p>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                              {fb.page_context || "Général"}
+                              {fb.user_email ? ` · ${fb.user_email}` : ""}
+                              {fb.created_at ? ` · ${fb.created_at.slice(0, 10)}` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyFeedback([fb])}
+                              title="Copier ce retour pour l'IA"
+                              className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--brand-strong)] transition hover:scale-105"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            {onDeleteFeedback && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteFeedback(fb.id)}
+                                title="Supprimer ce retour"
+                                className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {fb.description && (
+                          <p className="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                            {fb.description}
+                          </p>
+                        )}
+
+                        {fb.admin_reply && (
+                          <div className="mt-2 rounded-[11px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/40 px-3 py-2 text-[11.5px]">
+                            <p className="font-semibold text-[var(--brand-strong)]">Réponse :</p>
+                            <p className="mt-0.5 text-[var(--text-primary)]">{fb.admin_reply}</p>
+                          </div>
+                        )}
+
+                        {onUpdateFeedback && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[10.5px] font-semibold">
+                            {(["open", "in_progress", "resolved"] as const).map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => onUpdateFeedback({ id: fb.id, status: st })}
+                                className={`rounded-full border px-2.5 py-0.5 transition ${
+                                  fb.status === st
+                                    ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {st === "open" ? "Reçu" : st === "in_progress" ? "En cours" : "Résolu"}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingReplyId(editingReplyId === fb.id ? null : fb.id);
+                                setReplyDraftById((prev) => ({
+                                  ...prev,
+                                  [fb.id]: prev[fb.id] ?? fb.admin_reply ?? "",
+                                }));
+                              }}
+                              className="ml-auto text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                            >
+                              {editingReplyId === fb.id ? "Fermer" : "Répondre"}
+                            </button>
+                          </div>
+                        )}
+
+                        {editingReplyId === fb.id && onUpdateFeedback && (
+                          <div className="mt-2 flex gap-1.5">
+                            <input
+                              type="text"
+                              value={replyDraftById[fb.id] ?? ""}
+                              onChange={(e) =>
+                                setReplyDraftById((prev) => ({ ...prev, [fb.id]: e.target.value }))
+                              }
+                              placeholder="Votre réponse à l'utilisateur..."
+                              className="apple-input flex-1 px-3 py-1.5 text-[12px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateFeedback({
+                                  id: fb.id,
+                                  admin_reply: replyDraftById[fb.id] ?? "",
+                                });
+                                setEditingReplyId(null);
+                                flashSaved("Réponse enregistrée");
+                              }}
+                              className="apple-btn-primary rounded-[10px] px-3 py-1.5 text-[11.5px] font-semibold"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
