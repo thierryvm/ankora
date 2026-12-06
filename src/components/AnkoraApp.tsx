@@ -1,0 +1,820 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  LayoutGrid,
+  ReceiptText,
+  Wallet,
+  Landmark,
+  Plus,
+  Anchor,
+  CheckCircle2,
+  RotateCcw,
+  HelpCircle,
+  Bell,
+  AlertCircle,
+} from "lucide-react";
+import { formatEur } from "@/lib/budget";
+import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
+import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
+import {
+  AccountsAndExpensesTab,
+  type CsvImportResultMeta,
+} from "./AccountsAndExpensesTab";
+import {
+  CommitmentsAndTaxesTab,
+  type UndoInstallmentMeta,
+} from "./CommitmentsAndTaxesTab";
+import { QuickExpenseSheet } from "./QuickExpenseSheet";
+import { ProfileSheet } from "./ProfileSheet";
+import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
+import {
+  NotificationCenterSheet,
+  buildSmartNotifications,
+} from "./NotificationCenterSheet";
+import { LiquidGlassDock } from "./LiquidGlassDock";
+import type {
+  AccountRole,
+  BootstrapPayload,
+  CommitmentType,
+  Frequency,
+  RecurringKind,
+  SavingsMode,
+  ThemeMode,
+  TransactionKind,
+} from "@/lib/types";
+
+type TabKey = "overview" | "bills" | "accounts" | "commitments";
+
+interface AnkoraAppProps {
+  initialData: BootstrapPayload;
+}
+
+export function AnkoraApp({ initialData }: AnkoraAppProps) {
+  const [data, setData] = useState<BootstrapPayload>(initialData);
+  const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [accountsSubView, setAccountsSubView] = useState<"accounts" | "history">("accounts");
+  const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileInitialTab, setProfileInitialTab] = useState<
+    "profile" | "accounts" | "app" | "security" | "feedback"
+  >("profile");
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [dismissedNotifs, setDismissedNotifs] = useState<string[]>([]);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [recentTxToast, setRecentTxToast] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+
+  // Charger les notifications marquées comme lues et les virements annulables de la session
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("ankora_dismissed_notifs_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setDismissedNotifs(parsed);
+      }
+      const savedTransfers = window.sessionStorage.getItem("ankora_recent_transfers_v1");
+      if (savedTransfers) {
+        const parsed = JSON.parse(savedTransfers);
+        if (parsed && typeof parsed === "object") {
+          setTransferMetaByKey(parsed as Record<string, TransferResultMeta>);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const updateTransferMeta = (
+    updater: (prev: Record<string, TransferResultMeta>) => Record<string, TransferResultMeta>
+  ) => {
+    setTransferMetaByKey((prev) => {
+      const next = updater(prev);
+      try {
+        window.sessionStorage.setItem("ankora_recent_transfers_v1", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const smartNotifications = useMemo(() => buildSmartNotifications(data), [data]);
+  const unreadNotifCount = useMemo(
+    () => smartNotifications.filter((n) => !dismissedNotifs.includes(n.id)).length,
+    [smartNotifications, dismissedNotifs]
+  );
+
+  const dismissNotif = (id: string) => {
+    setDismissedNotifs((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try {
+        window.localStorage.setItem("ankora_dismissed_notifs_v1", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const resetDismissedNotifs = () => {
+    setDismissedNotifs([]);
+    try {
+      window.localStorage.removeItem("ankora_dismissed_notifs_v1");
+    } catch {
+      // Ignore
+    }
+  };
+
+  // Auto-fermeture des toasts après 8 secondes
+  useEffect(() => {
+    if (!recentTxToast) return;
+    const t = setTimeout(() => setRecentTxToast(null), 8000);
+    return () => clearTimeout(t);
+  }, [recentTxToast]);
+
+  useEffect(() => {
+    if (!errorToast) return;
+    const t = setTimeout(() => setErrorToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [errorToast]);
+
+  // Appliquer le thème sombre / clair sur <html>
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", data.settings.theme);
+    document.title = `${data.settings.app_name} — Gestion budgétaire`;
+  }, [data.settings.theme, data.settings.app_name]);
+
+  // Enregistrement du Service Worker PWA
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  const mutate = async (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (res.ok) {
+        const next = (await res.json()) as BootstrapPayload & {
+          lastActionMeta?:
+            | UndoPaidMeta
+            | UndoInstallmentMeta
+            | TransferResultMeta
+            | CsvImportResultMeta;
+        };
+        if (next && next.settings) {
+          setData(next);
+        }
+        return { ok: true as const, meta: next?.lastActionMeta ?? null };
+      }
+      const errBody = await res.json().catch(() => ({ error: "Erreur lors de l'enregistrement" }));
+      const errMsg = (errBody.error as string) || "Erreur serveur";
+      setErrorToast(errMsg);
+      return { ok: false as const, error: errMsg, meta: null };
+    } catch {
+      const offlineMsg = "Connexion au serveur impossible. Rechargez la page ou réessayez.";
+      setErrorToast(offlineMsg);
+      return {
+        ok: false as const,
+        error: offlineMsg,
+        meta: null,
+      };
+    }
+  };
+
+  const initials = (data.user?.display_name ?? "TH")
+    .split(" ")
+    .map((s) => s[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  const navItems: { id: TabKey; label: string; icon: typeof LayoutGrid }[] = [
+    { id: "overview", label: "Accueil", icon: LayoutGrid },
+    { id: "bills", label: "Factures", icon: ReceiptText },
+    { id: "accounts", label: "Comptes", icon: Wallet },
+    { id: "commitments", label: "SPF & Impôts", icon: Landmark },
+  ];
+
+  return (
+    <div className="ankora-ambient min-h-dvh text-[var(--text-primary)]">
+      {/* Layout adaptatif : mobile-first centré + barre latérale verre dépoli sur grand écran */}
+      <div className="mx-auto flex min-h-dvh max-w-6xl">
+        {/* Sidebar Desktop macOS Sequoia (lg+) */}
+        <aside className="apple-glass hidden w-68 shrink-0 flex-col justify-between border-r p-5 lg:flex">
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("overview");
+                setAccountsSubView("accounts");
+              }}
+              aria-label="Retour à l'accueil Ankora"
+              className="flex w-full items-center gap-3 rounded-[16px] px-2 py-1 text-left transition hover:bg-[var(--bg-control)] active:scale-[0.99]"
+            >
+              <span className="apple-btn-primary flex h-10 w-10 items-center justify-center rounded-[14px]">
+                <Anchor className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-[18px] font-bold tracking-tight">{data.settings.app_name}</p>
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  Budget · Lissage · Impôts
+                </p>
+              </div>
+            </button>
+
+            <nav className="mt-8 space-y-1.5">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`flex w-full items-center gap-3 rounded-[16px] px-3.5 py-2.5 text-[14px] font-medium transition ${
+                      active
+                        ? "border border-[var(--brand)]/25 bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-sm"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-control)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <Icon className="h-[18px] w-[18px]" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="apple-btn-primary mt-7 flex w-full items-center justify-center gap-2 rounded-[16px] py-3 text-[14px] font-semibold"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" /> Nouvelle opération
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setNotifOpen(true)}
+              className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <span className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-[var(--brand-strong)]" /> Notifications
+              </span>
+              {unreadNotifCount > 0 && (
+                <span className="rounded-full bg-[var(--brand)] px-2 py-0.5 text-[10.5px] font-bold text-slate-950">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" /> Guide interactif
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="apple-card flex items-center gap-3 p-3 text-left transition hover:border-[var(--border-strong)]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-inner">
+              {initials}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold">
+                {data.user?.display_name ?? "Mon profil"}
+              </p>
+              <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                Profil, comptes & sécurité
+              </p>
+            </div>
+          </button>
+        </aside>
+
+        {/* Contenu principal mobile-first */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Header Apple translucide respectant strictement la Safe Area iOS (encoche / Dynamic Island) */}
+          <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6">
+            <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("overview");
+                  setAccountsSubView("accounts");
+                }}
+                aria-label="Retour à l'accueil Ankora"
+                className="flex items-center gap-3 rounded-[14px] text-left transition active:scale-[0.98]"
+              >
+                <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] lg:hidden">
+                  <Anchor className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <h1 className="text-[20px] font-bold leading-tight tracking-tight">
+                    {activeTab === "overview"
+                      ? data.settings.app_name
+                      : activeTab === "bills"
+                        ? "Factures & Lissage"
+                        : activeTab === "accounts"
+                          ? "Comptes & Dépenses"
+                          : "Engagements & Impôts"}
+                  </h1>
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {data.storageMode === "memory"
+                      ? "Mode local temporaire"
+                      : activeTab === "overview"
+                        ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
+                        : "Synchronisé · Espace chiffré"}
+                  </p>
+                </div>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(true)}
+                  aria-label="Ouvrir le centre de notifications"
+                  title="Centre de notifications"
+                  className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] text-[var(--text-secondary)] transition hover:text-[var(--brand-strong)] active:scale-95"
+                >
+                  <Bell className="h-4.5 w-4.5" />
+                  {unreadNotifCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[10px] font-bold text-slate-950 shadow">
+                      {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGuideOpen(true)}
+                  aria-label="Ouvrir le guide interactif"
+                  title="Guide interactif & Aide"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] text-[var(--text-secondary)] transition hover:text-[var(--brand-strong)] active:scale-95"
+                >
+                  <HelpCircle className="h-4.5 w-4.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileInitialTab("profile");
+                    setProfileOpen(true);
+                  }}
+                  aria-label="Ouvrir le profil"
+                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
+                >
+                  {initials}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Zone scrollable avec transition fluide entre onglets */}
+          <main key={activeTab} className="animate-tab mx-auto w-full max-w-2xl flex-1 px-4 pb-32 pt-4 sm:px-6 lg:pb-12">
+            {activeTab === "overview" && (
+              <OverviewTab
+                data={data}
+                onOpenQuickExpense={() => setQuickOpen(true)}
+                onOpenSavingsSettings={() => {
+                  setProfileInitialTab("app");
+                  setProfileOpen(true);
+                }}
+                onOpenMonthlyHistory={() => {
+                  setAccountsSubView("history");
+                  setActiveTab("accounts");
+                }}
+                onSaveBudget={async (payload) => {
+                  if (payload.id) {
+                    await mutate("/api/budgets", "PATCH", payload);
+                  } else {
+                    await mutate("/api/budgets", "POST", payload);
+                  }
+                }}
+                onDeleteBudget={async (id) => {
+                  await mutate(`/api/budgets?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+                transferMetaByKey={transferMetaByKey}
+                onTransferMetaChange={updateTransferMeta}
+                onNavigate={setActiveTab}
+                onExecuteTransfer={async (payload) => {
+                  const res = await mutate("/api/transactions", "POST", {
+                    title: payload.title,
+                    amount: payload.amount,
+                    kind: "transfer",
+                    account_id: payload.fromAccountId,
+                    to_account_id: payload.toAccountId,
+                    category: payload.isProvision ? "Provisions & Épargne" : "Vie courante",
+                    is_provision_transfer: payload.isProvision,
+                    fund_all_provisions: payload.fundAllProvisions,
+                    repatriate_provision_id: payload.repatriateProvisionId ?? null,
+                    notes: payload.notes,
+                  });
+                  return (res.meta as TransferResultMeta | null) ?? null;
+                }}
+                onUndoTransfer={async (meta) => {
+                  if (!meta.transactionId) return;
+                  const qsParts: string[] = [];
+                  if (meta.fundAllProvisions) qsParts.push("unfund=1");
+                  if (meta.repatriateProvisionId && meta.repatriatedDeducted) {
+                    qsParts.push(`repat_id=${encodeURIComponent(meta.repatriateProvisionId)}`);
+                    qsParts.push(`repat_restore=${encodeURIComponent(String(meta.repatriatedDeducted))}`);
+                  }
+                  const qs = qsParts.length > 0 ? `&${qsParts.join("&")}` : "";
+                  await mutate(
+                    `/api/transactions?id=${encodeURIComponent(meta.transactionId)}${qs}`,
+                    "DELETE"
+                  );
+                }}
+              />
+            )}
+
+            {activeTab === "bills" && (
+              <BillsAndSmoothingTab
+                data={data}
+                onToggleRecurringPaid={async (id, yearMonth) => {
+                  await mutate("/api/recurring", "PATCH", {
+                    id,
+                    action: "toggle_month_paid",
+                    year_month: yearMonth,
+                  });
+                }}
+                onToggleCommitmentPaid={async (id, yearMonth) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    id,
+                    action: "toggle_month_paid",
+                    year_month: yearMonth,
+                  });
+                }}
+                onFundProvisionMonth={async (id) => {
+                  await mutate("/api/recurring", "PATCH", { id, action: "fund_month" });
+                }}
+                onUnfundProvisionMonth={async (id) => {
+                  await mutate("/api/recurring", "PATCH", { id, action: "unfund_month" });
+                }}
+                onMarkProvisionPaid={async (id) => {
+                  const res = await mutate("/api/recurring", "PATCH", { id, action: "mark_paid" });
+                  return (res.meta as UndoPaidMeta | null) ?? null;
+                }}
+                onUndoMarkProvisionPaid={async (meta) => {
+                  await mutate("/api/recurring", "PATCH", {
+                    id: meta.itemId,
+                    action: "undo_mark_paid",
+                    restore_provisioned: meta.previousProvisioned,
+                    restore_due_date: meta.previousDueDate,
+                    undo_transaction_id: meta.createdTransactionId,
+                  });
+                }}
+                onUpdateRecurring={async (payload) => {
+                  await mutate("/api/recurring", "PATCH", {
+                    action: "update",
+                    ...payload,
+                  });
+                }}
+                onCreateRecurring={async (payload: {
+                  title: string;
+                  kind: RecurringKind;
+                  amount: number;
+                  frequency: Frequency;
+                  account_id: string | null;
+                  provision_account_id: string | null;
+                  provisioned_so_far: number;
+                  due_day: number;
+                  next_due_date: string | null;
+                  category: string;
+                  tax_category: string | null;
+                  notes: string;
+                }) => {
+                  await mutate("/api/recurring", "POST", payload);
+                }}
+                onDeleteRecurring={async (id) => {
+                  await mutate(`/api/recurring?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+              />
+            )}
+
+            {activeTab === "accounts" && (
+              <AccountsAndExpensesTab
+                data={data}
+                initialSubView={accountsSubView}
+                onOpenQuickExpense={() => setQuickOpen(true)}
+                onCreateAccount={async (payload) => {
+                  await mutate("/api/accounts", "POST", payload);
+                }}
+                onUpdateAccount={async (payload) => {
+                  await mutate("/api/accounts", "PATCH", payload);
+                }}
+                onDeleteAccount={async (id) => {
+                  await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+                onUpdateTransaction={async (payload) => {
+                  await mutate("/api/transactions", "PATCH", payload);
+                }}
+                onDeleteTransaction={async (id) => {
+                  await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+                onBulkImportCsv={async (accountId, items) => {
+                  const res = await mutate("/api/transactions", "POST", {
+                    bulk: true,
+                    account_id: accountId,
+                    items,
+                  });
+                  return (res.meta as CsvImportResultMeta | null) ?? null;
+                }}
+                onSaveGoal={async (payload) => {
+                  if (payload.id) {
+                    await mutate("/api/goals", "PATCH", { action: "update", ...payload });
+                  } else {
+                    await mutate("/api/goals", "POST", payload);
+                  }
+                }}
+                onContributeGoal={async (id, delta) => {
+                  await mutate("/api/goals", "PATCH", {
+                    id,
+                    action: "contribute",
+                    delta,
+                  });
+                }}
+                onDeleteGoal={async (id) => {
+                  await mutate(`/api/goals?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+              />
+            )}
+
+            {activeTab === "commitments" && (
+              <CommitmentsAndTaxesTab
+                data={data}
+                onOpenQuickExpense={() => setQuickOpen(true)}
+                onPayInstallment={async (id, amount) => {
+                  const res = await mutate("/api/commitments", "PATCH", {
+                    id,
+                    action: "pay_installment",
+                    payment_amount: amount,
+                  });
+                  return (res.meta as UndoInstallmentMeta | null) ?? null;
+                }}
+                onUnpayInstallment={async (payload) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    action: "unpay_installment",
+                    ...payload,
+                  });
+                }}
+                onUpdateCommitment={async (payload) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    action: "update",
+                    ...payload,
+                  });
+                }}
+                onRenegotiate={async (payload) => {
+                  await mutate("/api/commitments", "PATCH", {
+                    action: "renegotiate",
+                    ...payload,
+                  });
+                }}
+                onCreateCommitment={async (payload: {
+                  title: string;
+                  creditor: string;
+                  commitment_type: CommitmentType;
+                  total_initial: number;
+                  remaining_balance: number;
+                  account_id: string | null;
+                  tax_category: string | null;
+                  renegotiable: boolean;
+                  review_date: string | null;
+                  notes: string;
+                  phases: {
+                    label: string;
+                    monthly_amount: number;
+                    months_count: number;
+                    months_paid: number;
+                    start_date: string | null;
+                    is_balloon_balance: boolean;
+                  }[];
+                }) => {
+                  await mutate("/api/commitments", "POST", payload);
+                }}
+                onDeleteCommitment={async (id) => {
+                  await mutate(`/api/commitments?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* Toast d'erreur global */}
+      {errorToast && (
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-50 px-4">
+          <div className="apple-glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-[18px] border border-[var(--red)]/40 px-4 py-3 shadow-2xl">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AlertCircle className="h-4.5 w-4.5 shrink-0 text-[var(--red)]" />
+              <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">{errorToast}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorToast(null)}
+              className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold text-[var(--text-muted)]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast confirmation immédiate + Annuler pour chaque opération saisie */}
+      {recentTxToast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 px-4 lg:bottom-6">
+          <div className="apple-glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-[20px] border border-emerald-500/35 px-4 py-3 shadow-2xl">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+              <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                {recentTxToast.label}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  const id = recentTxToast.id;
+                  setRecentTxToast(null);
+                  await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1.5 text-[12px] font-semibold text-emerald-400 transition active:scale-95"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecentTxToast(null)}
+                className="rounded-full px-2 py-1 text-[12px] text-[var(--text-muted)]"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dock flottant iOS 26 Liquid Glass avec effet loupe glissante au doigt */}
+      <LiquidGlassDock
+        items={navItems}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onQuickAdd={() => setQuickOpen(true)}
+      />
+
+      {/* BottomSheet encodage rapide intelligent */}
+      <QuickExpenseSheet
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        accounts={data.accounts}
+        transactions={data.transactions}
+        onSubmit={async (payload: {
+          title: string;
+          amount: number;
+          kind: TransactionKind;
+          account_id: string | null;
+          to_account_id: string | null;
+          category: string;
+          tax_category: string | null;
+          receipt_label: string | null;
+          occurred_on: string;
+          notes: string;
+        }) => {
+          const res = await mutate("/api/transactions", "POST", payload);
+          if (res.ok) {
+            const meta = res.meta as TransferResultMeta | null;
+            const sign = payload.kind === "income" ? "+" : payload.kind === "expense" ? "−" : "";
+            const accName = data.accounts.find((a) => a.id === payload.account_id)?.name;
+            if (meta?.transactionId) {
+              setRecentTxToast({
+                id: meta.transactionId,
+                label: `${payload.title} (${sign}${formatEur(payload.amount)})${accName ? ` · ${accName}` : ""}`,
+              });
+            }
+          }
+          return res.ok ? { ok: true } : { ok: false, error: res.error };
+        }}
+      />
+
+      {/* BottomSheet Centre de notifications intelligent */}
+      <NotificationCenterSheet
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        data={data}
+        notifications={smartNotifications}
+        dismissedIds={dismissedNotifs}
+        onDismiss={dismissNotif}
+        onResetDismissed={resetDismissedNotifs}
+        onRepatriate={async (payload) => {
+          const res = await mutate("/api/transactions", "POST", {
+            title: payload.title,
+            amount: payload.amount,
+            kind: "transfer",
+            account_id: payload.fromAccountId,
+            to_account_id: payload.toAccountId,
+            category: "Virement interne",
+            is_provision_transfer: false,
+            fund_all_provisions: false,
+            repatriate_provision_id: payload.provisionId ?? null,
+            notes: payload.notes,
+          });
+          if (res.ok) {
+            const meta = res.meta as TransferResultMeta | null;
+            if (meta?.transactionId) {
+              setRecentTxToast({
+                id: meta.transactionId,
+                label: `${payload.title} (${formatEur(payload.amount)})`,
+              });
+            }
+          }
+        }}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenFeedback={() => {
+          setProfileInitialTab("feedback");
+          setProfileOpen(true);
+        }}
+      />
+
+      {/* BottomSheet Guide interactif & Aide */}
+      <InteractiveGuideSheet
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+        onOpenQuickExpense={() => setQuickOpen(true)}
+      />
+
+      {/* BottomSheet Profil, Sécurité & Réglages */}
+      <ProfileSheet
+        open={profileOpen}
+        initialSubTab={profileInitialTab}
+        currentScreenLabel={
+          activeTab === "overview"
+            ? "Accueil"
+            : activeTab === "bills"
+              ? "Factures & Lissage"
+              : activeTab === "accounts"
+                ? accountsSubView === "history"
+                  ? "Dépenses par mois"
+                  : "Comptes & Projets"
+                : "SPF & Impôts"
+        }
+        onClose={() => setProfileOpen(false)}
+        onOpenGuide={() => {
+          setProfileOpen(false);
+          setGuideOpen(true);
+        }}
+        data={data}
+        onUpdateSettings={async (patch: {
+          app_name?: string;
+          theme?: ThemeMode;
+          savings_target_mode?: SavingsMode;
+          savings_target_amount?: number;
+          savings_target_percent?: number;
+          living_floor_amount?: number;
+        }) => {
+          await mutate("/api/settings", "PATCH", patch);
+        }}
+        onUpdateProfile={async (patch) => {
+          await mutate("/api/auth", "POST", { action: "update_profile", ...patch });
+        }}
+        onAuthAction={async (payload) => {
+          const res = await mutate("/api/auth", "POST", payload);
+          if (res.ok && (payload.action === "logout" || payload.action === "login" || payload.action === "register")) {
+            window.location.href = "/";
+          }
+          return res.ok ? {} : { error: res.error };
+        }}
+        onCreateAccount={async (payload) => {
+          await mutate("/api/accounts", "POST", payload);
+        }}
+        onUpdateAccount={async (payload) => {
+          await mutate("/api/accounts", "PATCH", payload);
+        }}
+        onDeleteAccount={async (id) => {
+          await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
+        }}
+        onCreateFeedback={async (payload) => {
+          await mutate("/api/feedback", "POST", payload);
+        }}
+        onUpdateFeedback={async (payload) => {
+          await mutate("/api/feedback", "PATCH", payload);
+        }}
+        onDeleteFeedback={async (id) => {
+          await mutate(`/api/feedback?id=${encodeURIComponent(id)}`, "DELETE");
+        }}
+      />
+    </div>
+  );
+}
