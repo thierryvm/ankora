@@ -18,6 +18,19 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async redirects() {
+    return [
+      { source: "/app", destination: "/", permanent: true },
+      { source: "/app/:path*", destination: "/", permanent: true },
+      { source: "/fr", destination: "/", permanent: true },
+      { source: "/fr/:path*", destination: "/", permanent: true },
+      { source: "/fr-BE", destination: "/", permanent: true },
+      { source: "/fr-BE/:path*", destination: "/", permanent: true },
+      { source: "/login", destination: "/", permanent: false },
+      { source: "/signin", destination: "/", permanent: false },
+      { source: "/signup", destination: "/", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {
