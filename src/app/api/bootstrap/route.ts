@@ -9,7 +9,12 @@ export async function GET() {
 
   const data = await loadBootstrapData(auth.user.id);
   if (!data) {
-    return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentification requise." },
+      { status: 401, headers: { "Cache-Control": "no-store, private, max-age=0" } }
+    );
   }
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "no-store, private, max-age=0" },
+  });
 }

@@ -22,6 +22,7 @@ const securityHeaders = [
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
       "connect-src 'self'",
+      "object-src 'none'",
       "worker-src 'self'",
       "manifest-src 'self'",
       "frame-ancestors 'none'",
@@ -35,6 +36,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   async redirects() {
     return [
       { source: "/app", destination: "/", permanent: true },

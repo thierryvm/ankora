@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { round2, todayBrusselsIso } from "@/lib/budget";
-import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
+import {
+  assertOwnedAccounts,
+  getMemoryStore,
+  getPool,
+  loadBootstrapData,
+  requireApiUser,
+  safeApiErrorMessage,
+} from "@/lib/db";
 
 const PhaseInputSchema = z.object({
   label: z.string().min(1).max(100),
@@ -51,6 +58,9 @@ export async function POST(request: Request) {
     const body = CreateCommitmentSchema.parse(await request.json());
 
     if (auth.isDb) {
+      if (!(await assertOwnedAccounts(auth.user.id, [body.account_id]))) {
+        return NextResponse.json({ error: "Compte associé introuvable." }, { status: 404 });
+      }
       const pool = getPool();
       const uid = auth.user.id;
       const inserted = await pool.query(
@@ -126,7 +136,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de création d'engagement" },
+      { error: safeApiErrorMessage(err, "Erreur de création d'engagement") },
       { status: 400 }
     );
   }
@@ -426,7 +436,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour de l'engagement" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour de l'engagement") },
       { status: 400 }
     );
   }
@@ -439,8 +449,8 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
-    if (!id) {
-      return NextResponse.json({ error: "ID manquant" }, { status: 400 });
+    if (!id || !z.string().uuid().safeParse(id).success) {
+      return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
     if (auth.isDb) {
@@ -459,7 +469,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression") },
       { status: 400 }
     );
   }
