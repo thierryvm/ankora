@@ -144,42 +144,83 @@ export function parseMyMinfinText(rawText: string, pageCount = 1): MyMinfinParse
     }
   }
 
-  // 3. Extraction de chaque code Tax-on-web connu
-  // Supporte les formats MyMinfin officiels : "1390-60   1.440,00", "Code 1361 : 1 050,00 €", "1394 120"
+  // 3. Extraction de chaque code Tax-on-web connu (ligne par ligne + fenêtre locale)
+  // Supporte les formats MyMinfin officiels : "1390-60   1.440,00", "Code 1361 / 2361   1 050,00 €", "1394 120"
   const extractedCodes: ExtractedTaxCode[] = [];
   const seenKeys = new Set<string>();
   const byCategory: Record<string, number> = {};
+  const knownCodeSet = new Set(KNOWN_CODES);
 
-  const codePattern = new RegExp(
-    `(?:^|[^\\d])(${KNOWN_CODES.join("|")})(?:-\\d{2})?(?:[^\\d\\n]{1,55}?)(\\d{1,3}(?:[.\\s]\\d{3})*,\\d{2}|\\d+(?:[.,]\\d{2})?)`,
-    "gm"
-  );
+  const codeFindRegex = new RegExp(`(?:^|[^\\d])(${KNOWN_CODES.join("|")})(?:-\\d{2})?(?!\\d)`, "g");
+  const decimalAmountRegex = /(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+\.\d{2})/g;
+  const fallbackIntRegex = /(?:^|[^\d/-])(\d{2,6})(?:\s*€|\b)/g;
 
-  let match: RegExpExecArray | null;
-  while ((match = codePattern.exec(normalized)) !== null) {
-    const rawCode = match[1];
-    const rawAmount = match[2];
-    const amount = parseBelgianAmount(rawAmount);
-    if (amount === null || amount < 0 || amount > 500000) continue;
+  const lines = normalized.split("\n");
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
 
-    // Éviter de confondre une année (ex. "2026") ou un autre code 4 chiffres collé sans décimale
-    if (/^202\d$/.test(rawAmount.trim())) continue;
+    codeFindRegex.lastIndex = 0;
+    const lineMatches = Array.from(line.matchAll(codeFindRegex));
+    if (lineMatches.length === 0) continue;
 
-    const info = CODE_TO_CATEGORY[rawCode];
-    const dedupKey = `${rawCode}-${amount.toFixed(2)}`;
-    if (seenKeys.has(dedupKey)) continue;
-    seenKeys.add(dedupKey);
+    for (let i = 0; i < lineMatches.length; i++) {
+      const m = lineMatches[i];
+      const rawCode = m[1];
+      const matchStart = (m.index ?? 0) + m[0].length;
+      const nextMatchStart =
+        i + 1 < lineMatches.length ? (lineMatches[i + 1].index ?? line.length) : line.length;
 
-    extractedCodes.push({
-      rawCode,
-      categoryCode: info?.category ?? null,
-      label: info?.label ?? `Code ${rawCode}`,
-      amount,
-      snippet: match[0].replace(/\s+/g, " ").trim().slice(0, 72),
-    });
+      // Si on a "1361 / 2361", ignorer le second code collé par "/" pour ne pas dupliquer
+      const afterCodeFull = line.slice(matchStart);
+      const isPartnerPair = /^\s*\/\s*\d{4}/.test(afterCodeFull);
+      const searchWindow = isPartnerPair
+        ? afterCodeFull.replace(/^\s*\/\s*\d{4}(?:-\d{2})?/, "").slice(0, 90)
+        : line.slice(matchStart, Math.min(nextMatchStart, matchStart + 90));
 
-    if (info?.category) {
-      byCategory[info.category] = round2((byCategory[info.category] ?? 0) + amount);
+      // 1) Priorité absolue aux montants belges décimaux (ex. 1.440,00 ou 1 050,00)
+      decimalAmountRegex.lastIndex = 0;
+      let chosenRaw: string | null = null;
+      const decMatches = Array.from(searchWindow.matchAll(decimalAmountRegex));
+      if (decMatches.length > 0) {
+        // Sur un tableau avec une colonne "Pièces" puis "Total", le montant final est le premier décimal
+        chosenRaw = decMatches[0][1];
+      } else {
+        // 2) Fallback entier explicite (en excluant les années 202x et les codes 4 chiffres connus)
+        fallbackIntRegex.lastIndex = 0;
+        for (const im of searchWindow.matchAll(fallbackIntRegex)) {
+          const candidate = im[1];
+          if (/^202\d$/.test(candidate) || knownCodeSet.has(candidate)) continue;
+          chosenRaw = candidate;
+          break;
+        }
+      }
+
+      if (!chosenRaw) continue;
+      const amount = parseBelgianAmount(chosenRaw);
+      if (amount === null || amount < 0 || amount > 500000) continue;
+
+      const info = CODE_TO_CATEGORY[rawCode];
+      const dedupKey = `${info?.category ?? rawCode}-${amount.toFixed(2)}`;
+      if (seenKeys.has(dedupKey)) {
+        if (isPartnerPair) i++; // saute le code conjoint de la paire "1361 / 2361"
+        continue;
+      }
+      seenKeys.add(dedupKey);
+
+      extractedCodes.push({
+        rawCode,
+        categoryCode: info?.category ?? null,
+        label: info?.label ?? `Code ${rawCode}`,
+        amount,
+        snippet: line.slice(0, 76),
+      });
+
+      if (info?.category) {
+        byCategory[info.category] = round2((byCategory[info.category] ?? 0) + amount);
+      }
+
+      if (isPartnerPair) i++;
     }
   }
 
