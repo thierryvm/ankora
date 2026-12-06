@@ -231,11 +231,15 @@ body {
 }
 
 .safe-pt {
-  padding-top: max(14px, calc(env(safe-area-inset-top) + 8px));
+  padding-top: max(18px, calc(env(safe-area-inset-top, 0px) + 16px));
+}
+
+.safe-pt-page {
+  padding-top: max(28px, calc(env(safe-area-inset-top, 0px) + 24px));
 }
 
 .safe-pb {
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 @keyframes sheetUp {

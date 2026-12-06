@@ -10,7 +10,7 @@ export const metadata = {
 export default function ConfidentialitePage() {
   return (
     <div className="ankora-ambient min-h-dvh text-[var(--text-primary)]">
-      <div className="mx-auto max-w-3xl px-4 pb-16 pt-6 safe-pt sm:px-6">
+      <div className="safe-pt-page mx-auto max-w-3xl px-4 pb-16 sm:px-6">
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link
             href="/"

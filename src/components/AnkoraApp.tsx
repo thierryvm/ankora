@@ -190,7 +190,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         {/* Sidebar Desktop macOS Sequoia (lg+) */}
         <aside className="apple-glass hidden w-68 shrink-0 flex-col justify-between border-r p-5 lg:flex">
           <div>
-            <div className="flex items-center gap-3 px-2 py-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("overview");
+                setAccountsSubView("accounts");
+              }}
+              aria-label="Retour à l'accueil Ankora"
+              className="flex w-full items-center gap-3 rounded-[16px] px-2 py-1 text-left transition hover:bg-[var(--bg-control)] active:scale-[0.99]"
+            >
               <span className="apple-btn-primary flex h-10 w-10 items-center justify-center rounded-[14px]">
                 <Anchor className="h-5 w-5" />
               </span>
@@ -200,7 +208,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   Budget · Lissage · Impôts
                 </p>
               </div>
-            </div>
+            </button>
 
             <nav className="mt-8 space-y-1.5">
               {navItems.map((item) => {
@@ -280,7 +288,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           {/* Header Apple translucide respectant strictement la Safe Area iOS (encoche / Dynamic Island) */}
           <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6">
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("overview");
+                  setAccountsSubView("accounts");
+                }}
+                aria-label="Retour à l'accueil Ankora"
+                className="flex items-center gap-3 rounded-[14px] text-left transition active:scale-[0.98]"
+              >
                 <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] lg:hidden">
                   <Anchor className="h-4.5 w-4.5" />
                 </span>
@@ -302,7 +318,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                         : "Synchronisé · PostgreSQL local"}
                   </p>
                 </div>
-              </div>
+              </button>
 
               <div className="flex items-center gap-2">
                 <button
