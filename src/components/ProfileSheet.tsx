@@ -28,9 +28,15 @@ import {
   MessageSquarePlus,
   Copy,
   Send,
+  Share2,
+  Check,
+  Mail,
+  MessageCircle,
+  Smartphone,
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { TwoFactorSetupCard } from "./TwoFactorSetupCard";
 import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
@@ -84,11 +90,14 @@ interface ProfileSheetProps {
     };
   }) => Promise<void>;
   onAuthAction: (payload: {
-    action: "register" | "login" | "logout";
+    action: "register" | "login" | "logout" | "verify_2fa";
     email?: string;
     display_name?: string;
     password?: string;
-  }) => Promise<{ error?: string }>;
+    challengeToken?: string;
+    code?: string;
+  }) => Promise<{ error?: string; requires2fa?: boolean; challengeToken?: string; email?: string }>;
+  onBootstrapUpdated?: (next: BootstrapPayload) => void;
   onCreateAccount: (payload: {
     name: string;
     role: AccountRole;
@@ -174,6 +183,7 @@ export function ProfileSheet({
   onUpdateSettings,
   onUpdateProfile,
   onAuthAction,
+  onBootstrapUpdated,
   onCreateAccount,
   onUpdateAccount,
   onDeleteAccount,
@@ -247,6 +257,9 @@ export function ProfileSheet({
   const [authPassword, setAuthPassword] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authPending2fa, setAuthPending2fa] = useState<{ challengeToken: string; email: string } | null>(null);
+  const [auth2faCode, setAuth2faCode] = useState("");
+  const [shareCopied, setShareCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const summary = useMemo(
@@ -451,6 +464,21 @@ export function ProfileSheet({
     e.preventDefault();
     setAuthError(null);
     setAuthMsg(null);
+    if (authPending2fa) {
+      const res = await onAuthAction({
+        action: "verify_2fa",
+        challengeToken: authPending2fa.challengeToken,
+        code: auth2faCode.trim(),
+      });
+      if (res.error) {
+        setAuthError(res.error);
+      } else {
+        setAuthPending2fa(null);
+        setAuth2faCode("");
+        setAuthMsg("Connexion vérifiée !");
+      }
+      return;
+    }
     const res = await onAuthAction({
       action: authMode,
       email: authEmail,
@@ -459,10 +487,57 @@ export function ProfileSheet({
     });
     if (res.error) {
       setAuthError(res.error);
+    } else if (res.requires2fa && res.challengeToken) {
+      setAuthPending2fa({ challengeToken: res.challengeToken, email: res.email || authEmail });
+      setAuth2faCode("");
+      setAuthPassword("");
     } else {
       setAuthMsg(authMode === "register" ? "Compte créé et connecté !" : "Connexion réussie !");
       setAuthPassword("");
     }
+  };
+
+  const shareUrl =
+    typeof window !== "undefined" && window.location.hostname === "localhost"
+      ? `${window.location.origin}/bienvenue`
+      : "https://ankora.be/bienvenue";
+  const shareMessage =
+    "Je te partage Ankora, l'app belge que j'utilise pour gérer mon budget, lisser mes factures annuelles et préparer Tax-on-web :";
+  const encodedShareTextWithUrl = encodeURIComponent(`${shareMessage} ${shareUrl}`);
+  const encodedShareUrl = encodeURIComponent(shareUrl);
+  const encodedShareText = encodeURIComponent(shareMessage);
+  const whatsappShareHref = `https://wa.me/?text=${encodedShareTextWithUrl}`;
+  const telegramShareHref = `https://t.me/share/url?url=${encodedShareUrl}&text=${encodedShareText}`;
+  const smsShareHref = `sms:?&body=${encodedShareTextWithUrl}`;
+  const mailShareHref = `mailto:?subject=${encodeURIComponent("Découvre Ankora — Budget, Lissage & Impôts")}&body=${encodeURIComponent(`${shareMessage}\n\n${shareUrl}\n\nTu pourras y créer ton propre espace 100 % privé et vierge.`)}`;
+
+  const handleCopyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      flashSaved("Lien d'invitation Ankora copié !");
+      window.setTimeout(() => setShareCopied(false), 2400);
+    } catch {
+      flashSaved("Partagez ce lien : https://ankora.be/bienvenue");
+    }
+  };
+
+  const handleNativeShare = async () => {
+    const sharePayload = {
+      title: "Ankora — Budget, Lissage & Impôts",
+      text: "Je te partage Ankora, l'application que j'utilise pour piloter mon budget, lisser mes factures annuelles et préparer Tax-on-web :",
+      url: shareUrl,
+    };
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share(sharePayload);
+        return;
+      } catch (err) {
+        // Si l'utilisateur ferme la feuille de partage iOS, ne pas afficher d'erreur
+        if (err instanceof Error && err.name === "AbortError") return;
+      }
+    }
+    await handleCopyShareLink();
   };
 
   const modules = data.user?.enabled_modules ?? {
@@ -639,6 +714,86 @@ export function ProfileSheet({
             >
               Enregistrer le profil
             </button>
+
+            {/* Partager Ankora avec un proche (page découverte publique, 0 donnée partagée) */}
+            <div className="apple-card space-y-3 p-4">
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                  <Share2 className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold">Partager Ankora avec un ami</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
+                    Votre proche arrive sur la page de découverte pour créer son propre espace
+                    vierge et privé. Aucune de vos données n&apos;est jamais partagée.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-2 text-[12.5px] font-semibold text-[var(--brand-strong)] transition-[transform,opacity] active:scale-[0.98]"
+                >
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Partager
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] transition-[transform,border-color] hover:border-[var(--brand)] active:scale-[0.98]"
+                >
+                  {shareCopied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[var(--green)]" aria-hidden="true" />
+                      Lien copié
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5 text-[var(--brand-strong)]" aria-hidden="true" />
+                      Copier le lien
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <a
+                  href={whatsappShareHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition-[border-color] hover:border-[var(--green)]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 text-[var(--green)]" aria-hidden="true" />
+                  WhatsApp
+                </a>
+                <a
+                  href={telegramShareHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition-[border-color] hover:border-[var(--blue)]"
+                >
+                  <Send className="h-3.5 w-3.5 text-[var(--blue)]" aria-hidden="true" />
+                  Telegram
+                </a>
+                <a
+                  href={smsShareHref}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition-[border-color] hover:border-[var(--brand)]"
+                >
+                  <Smartphone className="h-3.5 w-3.5 text-[var(--brand-strong)]" aria-hidden="true" />
+                  SMS
+                </a>
+                <a
+                  href={mailShareHref}
+                  className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition-[border-color] hover:border-[var(--gold)]"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[var(--gold)]" aria-hidden="true" />
+                  E-mail
+                </a>
+              </div>
+              <p className="truncate rounded-[10px] bg-[var(--bg-control)] px-3 py-1.5 text-center font-mono text-[11.5px] text-[var(--text-muted)]">
+                https://ankora.be/bienvenue
+              </p>
+            </div>
           </form>
         )}
 
@@ -1066,8 +1221,8 @@ export function ProfileSheet({
             <div className="apple-card space-y-3 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
-                    <Fingerprint className="h-5 w-5" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                    <Fingerprint className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div>
                     <p className="flex items-center gap-1.5 text-[14px] font-semibold">
@@ -1081,98 +1236,129 @@ export function ProfileSheet({
                     </p>
                   </div>
                 </div>
-                <AppleSwitch
-                  checked={Boolean(data.user?.passkey_enabled)}
-                  label="Activer clé d'accès"
-                  onChange={(next) => onUpdateProfile({ passkey_enabled: next })}
-                />
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[var(--green-soft)] text-[var(--green)]">
-                    <ShieldCheck className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
-                      Double authentification (2FA)
-                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
-                        Bientôt
-                      </span>
-                    </p>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
-                      Validation supplémentaire par application d&apos;authentification
-                    </p>
-                  </div>
-                </div>
-                <AppleSwitch
-                  checked={Boolean(data.user?.mfa_enabled)}
-                  label="Activer double authentification"
-                  onChange={(next) => onUpdateProfile({ mfa_enabled: next })}
-                />
-              </div>
+              <TwoFactorSetupCard
+                user={data.user}
+                onBootstrapUpdated={(next) => onBootstrapUpdated?.(next)}
+                onNotify={flashSaved}
+              />
             </div>
 
             <form onSubmit={handleAuthSubmit} className="apple-card space-y-3 p-4">
-              <div className="apple-segmented grid grid-cols-2 text-[12px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setAuthMode("register")}
-                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
-                    authMode === "register" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <UserPlus className="h-3.5 w-3.5" /> Créer un compte
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthMode("login")}
-                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
-                    authMode === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <LogIn className="h-3.5 w-3.5" /> Se connecter
-                </button>
-              </div>
+              {authPending2fa ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold">
+                    <ShieldCheck className="h-4 w-4 text-[var(--green)]" aria-hidden="true" />
+                    Vérification en 2 étapes ({authPending2fa.email})
+                  </div>
+                  <label htmlFor="ankora-profile-2fa-code" className="block text-[12px] text-[var(--text-secondary)]">
+                    Saisissez le code à 6 chiffres de votre application d&apos;authentification ou un code de secours :
+                  </label>
+                  <input
+                    id="ankora-profile-2fa-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="000 000"
+                    value={auth2faCode}
+                    onChange={(e) => setAuth2faCode(e.target.value.slice(0, 16))}
+                    required
+                    className="apple-input w-full px-3.5 py-2.5 text-center font-mono text-[18px] font-bold tracking-[0.25em] tabular-nums"
+                  />
+                  {authError && (
+                    <p role="alert" className="text-[12px] text-[var(--red)]">
+                      {authError}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthPending2fa(null);
+                        setAuth2faCode("");
+                        setAuthError(null);
+                      }}
+                      className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)]"
+                    >
+                      Retour
+                    </button>
+                    <button
+                      type="submit"
+                      className="apple-btn-primary flex flex-1 items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
+                    >
+                      <KeyRound className="h-4 w-4" aria-hidden="true" />
+                      Vérifier le code
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="apple-segmented grid grid-cols-2 text-[12px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode("register")}
+                      className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
+                        authMode === "register" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <UserPlus className="h-3.5 w-3.5" /> Créer un compte
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode("login")}
+                      className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
+                        authMode === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      <LogIn className="h-3.5 w-3.5" /> Se connecter
+                    </button>
+                  </div>
 
-              {authMode === "register" && (
-                <input
-                  type="text"
-                  placeholder="Votre prénom"
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  required
-                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-                />
+                  {authMode === "register" && (
+                    <input
+                      type="text"
+                      placeholder="Votre prénom"
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      required
+                      className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                    />
+                  )}
+                  <input
+                    type="email"
+                    placeholder="Adresse e-mail"
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    required
+                    className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                  />
+                  <input
+                    type="password"
+                    placeholder="Mot de passe (8 caractères min.)"
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    required
+                    minLength={authMode === "register" ? 8 : 1}
+                    className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                  />
+
+                  {authError && (
+                    <p role="alert" className="text-[12px] text-[var(--red)]">
+                      {authError}
+                    </p>
+                  )}
+                  {authMsg && <p className="text-[12px] text-[var(--green)]">{authMsg}</p>}
+
+                  <button
+                    type="submit"
+                    className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    {authMode === "register" ? "Créer mon compte sécurisé" : "Me connecter"}
+                  </button>
+                </>
               )}
-              <input
-                type="email"
-                placeholder="Adresse e-mail"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                required
-                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-              />
-              <input
-                type="password"
-                placeholder="Mot de passe (8 caractères min.)"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                required
-                minLength={8}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-              />
-
-              {authError && <p className="text-[12px] text-[var(--red)]">{authError}</p>}
-              {authMsg && <p className="text-[12px] text-[var(--green)]">{authMsg}</p>}
-
-              <button
-                type="submit"
-                className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
-              >
-                <KeyRound className="h-4 w-4" />
-                {authMode === "register" ? "Créer mon compte sécurisé" : "Me connecter"}
-              </button>
             </form>
 
             <div className="apple-card space-y-2.5 p-4">

@@ -105,6 +105,8 @@ export interface UserProfile {
   is_admin?: boolean;
   passkey_enabled: boolean;
   mfa_enabled: boolean;
+  mfa_verified_at?: string | null;
+  mfa_backup_codes_count?: number;
   enabled_modules: {
     taxes: boolean;
     commitments: boolean;

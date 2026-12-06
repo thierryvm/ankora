@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   LogIn,
   Minus,
@@ -140,8 +142,33 @@ export function LandingAndAuth({
   const [showPwd, setShowPwd] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [pending2fa, setPending2fa] = useState<{ challengeToken: string; email: string } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const otpInputRef = useRef<HTMLInputElement>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [vvBox, setVvBox] = useState<{ top: number; height: number } | null>(null);
+
+  // Focus automatique sur le champ 2FA lors du passage à l'étape 2
+  useEffect(() => {
+    if (pending2fa) {
+      const id = window.setTimeout(() => otpInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [pending2fa, useBackupCode]);
+
+  // Fermeture au clavier (Échap) conforme accessibilité modale
+  useEffect(() => {
+    if (!authModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAuthModal(null);
+        setPending2fa(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [authModal]);
 
   // Sur iOS Safari / PWA, le clavier ne réduit pas toujours le viewport fixe :
   // on cale la modale directement sur window.visualViewport pour qu'elle reste 100 % visible au-dessus du clavier.
@@ -232,12 +259,61 @@ export function LandingAndAuth({
 
   const openAuth = (mode: "login" | "register") => {
     setAuthError(null);
+    setPending2fa(null);
+    setTotpCode("");
+    setUseBackupCode(false);
     setAuthModal(mode);
+  };
+
+  const closeAuth = () => {
+    setAuthModal(null);
+    setPending2fa(null);
+    setTotpCode("");
+    setUseBackupCode(false);
+    setAuthError(null);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authModal) return;
+
+    // Étape 2 : vérification du code 2FA (TOTP 6 chiffres ou code de secours)
+    if (pending2fa) {
+      const cleanCode = totpCode.trim();
+      if (cleanCode.length < 6) {
+        setAuthError(
+          useBackupCode
+            ? "Saisissez un code de secours valide (ex. A7K9-M4P2)."
+            : "Saisissez les 6 chiffres affichés dans votre application."
+        );
+        return;
+      }
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        const res = await fetch("/api/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "verify_2fa",
+            challengeToken: pending2fa.challengeToken,
+            code: cleanCode,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAuthError(json.error || "Code de vérification invalide.");
+          return;
+        }
+        window.location.href = "/";
+      } catch {
+        setAuthError("Erreur réseau. Vérifiez votre connexion.");
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
     if (authModal === "register" && !registerPasswordOk) {
       setAuthError("Le mot de passe doit contenir au moins 8 caractères, 1 majuscule et 1 chiffre.");
       return;
@@ -257,6 +333,15 @@ export function LandingAndAuth({
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setAuthError(json.error || "Impossible de se connecter.");
+        return;
+      }
+      if (json.requires2fa && json.challengeToken) {
+        setPending2fa({
+          challengeToken: String(json.challengeToken),
+          email: String(json.email || email.trim()),
+        });
+        setTotpCode("");
+        setUseBackupCode(false);
         return;
       }
       window.location.href = "/";
@@ -942,182 +1027,293 @@ export function LandingAndAuth({
               : undefined
           }
           className="fixed inset-x-0 top-0 z-50 flex h-dvh items-start justify-center overflow-y-auto bg-black/80 px-3 pb-6 pt-4 backdrop-blur-md sm:inset-0 sm:h-auto sm:items-center sm:p-4"
-          onClick={() => setAuthModal(null)}
+          onClick={closeAuth}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ankora-auth-modal-title"
             className="apple-sheet animate-sheet my-auto w-full max-w-md rounded-[26px] p-4 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)]" />
+                {pending2fa ? (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--green-soft)] text-[var(--green)]">
+                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                ) : (
+                  <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)]" />
+                )}
                 <div>
-                  <h3 className="text-[18px] font-bold tracking-tight">
-                    {authModal === "login" ? "Connexion à Ankora" : "Créer mon espace privé"}
+                  <h3 id="ankora-auth-modal-title" className="text-[18px] font-bold tracking-tight">
+                    {pending2fa
+                      ? "Vérification en 2 étapes"
+                      : authModal === "login"
+                        ? "Connexion à Ankora"
+                        : "Créer mon espace privé"}
                   </h3>
                   <p className="text-[11.5px] text-[var(--text-secondary)]">
-                    {authModal === "login"
-                      ? "Accédez à vos comptes et opérations isolés"
-                      : "Espace 100 % vierge et privé · 0 carte requise"}
+                    {pending2fa
+                      ? pending2fa.email
+                      : authModal === "login"
+                        ? "Accédez à vos comptes et opérations isolés"
+                        : "Espace 100 % vierge et privé · 0 carte requise"}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAuthModal(null)}
+                onClick={closeAuth}
                 aria-label="Fermer"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="apple-segmented mt-3 grid grid-cols-2 text-[12.5px] font-semibold sm:mt-4">
-              <button
-                type="button"
-                onClick={() => openAuth("login")}
-                className={`rounded-[12px] py-2 transition ${
-                  authModal === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                }`}
-              >
-                Se connecter
-              </button>
-              <button
-                type="button"
-                onClick={() => openAuth("register")}
-                className={`rounded-[12px] py-2 transition ${
-                  authModal === "register"
-                    ? "apple-segmented-active"
-                    : "text-[var(--text-secondary)]"
-                }`}
-              >
-                Créer un compte
-              </button>
-            </div>
-
-            <form onSubmit={handleAuthSubmit} className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3.5">
-              {authModal === "register" && (
-                <div className="space-y-1">
-                  <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                    Prénom ou nom d&apos;affichage
+            {pending2fa ? (
+              <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3.5">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="ankora-login-2fa-code"
+                    className="block text-[12.5px] font-semibold text-[var(--text-secondary)]"
+                  >
+                    {useBackupCode
+                      ? "Code de secours à usage unique"
+                      : "Code à 6 chiffres (Dashlane, Authenticator, Apple…)"}
                   </label>
                   <input
+                    ref={otpInputRef}
+                    id="ankora-login-2fa-code"
+                    name="totp_code"
                     type="text"
+                    inputMode={useBackupCode ? "text" : "numeric"}
+                    autoComplete="one-time-code"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Ex. Marie, Lucas..."
-                    className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                    aria-required="true"
+                    aria-invalid={Boolean(authError)}
+                    aria-describedby={authError ? "ankora-auth-2fa-error" : undefined}
+                    value={totpCode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTotpCode(
+                        useBackupCode
+                          ? val.toUpperCase().slice(0, 12)
+                          : val.replace(/[^\d\s]/g, "").slice(0, 7)
+                      );
+                    }}
+                    placeholder={useBackupCode ? "A7K9-M4P2" : "000 000"}
+                    className="apple-input w-full px-3.5 py-3 text-center font-mono text-[22px] font-bold tracking-[0.28em] tabular-nums"
                   />
                 </div>
-              )}
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="ankora-auth-email"
-                  className="text-[12px] font-semibold text-[var(--text-secondary)]"
-                >
-                  Adresse e-mail
-                </label>
-                <input
-                  id="ankora-auth-email"
-                  name="email"
-                  type="email"
-                  required
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  autoComplete={authModal === "login" ? "username" : "email"}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="vous@exemple.be"
-                  className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="ankora-auth-password"
-                  className="text-[12px] font-semibold text-[var(--text-secondary)]"
-                >
-                  Mot de passe
-                </label>
-                <div className="relative">
-                  <input
-                    id="ankora-auth-password"
-                    name="password"
-                    type={showPwd ? "text" : "password"}
-                    required
-                    minLength={authModal === "register" ? 8 : 1}
-                    autoComplete={authModal === "login" ? "current-password" : "new-password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      authModal === "register"
-                        ? "Min. 8 car., 1 majuscule, 1 chiffre"
-                        : "Votre mot de passe"
-                    }
-                    className="apple-input w-full px-3.5 py-2.5 pr-10 text-[16px] sm:text-[14px]"
-                  />
+                <div className="flex items-center justify-between text-[12px]">
                   <button
                     type="button"
-                    onClick={() => setShowPwd((v) => !v)}
-                    aria-label="Afficher ou masquer le mot de passe"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    onClick={() => {
+                      setPending2fa(null);
+                      setTotpCode("");
+                      setAuthError(null);
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)] hover:text-white"
                   >
-                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Retour
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseBackupCode((v) => !v);
+                      setTotpCode("");
+                      setAuthError(null);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-teal-300 hover:underline"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    {useBackupCode ? "Utiliser le code à 6 chiffres" : "Utiliser un code de secours"}
                   </button>
                 </div>
 
-                {/* Alerte espace accidentel (copier-coller) */}
-                {hasEdgeSpace && (
-                  <p className="flex items-center gap-1.5 rounded-[10px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--gold)]">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    Espace détecté au début ou à la fin — il sera ignoré automatiquement.
+                {authError && (
+                  <p
+                    id="ankora-auth-2fa-error"
+                    role="alert"
+                    className="rounded-[12px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]"
+                  >
+                    {authError}
                   </p>
                 )}
 
-                {/* Règles de sécurité en temps réel lors de l'inscription */}
-                {authModal === "register" && (
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px]">
-                    {[
-                      { ok: ruleLen, label: "8+ caractères" },
-                      { ok: ruleUpper, label: "1 majuscule" },
-                      { ok: ruleDigit, label: "1 chiffre" },
-                    ].map((r) => (
-                      <span
-                        key={r.label}
-                        className={`inline-flex items-center gap-1 font-medium transition ${
-                          r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
-                        }`}
+                <button
+                  type="submit"
+                  disabled={authLoading || totpCode.trim().length < 6}
+                  className="apple-btn-primary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
+                >
+                  {authLoading ? "Vérification..." : "Vérifier et ouvrir Ankora"}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="apple-segmented mt-3 grid grid-cols-2 text-[12.5px] font-semibold sm:mt-4">
+                  <button
+                    type="button"
+                    onClick={() => openAuth("login")}
+                    className={`rounded-[12px] py-2 transition ${
+                      authModal === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    Se connecter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuth("register")}
+                    className={`rounded-[12px] py-2 transition ${
+                      authModal === "register"
+                        ? "apple-segmented-active"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    Créer un compte
+                  </button>
+                </div>
+
+                <form onSubmit={handleAuthSubmit} className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3.5">
+                  {authModal === "register" && (
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="ankora-auth-displayname"
+                        className="text-[12px] font-semibold text-[var(--text-secondary)]"
                       >
-                        <CheckCircle2 className="h-3 w-3" />
-                        {r.label}
-                      </span>
-                    ))}
+                        Prénom ou nom d&apos;affichage
+                      </label>
+                      <input
+                        id="ankora-auth-displayname"
+                        type="text"
+                        required
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder="Ex. Marie, Lucas..."
+                        className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="ankora-auth-email"
+                      className="text-[12px] font-semibold text-[var(--text-secondary)]"
+                    >
+                      Adresse e-mail
+                    </label>
+                    <input
+                      id="ankora-auth-email"
+                      name="email"
+                      type="email"
+                      required
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      autoComplete={authModal === "login" ? "username" : "email"}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="vous@exemple.be"
+                      className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
+                    />
                   </div>
-                )}
-              </div>
 
-              {authError && (
-                <p className="rounded-[12px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]">
-                  {authError}
-                </p>
-              )}
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="ankora-auth-password"
+                      className="text-[12px] font-semibold text-[var(--text-secondary)]"
+                    >
+                      Mot de passe
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="ankora-auth-password"
+                        name="password"
+                        type={showPwd ? "text" : "password"}
+                        required
+                        minLength={authModal === "register" ? 8 : 1}
+                        autoComplete={authModal === "login" ? "current-password" : "new-password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={
+                          authModal === "register"
+                            ? "Min. 8 car., 1 majuscule, 1 chiffre"
+                            : "Votre mot de passe"
+                        }
+                        className="apple-input w-full px-3.5 py-2.5 pr-10 text-[16px] sm:text-[14px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPwd((v) => !v)}
+                        aria-label="Afficher ou masquer le mot de passe"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
 
-              <button
-                type="submit"
-                disabled={authLoading || (authModal === "register" && !registerPasswordOk)}
-                className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
-              >
-                {authLoading
-                  ? "Connexion en cours..."
-                  : authModal === "login"
-                    ? "Ouvrir mon espace Ankora"
-                    : "Créer mon espace privé"}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </form>
+                    {/* Alerte espace accidentel (copier-coller) */}
+                    {hasEdgeSpace && (
+                      <p className="flex items-center gap-1.5 rounded-[10px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--gold)]">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        Espace détecté au début ou à la fin — il sera ignoré automatiquement.
+                      </p>
+                    )}
+
+                    {/* Règles de sécurité en temps réel lors de l'inscription */}
+                    {authModal === "register" && (
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px]">
+                        {[
+                          { ok: ruleLen, label: "8+ caractères" },
+                          { ok: ruleUpper, label: "1 majuscule" },
+                          { ok: ruleDigit, label: "1 chiffre" },
+                        ].map((r) => (
+                          <span
+                            key={r.label}
+                            className={`inline-flex items-center gap-1 font-medium transition ${
+                              r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            {r.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {authError && (
+                    <p
+                      role="alert"
+                      className="rounded-[12px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]"
+                    >
+                      {authError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authLoading || (authModal === "register" && !registerPasswordOk)}
+                    className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
+                  >
+                    {authLoading
+                      ? "Connexion en cours..."
+                      : authModal === "login"
+                        ? "Ouvrir mon espace Ankora"
+                        : "Créer mon espace privé"}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </form>
+              </>
+            )}
 
             <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-[var(--text-muted)]">
               <Lock className="h-3 w-3 text-teal-400" />

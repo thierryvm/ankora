@@ -763,12 +763,41 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           await mutate("/api/auth", "POST", { action: "update_profile", ...patch });
         }}
         onAuthAction={async (payload) => {
-          const res = await mutate("/api/auth", "POST", payload);
-          if (res.ok && (payload.action === "logout" || payload.action === "login" || payload.action === "register")) {
-            window.location.href = "/";
+          try {
+            const res = await fetch("/api/auth", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const errMsg = (json.error as string) || "Erreur d'authentification";
+              setErrorToast(errMsg);
+              return { error: errMsg };
+            }
+            if (json.requires2fa && json.challengeToken) {
+              return {
+                requires2fa: true,
+                challengeToken: String(json.challengeToken),
+                email: typeof json.email === "string" ? json.email : undefined,
+              };
+            }
+            if (
+              payload.action === "logout" ||
+              payload.action === "login" ||
+              payload.action === "register" ||
+              payload.action === "verify_2fa"
+            ) {
+              window.location.href = "/";
+            }
+            return {};
+          } catch {
+            const offlineMsg = "Connexion au serveur impossible. Rechargez la page ou réessayez.";
+            setErrorToast(offlineMsg);
+            return { error: offlineMsg };
           }
-          return res.ok ? {} : { error: res.error };
         }}
+        onBootstrapUpdated={(next) => setData(next)}
         onCreateAccount={async (payload) => {
           await mutate("/api/accounts", "POST", payload);
         }}

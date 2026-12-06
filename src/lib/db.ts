@@ -111,6 +111,13 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 
 function mapUserRow(u: Record<string, unknown>): UserProfile {
   const email = String(u.email || "");
+  const backupCodes = Array.isArray(u.totp_backup_codes) ? u.totp_backup_codes : [];
+  const verifiedAt =
+    u.totp_verified_at instanceof Date
+      ? u.totp_verified_at.toISOString()
+      : u.totp_verified_at
+        ? String(u.totp_verified_at)
+        : null;
   return {
     id: String(u.id),
     email,
@@ -118,6 +125,8 @@ function mapUserRow(u: Record<string, unknown>): UserProfile {
     is_admin: Boolean(u.is_admin) || isAdminEmail(email),
     passkey_enabled: Boolean(u.passkey_enabled),
     mfa_enabled: Boolean(u.mfa_enabled),
+    mfa_verified_at: verifiedAt,
+    mfa_backup_codes_count: backupCodes.length,
     enabled_modules: (u.enabled_modules as UserProfile["enabled_modules"]) ?? {
       taxes: true,
       commitments: true,
@@ -132,6 +141,11 @@ export async function ensureFeatureTables(): Promise<void> {
   const pool = getPool();
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_encrypted TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_secret_encrypted TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMPTZ;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_backup_codes JSONB NOT NULL DEFAULT '[]'::jsonb;
 
     CREATE TABLE IF NOT EXISTS category_budgets (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -294,7 +308,7 @@ export async function getAuthenticatedUser(): Promise<UserProfile | null> {
 
   const hashedToken = hashSessionToken(token);
   const sessRes = await getPool().query(
-    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
+    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules
      FROM user_sessions s
      JOIN users u ON u.id = s.user_id
      WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
@@ -360,7 +374,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
   let user: UserProfile | null = null;
   if (overrideUserId) {
     const uRes = await pool.query(
-      `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules
+      `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, totp_verified_at, totp_backup_codes, enabled_modules
        FROM users WHERE id = $1 LIMIT 1`,
       [overrideUserId]
     );
