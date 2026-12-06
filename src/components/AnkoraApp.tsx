@@ -7,7 +7,6 @@ import {
   Wallet,
   Landmark,
   Plus,
-  Anchor,
   CheckCircle2,
   RotateCcw,
   HelpCircle,
@@ -15,6 +14,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
+import { AnkoraLogoMark } from "./AnkoraLogo";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import {
@@ -221,9 +221,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               aria-label="Retour à l'accueil Ankora"
               className="flex w-full items-center gap-3 rounded-[16px] px-2 py-1 text-left transition hover:bg-[var(--bg-control)] active:scale-[0.99]"
             >
-              <span className="apple-btn-primary flex h-10 w-10 items-center justify-center rounded-[14px]">
-                <Anchor className="h-5 w-5" />
-              </span>
+              <AnkoraLogoMark className="h-10 w-10 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)]" />
               <div>
                 <p className="text-[18px] font-bold tracking-tight">{data.settings.app_name}</p>
                 <p className="text-[11px] font-medium text-[var(--text-secondary)]">
@@ -319,9 +317,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 aria-label="Retour à l'accueil Ankora"
                 className="flex items-center gap-3 rounded-[14px] text-left transition active:scale-[0.98]"
               >
-                <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] lg:hidden">
-                  <Anchor className="h-4.5 w-4.5" />
-                </span>
+                <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_4px_12px_rgba(20,184,166,0.35)] lg:hidden" />
                 <div>
                   <h1 className="text-[20px] font-bold leading-tight tracking-tight">
                     {activeTab === "overview"
