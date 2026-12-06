@@ -137,10 +137,10 @@ export async function POST(request: Request) {
              totp_pending_secret_encrypted = NULL,
              mfa_enabled = TRUE,
              totp_verified_at = NOW(),
-             totp_last_used_step = $2,
-             totp_backup_codes = $3::jsonb
-         WHERE id = $4`,
-        [encryptedPending, check.step, JSON.stringify(hashedCodes), auth.user.id]
+             totp_last_used_step = NULL,
+             totp_backup_codes = $2::jsonb
+         WHERE id = $3`,
+        [encryptedPending, JSON.stringify(hashedCodes), auth.user.id]
       );
 
       const bootstrap = await loadBootstrapData(auth.user.id);

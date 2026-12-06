@@ -109,8 +109,8 @@ export function computeTotpAtStep(secret: string, step: number): string {
 }
 
 /**
- * Vérifie un code TOTP 6 chiffres avec tolérance de ±1 fenêtre de 30s (dérive d'horloge)
- * et protection anti-rejeu via lastUsedStep.
+ * Vérifie un code TOTP 6 chiffres avec tolérance de ±2 fenêtres de 30s (±60s de dérive d'horloge)
+ * et protection anti-rejeu sur le créneau exact déjà consommé (lastUsedStep).
  */
 export function verifyTotpCode(
   secret: string,
@@ -124,13 +124,13 @@ export function verifyTotpCode(
   const currentStep = Math.floor(nowMs / 1000 / TOTP_PERIOD_SECONDS);
   const providedBuf = Buffer.from(code, "utf8");
 
-  for (const drift of [-1, 0, 1]) {
+  for (const drift of [0, -1, 1, -2, 2]) {
     const step = currentStep + drift;
     if (step < 0) continue;
     const expected = computeTotpAtStep(secret, step);
     const expectedBuf = Buffer.from(expected, "utf8");
     if (expectedBuf.length === providedBuf.length && timingSafeEqual(expectedBuf, providedBuf)) {
-      if (typeof lastUsedStep === "number" && Number.isFinite(lastUsedStep) && step <= lastUsedStep) {
+      if (typeof lastUsedStep === "number" && Number.isFinite(lastUsedStep) && step === lastUsedStep) {
         return { ok: false };
       }
       return { ok: true, step };
