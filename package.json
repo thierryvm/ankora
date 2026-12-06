@@ -14,13 +14,13 @@
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "lucide-react": "^0.511.0",
-    "next": "^15.3.2",
+    "next": "^16.5.0",
     "pg": "^8.16.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "unpdf": "^2.2.3",
-    "zod": "^3.25.23"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.7",
