@@ -394,13 +394,20 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     category: payload.isProvision ? "Provisions & Épargne" : "Vie courante",
                     is_provision_transfer: payload.isProvision,
                     fund_all_provisions: payload.fundAllProvisions,
+                    repatriate_provision_id: payload.repatriateProvisionId ?? null,
                     notes: payload.notes,
                   });
                   return (res.meta as TransferResultMeta | null) ?? null;
                 }}
                 onUndoTransfer={async (meta) => {
                   if (!meta.transactionId) return;
-                  const qs = meta.fundAllProvisions ? "&unfund=1" : "";
+                  const qsParts: string[] = [];
+                  if (meta.fundAllProvisions) qsParts.push("unfund=1");
+                  if (meta.repatriateProvisionId && meta.repatriatedDeducted) {
+                    qsParts.push(`repat_id=${encodeURIComponent(meta.repatriateProvisionId)}`);
+                    qsParts.push(`repat_restore=${encodeURIComponent(String(meta.repatriatedDeducted))}`);
+                  }
+                  const qs = qsParts.length > 0 ? `&${qsParts.join("&")}` : "";
                   await mutate(
                     `/api/transactions?id=${encodeURIComponent(meta.transactionId)}${qs}`,
                     "DELETE"

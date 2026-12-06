@@ -18,6 +18,7 @@ const SingleTxSchema = z.object({
   occurred_on: z.string().optional(),
   is_provision_transfer: z.boolean().optional().default(false),
   fund_all_provisions: z.boolean().optional().default(false),
+  repatriate_provision_id: z.string().uuid().nullable().optional(),
   notes: z.string().max(300).optional().default(""),
 });
 
@@ -207,6 +208,7 @@ export async function POST(request: Request) {
     const occurredOn = body.occurred_on || todayBrusselsIso();
     const taxYear = body.tax_year ?? (Number(occurredOn.slice(0, 4)) || new Date().getFullYear());
     let createdTxId: string | null = null;
+    let repatriatedDeducted = 0;
 
     if (await isDatabaseReady()) {
       const client = await getPool().connect();
@@ -272,6 +274,19 @@ export async function POST(request: Request) {
             ]);
           }
         }
+        if (body.repatriate_provision_id) {
+          const provRes = await client.query(
+            "SELECT provisioned_so_far FROM recurring_items WHERE id = $1 AND kind = 'smoothed_provision'",
+            [body.repatriate_provision_id]
+          );
+          const curProv = Number(provRes.rows[0]?.provisioned_so_far ?? 0);
+          repatriatedDeducted = round2(Math.min(curProv, body.amount));
+          const nextProv = round2(Math.max(0, curProv - repatriatedDeducted));
+          await client.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
+            nextProv,
+            body.repatriate_provision_id,
+          ]);
+        }
         await client.query("COMMIT");
       } catch (txErr) {
         await client.query("ROLLBACK");
@@ -317,6 +332,17 @@ export async function POST(request: Request) {
           }
         }
       }
+      if (body.repatriate_provision_id) {
+        const provItem = store.recurringItems.find(
+          (i) => i.id === body.repatriate_provision_id && i.kind === "smoothed_provision"
+        );
+        if (provItem) {
+          repatriatedDeducted = round2(Math.min(provItem.provisioned_so_far, body.amount));
+          provItem.provisioned_so_far = round2(
+            Math.max(0, provItem.provisioned_so_far - repatriatedDeducted)
+          );
+        }
+      }
     }
 
     const payload = await loadBootstrapData();
@@ -326,6 +352,8 @@ export async function POST(request: Request) {
         type: "transaction_created",
         transactionId: createdTxId,
         fundAllProvisions: body.fund_all_provisions,
+        repatriateProvisionId: body.repatriate_provision_id ?? null,
+        repatriatedDeducted,
       },
     });
   } catch (err) {
@@ -518,6 +546,8 @@ export async function DELETE(request: Request) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     const unfundProvisions = searchParams.get("unfund") === "1";
+    const repatId = searchParams.get("repat_id");
+    const repatRestore = Number(searchParams.get("repat_restore") ?? "0");
     if (!id) {
       return NextResponse.json({ error: "ID manquant" }, { status: 400 });
     }
@@ -565,6 +595,12 @@ export async function DELETE(request: Request) {
             ]);
           }
         }
+        if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
+          await pool.query(
+            "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2",
+            [repatRestore, repatId]
+          );
+        }
         await pool.query("DELETE FROM transactions WHERE id = $1", [id]);
       }
     } else {
@@ -587,6 +623,14 @@ export async function DELETE(request: Request) {
               const monthly = toMonthlyAmount(item.amount, item.frequency);
               item.provisioned_so_far = round2(Math.max(0, item.provisioned_so_far - monthly));
             }
+          }
+        }
+        if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
+          const provItem = store.recurringItems.find((i) => i.id === repatId);
+          if (provItem) {
+            provItem.provisioned_so_far = round2(
+              Math.min(provItem.amount, provItem.provisioned_so_far + repatRestore)
+            );
           }
         }
         store.transactions = store.transactions.filter((t) => t.id !== id);
