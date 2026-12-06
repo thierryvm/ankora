@@ -911,14 +911,14 @@ export function LandingAndAuth({
         </div>
       </footer>
 
-      {/* MODALE CONNEXION / INSCRIPTION — Apple Liquid Glass */}
+      {/* MODALE CONNEXION / INSCRIPTION — Apple Liquid Glass (ancrée en haut sur mobile pour rester au-dessus du clavier iOS) */}
       {authModal && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-md sm:items-center"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-12 pt-[max(52px,calc(env(safe-area-inset-top,0px)+24px))] backdrop-blur-md sm:items-center sm:p-4"
           onClick={() => setAuthModal(null)}
         >
           <div
-            className="apple-sheet animate-sheet w-full max-w-md rounded-[28px] p-6"
+            className="apple-sheet animate-sheet w-full max-w-md rounded-[28px] p-5 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -980,7 +980,7 @@ export function LandingAndAuth({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Ex. Marie, Lucas..."
-                    className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                    className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
                   />
                 </div>
               )}
@@ -996,7 +996,7 @@ export function LandingAndAuth({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="vous@exemple.be"
-                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                  className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
                 />
               </div>
 
@@ -1017,7 +1017,7 @@ export function LandingAndAuth({
                         ? "Min. 8 car., 1 majuscule, 1 chiffre"
                         : "Votre mot de passe"
                     }
-                    className="apple-input w-full px-3.5 py-2.5 pr-10 text-[14px]"
+                    className="apple-input w-full px-3.5 py-2.5 pr-10 text-[16px] sm:text-[14px]"
                   />
                   <button
                     type="button"

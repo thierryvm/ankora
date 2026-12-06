@@ -59,7 +59,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-4 safe-pb">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-36 pt-4 sm:pb-6 safe-pb">{children}</div>
       </div>
     </div>
   );
