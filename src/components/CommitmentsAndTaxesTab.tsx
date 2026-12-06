@@ -26,6 +26,7 @@ import {
   round2,
   TAX_CATEGORIES,
 } from "@/lib/budget";
+import { buildTaxSummaryPdf } from "@/lib/tax-pdf";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
 export interface UndoInstallmentMeta {
@@ -134,6 +135,7 @@ export function CommitmentsAndTaxesTab({
 }: CommitmentsAndTaxesTabProps) {
   const [section, setSection] = useState<"commitments" | "taxes">("commitments");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
+  const [pdfFeedback, setPdfFeedback] = useState(false);
   const [undoBanner, setUndoBanner] = useState<UndoInstallmentMeta | null>(null);
 
   // Édition rapide d'un engagement
@@ -445,6 +447,48 @@ export function CommitmentsAndTaxesTab({
     URL.revokeObjectURL(url);
   };
 
+  const exportTaxPdf = () => {
+    const pdfBytes = buildTaxSummaryPdf({
+      year: taxYear,
+      grandTotal: taxData.grandTotal,
+      userName: data.user?.display_name,
+      categories: taxData.byCat.map(({ meta, items, total }) => ({
+        code: meta.code,
+        label: meta.label,
+        taxOnWebCode: meta.taxOnWebCode,
+        total,
+        count: items.length,
+        deductibleNote:
+          meta.code === "pension_alimentaire" && total > 0
+            ? `Déductible ${taxYear} (${Math.round(getAlimonyDeductibleRate(taxYear) * 100)} % SPF) : ${formatEur(round2(total * getAlimonyDeductibleRate(taxYear)))}`
+            : null,
+      })),
+      entries: taxData.yearTxs.map((tx) => {
+        const meta = TAX_CATEGORIES.find((c) => c.code === tx.tax_category);
+        return {
+          occurred_on: tx.occurred_on,
+          title: tx.title,
+          taxOnWebCode: meta?.taxOnWebCode ?? "",
+          categoryLabel: meta?.label ?? tx.tax_category,
+          receiptLabel: tx.receipt_label,
+          amount: tx.amount,
+        };
+      }),
+    });
+
+    const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Ankora_Impots_Belgique_${taxYear}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    setPdfFeedback(true);
+    setTimeout(() => setPdfFeedback(false), 2600);
+  };
+
   return (
     <div className="space-y-5 pb-6">
       {/* Segmented Control haute lisibilité */}
@@ -752,10 +796,18 @@ export function CommitmentsAndTaxesTab({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="flex items-center justify-center gap-1.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
+                onClick={exportTaxPdf}
+                className="flex items-center justify-center gap-1.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.98]"
               >
-                <Printer className="h-4 w-4" /> PDF
+                {pdfFeedback ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-[var(--green)]" /> PDF prêt ✓
+                  </>
+                ) : (
+                  <>
+                    <Printer className="h-4 w-4 text-[var(--brand-strong)]" /> PDF
+                  </>
+                )}
               </button>
             </div>
           </section>
