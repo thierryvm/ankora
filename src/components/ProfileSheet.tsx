@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ShieldCheck,
-  Fingerprint,
   KeyRound,
   Moon,
   Sun,
@@ -36,6 +35,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { PasskeySetupCard } from "./PasskeySetupCard";
 import { TwoFactorSetupCard } from "./TwoFactorSetupCard";
 import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
@@ -1219,24 +1219,11 @@ export function ProfileSheet({
         {subTab === "security" && (
           <div className="space-y-4">
             <div className="apple-card space-y-3 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
-                    <Fingerprint className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
-                      Clé d&apos;accès (Passkey)
-                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
-                        Bientôt
-                      </span>
-                    </p>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
-                      Connexion biométrique Face ID / Touch ID
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <PasskeySetupCard
+                user={data.user}
+                onBootstrapUpdated={(next) => onBootstrapUpdated?.(next)}
+                onNotify={flashSaved}
+              />
 
               <TwoFactorSetupCard
                 user={data.user}

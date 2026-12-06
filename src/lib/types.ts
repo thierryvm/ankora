@@ -104,6 +104,7 @@ export interface UserProfile {
   display_name: string;
   is_admin?: boolean;
   passkey_enabled: boolean;
+  passkey_count?: number;
   mfa_enabled: boolean;
   mfa_verified_at?: string | null;
   mfa_backup_codes_count?: number;

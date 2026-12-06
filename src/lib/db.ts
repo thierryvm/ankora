@@ -123,7 +123,8 @@ function mapUserRow(u: Record<string, unknown>): UserProfile {
     email,
     display_name: String(u.display_name || "Utilisateur"),
     is_admin: Boolean(u.is_admin) || isAdminEmail(email),
-    passkey_enabled: Boolean(u.passkey_enabled),
+    passkey_enabled: Boolean(u.passkey_enabled) || Number(u.passkey_count ?? 0) > 0,
+    passkey_count: Number(u.passkey_count ?? 0),
     mfa_enabled: Boolean(u.mfa_enabled),
     mfa_verified_at: verifiedAt,
     mfa_backup_codes_count: backupCodes.length,
@@ -146,6 +147,19 @@ export async function ensureFeatureTables(): Promise<void> {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMPTZ;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_backup_codes JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+    CREATE TABLE IF NOT EXISTS user_passkeys (
+      id TEXT PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      public_key BYTEA NOT NULL,
+      counter BIGINT NOT NULL DEFAULT 0,
+      device_name TEXT NOT NULL DEFAULT 'Appareil',
+      transports JSONB NOT NULL DEFAULT '[]'::jsonb,
+      backed_up BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_used_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_passkeys_user_id ON user_passkeys(user_id);
 
     CREATE TABLE IF NOT EXISTS category_budgets (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -308,7 +322,8 @@ export async function getAuthenticatedUser(): Promise<UserProfile | null> {
 
   const hashedToken = hashSessionToken(token);
   const sessRes = await getPool().query(
-    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules
+    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
+            (SELECT COUNT(*)::int FROM user_passkeys pk WHERE pk.user_id = u.id) AS passkey_count
      FROM user_sessions s
      JOIN users u ON u.id = s.user_id
      WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
@@ -374,8 +389,9 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
   let user: UserProfile | null = null;
   if (overrideUserId) {
     const uRes = await pool.query(
-      `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, totp_verified_at, totp_backup_codes, enabled_modules
-       FROM users WHERE id = $1 LIMIT 1`,
+      `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
+              (SELECT COUNT(*)::int FROM user_passkeys pk WHERE pk.user_id = u.id) AS passkey_count
+       FROM users u WHERE u.id = $1 LIMIT 1`,
       [overrideUserId]
     );
     if (uRes.rows[0]) {
