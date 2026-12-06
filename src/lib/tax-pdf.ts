@@ -350,7 +350,7 @@ export function buildTaxSummaryPdf(payload: TaxPdfPayload): Uint8Array {
   current.push("0.28 0.34 0.42 rg");
   const checklistLines = [
     "• Vérifiez vos fiches officielles sur MyMinfin : 281.10 (salaires), 281.60 (épargne-pension/crédit), 281.61 (assurance-vie), 281.86 (garde).",
-    "• Calendrier SPF Belgique : fin avril (Proposition simplifiée) · mi-juillet (limite Tax-on-web) · mi-octobre/novembre (mandataire).",
+    "• Calendrier SPF Belgique : 30 juin (papier) · 15 juillet (Tax-on-web, 19 juil. en 2026) · 16 oct. (revenus spécifiques, 16 nov. en 2026).",
     "• Simulez toujours le calcul final via Tax-Calc sur MyMinfin avant de signer avec Itsme ou votre carte eID.",
     "• Rappel réformes : assurance protection juridique, borne de recharge domicile et titres-services Flandre ne sont plus déductibles.",
   ];
