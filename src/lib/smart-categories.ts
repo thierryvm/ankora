@@ -67,6 +67,16 @@ export const SMART_CATEGORIES: SmartCategory[] = [
     ],
   },
   {
+    id: "Abonnements IA",
+    label: "Abonnements IA",
+    color: "#a78bfa",
+    emoji: "🤖",
+    keywords: [
+      "claude", "anthropic", "openai", "chatgpt", "cursor", "gemini", "openrouter",
+      "moonshot", "mammouth", "perplexity", "midjourney", "copilot", "mistral", "groq", "ia",
+    ],
+  },
+  {
     id: "Télécom & Abos",
     label: "Télécom & Abonnements",
     color: "#0a84ff",
@@ -190,6 +200,13 @@ export const FREQUENT_MERCHANTS: FrequentMerchant[] = [
   { name: "Quick", category: "Restos & Sorties", emoji: "🍔", country: "BE" },
   { name: "Restaurant", category: "Restos & Sorties", emoji: "🍽️", country: "BE" },
   { name: "Café / Bar", category: "Restos & Sorties", emoji: "☕", country: "BE" },
+
+  // Abonnements & Outils IA (optionnels / flexibles)
+  { name: "Anthropic Claude", category: "Abonnements IA", emoji: "🤖" },
+  { name: "ChatGPT / OpenAI", category: "Abonnements IA", emoji: "🤖" },
+  { name: "Cursor AI", category: "Abonnements IA", emoji: "🤖" },
+  { name: "OpenRouter", category: "Abonnements IA", emoji: "🤖" },
+  { name: "Google AI / Gemini", category: "Abonnements IA", emoji: "🤖" },
 ];
 
 export function detectSmartCategory(text: string): SmartCategory | null {
