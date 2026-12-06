@@ -57,32 +57,20 @@ export function LandingPhonePreview() {
         className="ankora-halo-pulse pointer-events-none absolute -inset-8 rounded-full bg-[radial-gradient(circle_at_35%_25%,rgba(20,184,166,0.34),transparent_58%),radial-gradient(circle_at_75%_75%,rgba(10,132,255,0.26),transparent_56%)] blur-2xl"
       />
 
-      {/* Pilule flottante haut-droite (desktop) */}
-      <div className="ankora-float pointer-events-none absolute -right-10 top-12 z-20 hidden max-w-[215px] rounded-2xl border border-teal-400/30 bg-[#0d1218]/92 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl xl:block">
-        <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+      {/* Pilule d'alerte lissage ancrée proprement au-dessus du téléphone (zéro chevauchement) */}
+      <div className="relative z-10 mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-400/25 bg-[#0d1218]/92 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
             <BellRing className="h-3.5 w-3.5" />
           </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-white">Échéance dans 24 jours</p>
-            <p className="mt-0.5 text-[10.5px] leading-snug text-slate-300">
-              Taxe voiture <strong className="text-teal-300">350 €</strong> déjà prête en épargne.
-            </p>
-          </div>
+          <p className="truncate text-[11px] text-slate-200">
+            <strong className="text-white">J−24 · Taxe voiture :</strong>{" "}
+            <span className="text-teal-300 font-semibold">350 €</span> déjà prêts en épargne
+          </p>
         </div>
-      </div>
-
-      {/* Pilule flottante bas-gauche (desktop) */}
-      <div className="ankora-float-delayed pointer-events-none absolute -left-12 bottom-24 z-20 hidden rounded-2xl border border-emerald-400/25 bg-[#0d1218]/92 px-3.5 py-2.5 shadow-2xl backdrop-blur-xl xl:block">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
-            <ShieldCheck className="h-4 w-4" />
-          </span>
-          <div>
-            <p className="text-[11px] font-semibold text-white">0 connexion bancaire</p>
-            <p className="text-[10px] text-slate-400">IBAN chiffrés AES-256 · UE</p>
-          </div>
-        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
+          <ShieldCheck className="h-3 w-3" /> Privé
+        </span>
       </div>
 
       {/* Châssis iPhone Titane */}
