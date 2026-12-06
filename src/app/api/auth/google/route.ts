@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
-
-export const GOOGLE_PKCE_COOKIE = "ankora_google_pkce";
+import { GOOGLE_PKCE_COOKIE } from "@/lib/auth";
 
 function getPublicOrigin(request: NextRequest): string {
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();

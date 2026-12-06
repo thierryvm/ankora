@@ -1,6 +1,12 @@
 import { randomBytes } from "crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { createSessionToken, hashPassword, SESSION_COOKIE_NAME } from "@/lib/auth";
+import {
+  createSessionToken,
+  GOOGLE_PKCE_COOKIE,
+  hashPassword,
+  PENDING_2FA_COOKIE,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth";
 import { hashSessionToken } from "@/lib/crypto";
 import {
   ensureFeatureTables,
@@ -10,9 +16,6 @@ import {
   seedNewUserWorkspace,
 } from "@/lib/db";
 import { create2faChallengeToken } from "@/lib/totp";
-import { GOOGLE_PKCE_COOKIE } from "@/app/api/auth/google/route";
-
-export const PENDING_2FA_COOKIE = "ankora_2fa_pending";
 
 function getPublicOrigin(request: NextRequest): string {
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
