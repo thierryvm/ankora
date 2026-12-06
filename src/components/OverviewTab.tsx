@@ -20,6 +20,7 @@ import { BottomSheet } from "./BottomSheet";
 import { AnalyticsView } from "./AnalyticsView";
 import {
   computeAnnualProjection,
+  computeGoalMonthlyPace,
   computeMonthlySummary,
   computeSavingsGoalsPlan,
   computeUpcomingAlerts,
@@ -151,6 +152,7 @@ export function OverviewTab({
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
+  const [showSavingsBreakdown, setShowSavingsBreakdown] = useState(false);
 
   // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
   const activeTransferMetaByKey = useMemo(() => {
@@ -194,6 +196,18 @@ export function OverviewTab({
     () => computeSavingsGoalsPlan(data.savingsGoals ?? []),
     [data.savingsGoals]
   );
+
+  // Ventilation de l'épargne libre du mois entre projets datés et épargne libre restante
+  const savingsBreakdown = useMemo(() => {
+    const projectsBudget = round2(
+      Math.min(summary.recommendedFreeSavings, goalsPlan.totalMonthlyNeeded)
+    );
+    const remainingFree = round2(Math.max(0, summary.recommendedFreeSavings - projectsBudget));
+    const items = (data.savingsGoals ?? [])
+      .map((g) => ({ goal: g, pace: computeGoalMonthlyPace(g) }))
+      .filter((x) => x.pace.monthlyNeeded !== null && x.pace.monthlyNeeded > 0);
+    return { projectsBudget, remainingFree, items };
+  }, [summary.recommendedFreeSavings, goalsPlan.totalMonthlyNeeded, data.savingsGoals]);
 
   const mainAccount = data.accounts.find((a) => a.role === "main") ?? data.accounts[0];
   const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts[1];
@@ -739,14 +753,68 @@ export function OverviewTab({
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-[var(--text-secondary)] tabular-nums">
-                      Provisions ({formatEur(summary.monthlySmoothedProvisions)}) + Épargne libre (
-                      {formatEur(summary.recommendedFreeSavings)})
+                      {savingsBreakdown.projectsBudget > 0 ? (
+                        <>
+                          Provisions ({formatEur(summary.monthlySmoothedProvisions)}) · Projets (
+                          {formatEur(savingsBreakdown.projectsBudget)}) · Libre (
+                          {formatEur(savingsBreakdown.remainingFree)})
+                        </>
+                      ) : (
+                        <>
+                          Provisions ({formatEur(summary.monthlySmoothedProvisions)}) + Épargne libre (
+                          {formatEur(summary.recommendedFreeSavings)})
+                        </>
+                      )}
                     </p>
+                    {savingsBreakdown.items.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowSavingsBreakdown((v) => !v)}
+                        className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-strong)] transition hover:underline"
+                      >
+                        {showSavingsBreakdown ? "Masquer le détail" : "Voir le détail par projet"}
+                        <ChevronRight
+                          className={`h-3 w-3 transition-transform ${
+                            showSavingsBreakdown ? "rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+                    )}
                   </div>
                   <p className="display-figure shrink-0 text-[20px] font-bold text-[var(--green)]">
                     {formatEur(summary.recommendedTransferToSavings)}
                   </p>
                 </div>
+
+                {showSavingsBreakdown && savingsBreakdown.items.length > 0 && (
+                  <div className="mt-3 space-y-1.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2.5 text-[11.5px] tabular-nums">
+                    <div className="flex items-center justify-between text-[var(--text-secondary)]">
+                      <span>Provisions lissées (factures annuelles)</span>
+                      <strong className="text-[var(--text-primary)]">
+                        {formatEur(summary.monthlySmoothedProvisions)}
+                      </strong>
+                    </div>
+                    {savingsBreakdown.items.map(({ goal, pace }) => (
+                      <div
+                        key={goal.id}
+                        className="flex items-center justify-between text-[var(--text-secondary)]"
+                      >
+                        <span className="truncate pr-2">
+                          {goal.icon} {goal.title}
+                        </span>
+                        <strong className="shrink-0 text-[var(--brand-strong)]">
+                          {formatEur(pace.monthlyNeeded ?? 0)}
+                        </strong>
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-1.5 text-[var(--text-secondary)]">
+                      <span>Épargne libre restante (coussin)</span>
+                      <strong className="text-[var(--green)]">
+                        {formatEur(savingsBreakdown.remainingFree)}
+                      </strong>
+                    </div>
+                  </div>
+                )}
 
                 {activeTransferMetaByKey.savings ? (
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--green)]">
