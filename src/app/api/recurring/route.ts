@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { FREQUENCY_DIVISOR, round2, toMonthlyAmount } from "@/lib/budget";
+import { FREQUENCY_DIVISOR, round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
 import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
@@ -43,11 +43,28 @@ const PatchRecurringSchema = z.object({
   notes: z.string().max(300).optional(),
 });
 
+function normalizeIsoDate(raw: unknown): string | null {
+  if (!raw) return null;
+  if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+    const y = raw.getFullYear();
+    const m = String(raw.getMonth() + 1).padStart(2, "0");
+    const d = String(raw.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return null;
+}
+
 function advanceDueDate(isoDate: string | null, frequency: Frequency): string {
-  const base = isoDate ? new Date(isoDate) : new Date();
-  const valid = Number.isNaN(base.getTime()) ? new Date() : base;
-  valid.setMonth(valid.getMonth() + (FREQUENCY_DIVISOR[frequency] ?? 12));
-  return valid.toISOString().slice(0, 10);
+  const baseStr = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : todayBrusselsIso();
+  const [y, m, d] = baseStr.split("-").map(Number);
+  const step = FREQUENCY_DIVISOR[frequency] ?? 12;
+  const totalMonths = (m - 1) + step;
+  const targetY = y + Math.floor(totalMonths / 12);
+  const targetM = (totalMonths % 12) + 1;
+  const maxDay = new Date(targetY, targetM, 0).getDate();
+  const targetD = Math.min(d, maxDay);
+  return `${targetY}-${String(targetM).padStart(2, "0")}-${String(targetD).padStart(2, "0")}`;
 }
 
 export async function POST(request: Request) {
@@ -141,31 +158,46 @@ export async function PATCH(request: Request) {
           body.id,
         ]);
       } else if (body.action === "mark_paid") {
-        const prevDue = item.next_due_date ? String(item.next_due_date).slice(0, 10) : null;
+        const prevDue = normalizeIsoDate(item.next_due_date);
         const prevProvisioned = Number(item.provisioned_so_far);
         const nextDate = advanceDueDate(prevDue, item.frequency as Frequency);
-        await pool.query(
-          "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2",
-          [nextDate, body.id]
-        );
-        if (item.provision_account_id) {
-          await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-            Number(item.amount),
-            item.provision_account_id,
-          ]);
+        const targetAccId = item.provision_account_id ?? item.account_id;
+        const todayIso = todayBrusselsIso();
+        const client = await pool.connect();
+        let createdTxId: string | null = null;
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2",
+            [nextDate, body.id]
+          );
+          if (targetAccId) {
+            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+              Number(item.amount),
+              targetAccId,
+            ]);
+          }
+          const txIns = await client.query(
+            `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
+             VALUES ($1, $2, 'expense', $3, $4, $5, $6, 'Paiement échéance lissée')
+             RETURNING id`,
+            [
+              item.title,
+              Number(item.amount),
+              targetAccId,
+              item.category,
+              item.tax_category,
+              todayIso,
+            ]
+          );
+          createdTxId = txIns.rows[0]?.id ?? null;
+          await client.query("COMMIT");
+        } catch (txErr) {
+          await client.query("ROLLBACK");
+          throw txErr;
+        } finally {
+          client.release();
         }
-        const txIns = await pool.query(
-          `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
-           VALUES ($1, $2, 'expense', $3, $4, $5, CURRENT_DATE, 'Paiement échéance lissée')
-           RETURNING id`,
-          [
-            item.title,
-            Number(item.amount),
-            item.provision_account_id ?? item.account_id,
-            item.category,
-            item.tax_category,
-          ]
-        );
         const payload = await loadBootstrapData();
         return NextResponse.json({
           ...payload,
@@ -175,22 +207,33 @@ export async function PATCH(request: Request) {
             title: item.title,
             previousProvisioned: prevProvisioned,
             previousDueDate: prevDue,
-            createdTransactionId: txIns.rows[0]?.id ?? null,
+            createdTransactionId: createdTxId,
           },
         });
       } else if (body.action === "undo_mark_paid") {
-        await pool.query(
-          "UPDATE recurring_items SET provisioned_so_far = $1, next_due_date = $2 WHERE id = $3",
-          [body.restore_provisioned ?? 0, body.restore_due_date ?? null, body.id]
-        );
-        if (item.provision_account_id) {
-          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-            Number(item.amount),
-            item.provision_account_id,
-          ]);
-        }
-        if (body.undo_transaction_id) {
-          await pool.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
+        const targetAccId = item.provision_account_id ?? item.account_id;
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = $1, next_due_date = $2 WHERE id = $3",
+            [body.restore_provisioned ?? 0, normalizeIsoDate(body.restore_due_date), body.id]
+          );
+          if (targetAccId) {
+            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+              Number(item.amount),
+              targetAccId,
+            ]);
+          }
+          if (body.undo_transaction_id) {
+            await client.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
+          }
+          await client.query("COMMIT");
+        } catch (txErr) {
+          await client.query("ROLLBACK");
+          throw txErr;
+        } finally {
+          client.release();
         }
       } else {
         await pool.query(

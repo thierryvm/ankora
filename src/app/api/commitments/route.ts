@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { round2 } from "@/lib/budget";
+import { round2, todayBrusselsIso } from "@/lib/budget";
 import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
 
 const PhaseInputSchema = z.object({
@@ -185,9 +185,11 @@ export async function PATCH(request: Request) {
 
         let createdTxId: string | null = null;
         if (paidAmount > 0) {
+          const todayIso = todayBrusselsIso();
+          const todayYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
           const txIns = await pool.query(
             `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, tax_year, occurred_on, notes)
-             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, EXTRACT(YEAR FROM CURRENT_DATE)::int, CURRENT_DATE, $5)
+             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, $5, $6, $7)
              RETURNING id`,
             [
               totalInstallments > 0
@@ -196,6 +198,8 @@ export async function PATCH(request: Request) {
               paidAmount,
               commitment.account_id,
               commitment.tax_category,
+              todayYear,
+              todayIso,
               "Mensualité enregistrée depuis Ankora",
             ]
           );

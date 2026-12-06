@@ -29,9 +29,10 @@ export function createInitialFallbackState(): BootstrapPayload {
       app_name: "Ankora",
       currency: "EUR",
       theme: "dark",
-      savings_target_mode: "fixed",
+      savings_target_mode: "smart",
       savings_target_amount: 250,
       savings_target_percent: 10,
+      living_floor_amount: 600,
     },
     accounts: [
       {

@@ -17,7 +17,7 @@ import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { BankLogo } from "./BankLogos";
-import { formatEur, TAX_CATEGORIES } from "@/lib/budget";
+import { formatEur, getLocalIsoDate, TAX_CATEGORIES } from "@/lib/budget";
 import {
   detectSmartCategory,
   FREQUENT_MERCHANTS,
@@ -71,7 +71,7 @@ export function QuickExpenseSheet({
   const [accountId, setAccountId] = useState(defaultExpenseAccount);
   const [toAccountId, setToAccountId] = useState(defaultSavingsAccount);
   const [manualCategory, setManualCategory] = useState<string | null>(null);
-  const [occurredOn, setOccurredOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [occurredOn, setOccurredOn] = useState(() => getLocalIsoDate());
   const [notes, setNotes] = useState("");
   const [taxCategory, setTaxCategory] = useState<string>("");
   const [receiptLabel, setReceiptLabel] = useState("");
@@ -86,14 +86,17 @@ export function QuickExpenseSheet({
   useEffect(() => {
     if (open) {
       setErrorMsg(null);
-      if (!accountId && defaultExpenseAccount) {
+      setOccurredOn(getLocalIsoDate());
+      const hasAcc = accounts.some((a) => a.id === accountId);
+      if ((!accountId || !hasAcc) && defaultExpenseAccount) {
         setAccountId(kind === "expense" ? defaultExpenseAccount : defaultMainAccount);
       }
-      if (!toAccountId && defaultSavingsAccount) {
+      const hasToAcc = accounts.some((a) => a.id === toAccountId);
+      if ((!toAccountId || !hasToAcc) && defaultSavingsAccount) {
         setToAccountId(defaultSavingsAccount);
       }
     }
-  }, [open, accountId, toAccountId, defaultExpenseAccount, defaultMainAccount, defaultSavingsAccount, kind]);
+  }, [open, accounts, accountId, toAccountId, defaultExpenseAccount, defaultMainAccount, defaultSavingsAccount, kind]);
 
   // Catégories disponibles : par défaut + toutes les catégories personnalisées apprises de l'historique
   const availableCategories = useMemo(() => {
@@ -194,7 +197,7 @@ export function QuickExpenseSheet({
     setNotes("");
     setTaxCategory("");
     setReceiptLabel("");
-    setOccurredOn(new Date().toISOString().slice(0, 10));
+    setOccurredOn(getLocalIsoDate());
     setErrorMsg(null);
   };
 

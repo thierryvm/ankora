@@ -28,9 +28,10 @@ CREATE TABLE IF NOT EXISTS app_settings (
   app_name TEXT NOT NULL DEFAULT 'Ankora',
   currency TEXT NOT NULL DEFAULT 'EUR',
   theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light')),
-  savings_target_mode TEXT NOT NULL DEFAULT 'fixed' CHECK (savings_target_mode IN ('fixed', 'percent')),
+  savings_target_mode TEXT NOT NULL DEFAULT 'smart' CHECK (savings_target_mode IN ('smart', 'fixed', 'percent')),
   savings_target_amount NUMERIC(12, 2) NOT NULL DEFAULT 250.00,
   savings_target_percent NUMERIC(5, 2) NOT NULL DEFAULT 10.00,
+  living_floor_amount NUMERIC(12, 2) NOT NULL DEFAULT 600.00,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -135,8 +136,8 @@ DECLARE
   com_spf  UUID := '22222222-2222-4222-8222-222222222201';
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM app_settings) THEN
-    INSERT INTO app_settings (app_name, currency, theme, savings_target_mode, savings_target_amount, savings_target_percent)
-    VALUES ('Ankora', 'EUR', 'dark', 'fixed', 250.00, 10.00);
+    INSERT INTO app_settings (app_name, currency, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
+    VALUES ('Ankora', 'EUR', 'dark', 'smart', 250.00, 10.00, 600.00);
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM accounts) THEN

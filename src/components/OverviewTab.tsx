@@ -47,6 +47,7 @@ interface OverviewTabProps {
   }) => Promise<TransferResultMeta | null>;
   onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
   onOpenQuickExpense: () => void;
+  onOpenSavingsSettings?: () => void;
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
 }
 
@@ -118,6 +119,7 @@ export function OverviewTab({
   onExecuteTransfer,
   onUndoTransfer,
   onOpenQuickExpense,
+  onOpenSavingsSettings,
   onNavigate,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
@@ -155,9 +157,16 @@ export function OverviewTab({
   const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts[1];
   const dailyAccount = data.accounts.find((a) => a.role === "daily") ?? data.accounts[2];
 
-  const incomeBase = Math.max(1, summary.monthlyIncome);
-  const committedPct = Math.round((summary.totalCommittedOutflows / incomeBase) * 100);
+  const committedPct =
+    summary.monthlyIncome > 0
+      ? Math.round((summary.totalCommittedOutflows / summary.monthlyIncome) * 100)
+      : 0;
   const recentExpenses = data.transactions.slice(0, 5);
+
+  const annualTotalFreeSavings = useMemo(
+    () => annualProjection.reduce((s, m) => s + m.freeSavings, 0),
+    [annualProjection]
+  );
 
   const maxAnnualLiving = useMemo(
     () => Math.max(1, ...annualProjection.map((m) => m.remainingForDaily)),
@@ -292,18 +301,21 @@ export function OverviewTab({
               </div>
 
               {/* Anneau de répartition Apple Activity */}
-              <div className="hidden sm:block">
+              <div className="hidden sm:flex sm:flex-col sm:items-center sm:gap-1.5">
                 <BudgetDonutRing
                   centerLabel="Engagé"
                   centerValue={`${committedPct}%`}
                   segments={[
                     { value: summary.monthlyFixedBills, color: "#94a3b8" },
                     { value: summary.monthlySmoothedProvisions, color: "#14b8a6" },
-                    { value: summary.monthlyCommitments, color: "#ffd60a" },
-                    { value: summary.recommendedFreeSavings, color: "#30d158" },
-                    { value: summary.recommendedTransferToDaily, color: "#0a84ff" },
+                    { value: summary.monthlyCommitments, color: "#eab308" },
+                    { value: summary.recommendedFreeSavings, color: "#34d399" },
+                    { value: summary.recommendedTransferToDaily, color: "#60a5fa" },
                   ]}
                 />
+                <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                  Fixes + lissage + SPF
+                </span>
               </div>
             </div>
 
@@ -495,6 +507,51 @@ export function OverviewTab({
                   Répartition prête depuis {mainAccount?.name ?? "votre compte principal"}
                 </p>
               </div>
+            </div>
+
+            <div className="mb-3.5 rounded-[18px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/35 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      summary.proactiveNextMonthTight ? "bg-[var(--gold)]" : "bg-[var(--green)]"
+                    }`}
+                  />
+                  <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    {summary.proactiveHeadline}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenSavingsSettings}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--brand)]/35 bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)] transition hover:border-[var(--brand)] active:scale-95"
+                >
+                  {data.settings.savings_target_mode === "smart"
+                    ? "Épargne intelligente"
+                    : data.settings.savings_target_mode === "percent"
+                      ? `Objectif ${data.settings.savings_target_percent} %`
+                      : `Objectif ${formatEur(data.settings.savings_target_amount)}`}
+                  {" · Régler"}
+                </button>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                Après vos charges & SPF, il reste{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {formatEur(summary.availableAfterCommitted)}
+                </strong>
+                . Vous pouvez mettre{" "}
+                <strong className="text-[var(--green)]">
+                  {formatEur(summary.recommendedFreeSavings)}
+                </strong>{" "}
+                de côté en sécurité et garder{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {formatEur(summary.recommendedTransferToDaily)}
+                </strong>{" "}
+                pour vivre.
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                {summary.proactiveDetail}
+              </p>
             </div>
 
             <div className="space-y-3">
@@ -733,7 +790,7 @@ export function OverviewTab({
               <div className="rounded-[16px] bg-[var(--bg-control)] p-3">
                 <p className="text-[11px] text-[var(--text-secondary)]">Épargne libre / an</p>
                 <p className="display-figure mt-1 text-[16px] font-bold text-[var(--blue)]">
-                  {formatEur(summary.recommendedFreeSavings * 12)}
+                  {formatEur(annualTotalFreeSavings)}
                 </p>
               </div>
             </div>

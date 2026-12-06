@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ShieldCheck,
   Fingerprint,
@@ -22,6 +22,9 @@ import {
   Download,
   FileText,
   ChevronRight,
+  Sparkles,
+  Cookie,
+  Globe,
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
@@ -29,20 +32,36 @@ import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
 import { BankLogo } from "./BankLogos";
 import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
-import { computeMonthlySummary, formatEur, round2 } from "@/lib/budget";
-import type { AccountRole, BootstrapPayload, CardNetwork, CardTier, ThemeMode } from "@/lib/types";
+import {
+  computeMonthlySummary,
+  computeRecommendedSavings,
+  DEFAULT_LIVING_FLOOR,
+  formatEur,
+  getLocalIsoDate,
+  round2,
+} from "@/lib/budget";
+import type {
+  AccountRole,
+  BootstrapPayload,
+  CardNetwork,
+  CardTier,
+  SavingsMode,
+  ThemeMode,
+} from "@/lib/types";
 
 interface ProfileSheetProps {
   open: boolean;
+  initialSubTab?: "profile" | "accounts" | "app" | "security";
   onClose: () => void;
   onOpenGuide?: () => void;
   data: BootstrapPayload;
   onUpdateSettings: (patch: {
     app_name?: string;
     theme?: ThemeMode;
-    savings_target_mode?: "fixed" | "percent";
+    savings_target_mode?: SavingsMode;
     savings_target_amount?: number;
     savings_target_percent?: number;
+    living_floor_amount?: number;
   }) => Promise<void>;
   onUpdateProfile: (patch: {
     display_name?: string;
@@ -126,6 +145,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
 
 export function ProfileSheet({
   open,
+  initialSubTab = "profile",
   onClose,
   onOpenGuide,
   data,
@@ -136,7 +156,7 @@ export function ProfileSheet({
   onUpdateAccount,
   onDeleteAccount,
 }: ProfileSheetProps) {
-  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security">("profile");
+  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security">(initialSubTab);
 
   // Profil
   const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
@@ -156,11 +176,34 @@ export function ProfileSheet({
 
   // App settings & simulateur d'épargne
   const [appName, setAppName] = useState(data.settings.app_name);
-  const [savingsMode, setSavingsMode] = useState<"fixed" | "percent">(
+  const [savingsMode, setSavingsMode] = useState<SavingsMode>(
     data.settings.savings_target_mode
   );
   const [savingsAmount, setSavingsAmount] = useState(data.settings.savings_target_amount);
   const [savingsPercent, setSavingsPercent] = useState(data.settings.savings_target_percent);
+  const [livingFloor, setLivingFloor] = useState(
+    Number.isFinite(data.settings.living_floor_amount)
+      ? data.settings.living_floor_amount
+      : DEFAULT_LIVING_FLOOR
+  );
+
+  // Resynchroniser l'onglet actif et les valeurs quand la fenêtre s'ouvre ou que les données changent
+  useEffect(() => {
+    if (open) {
+      setSubTab(initialSubTab);
+      setDisplayName(data.user?.display_name ?? "Thierry");
+      setEmail(data.user?.email ?? "thierry@ankora.be");
+      setAppName(data.settings.app_name);
+      setSavingsMode(data.settings.savings_target_mode);
+      setSavingsAmount(data.settings.savings_target_amount);
+      setSavingsPercent(data.settings.savings_target_percent);
+      setLivingFloor(
+        Number.isFinite(data.settings.living_floor_amount)
+          ? data.settings.living_floor_amount
+          : DEFAULT_LIVING_FLOOR
+      );
+    }
+  }, [open, initialSubTab, data.user, data.settings]);
 
   // Auth form
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
@@ -185,11 +228,23 @@ export function ProfileSheet({
   // Simulation en direct de l'objectif d'épargne
   const savingsPreview = useMemo(() => {
     const maxSafe = Math.max(0, summary.availableAfterCommitted);
+    const effective = computeRecommendedSavings(
+      {
+        savings_target_mode: savingsMode,
+        savings_target_amount: savingsAmount,
+        savings_target_percent: savingsPercent,
+        living_floor_amount: livingFloor,
+      },
+      summary.monthlyIncome,
+      summary.availableAfterCommitted,
+      summary.proactiveBufferAmount
+    );
     const planned =
-      savingsMode === "percent"
-        ? round2((summary.monthlyIncome * savingsPercent) / 100)
-        : round2(savingsAmount);
-    const effective = Math.min(planned, maxSafe);
+      savingsMode === "smart"
+        ? effective
+        : savingsMode === "percent"
+          ? round2((summary.monthlyIncome * savingsPercent) / 100)
+          : round2(savingsAmount);
     const livingLeft = round2(Math.max(0, maxSafe - effective));
     const rate = summary.monthlyIncome > 0 ? round2((effective / summary.monthlyIncome) * 100) : 0;
     return {
@@ -199,9 +254,9 @@ export function ProfileSheet({
       annualProjection: round2(effective * 12),
       livingLeft,
       rate,
-      exceedsBudget: planned > maxSafe,
+      exceedsBudget: savingsMode !== "smart" && planned > maxSafe,
     };
-  }, [summary, savingsMode, savingsAmount, savingsPercent]);
+  }, [summary, savingsMode, savingsAmount, savingsPercent, livingFloor]);
 
   const handleExportRgpdJson = () => {
     const safeExport = {
@@ -220,7 +275,7 @@ export function ProfileSheet({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Ankora_Export_RGPD_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `Ankora_Export_RGPD_${getLocalIsoDate()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     flashSaved("Export RGPD téléchargé (JSON)");
@@ -293,8 +348,9 @@ export function ProfileSheet({
       savings_target_mode: savingsMode,
       savings_target_amount: savingsAmount,
       savings_target_percent: savingsPercent,
+      living_floor_amount: livingFloor,
     });
-    flashSaved("Préférences & objectif d'épargne enregistrés");
+    flashSaved("Préférences & stratégie d'épargne enregistrées");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -690,7 +746,16 @@ export function ProfileSheet({
                 </div>
               </div>
 
-              <div className="apple-segmented grid grid-cols-2 text-[12px] font-semibold">
+              <div className="apple-segmented grid grid-cols-3 text-[11px] font-semibold sm:text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setSavingsMode("smart")}
+                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 transition ${
+                    savingsMode === "smart" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" /> Intelligent
+                </button>
                 <button
                   type="button"
                   onClick={() => setSavingsMode("fixed")}
@@ -698,7 +763,7 @@ export function ProfileSheet({
                     savingsMode === "fixed" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
                   }`}
                 >
-                  Montant fixe (€)
+                  Fixe (€)
                 </button>
                 <button
                   type="button"
@@ -707,12 +772,66 @@ export function ProfileSheet({
                     savingsMode === "percent" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
                   }`}
                 >
-                  % des rentrées
+                  % rentrées
                 </button>
               </div>
 
               {/* Raccourcis adaptés au mode choisi (zéro doublon € vs %) */}
-              {savingsMode === "fixed" ? (
+              {savingsMode === "smart" ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-[14px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/50 p-3 text-[12px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--brand-strong)]">
+                        Montant conseillé ce mois-ci
+                      </span>
+                      <strong className="text-[16px] tabular-nums text-[var(--green)]">
+                        {formatEur(savingsPreview.effective)}
+                      </strong>
+                    </div>
+                    <p className="mt-1 text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                      Ankora recommande 20 % de votre disponible après charges (
+                      {formatEur(summary.availableAfterCommitted)}) et anticipe les mois plus
+                      chargés, sans jamais toucher à votre plancher de vie courante.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[12px] tabular-nums">
+                      <span className="text-[var(--text-secondary)]">
+                        Plancher reste à vivre protégé
+                      </span>
+                      <strong className="text-[14px] text-[var(--text-primary)]">
+                        {formatEur(livingFloor)}
+                      </strong>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[11.5px] font-semibold">
+                      {[450, 600, 750].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setLivingFloor(val)}
+                          className={`rounded-[11px] border py-1.5 tabular-nums transition active:scale-95 ${
+                            livingFloor === val
+                              ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          Min. {val} €
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="range"
+                      min={250}
+                      max={1500}
+                      step={25}
+                      value={livingFloor}
+                      onChange={(e) => setLivingFloor(Number(e.target.value))}
+                      className="w-full accent-teal-500"
+                    />
+                  </div>
+                </div>
+              ) : savingsMode === "fixed" ? (
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
                     {[150, 250, 400].map((val) => (
@@ -856,9 +975,14 @@ export function ProfileSheet({
                     <Fingerprint className="h-5 w-5" />
                   </span>
                   <div>
-                    <p className="text-[14px] font-semibold">Clé d&apos;accès (Passkey)</p>
+                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+                      Clé d&apos;accès (Passkey)
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                        Supabase
+                      </span>
+                    </p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Face ID, Touch ID ou Windows Hello
+                      Préférence prête pour Face ID / Touch ID en production
                     </p>
                   </div>
                 </div>
@@ -875,9 +999,14 @@ export function ProfileSheet({
                     <ShieldCheck className="h-5 w-5" />
                   </span>
                   <div>
-                    <p className="text-[14px] font-semibold">Double authentification (2FA)</p>
+                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+                      Double authentification (2FA)
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                        Supabase
+                      </span>
+                    </p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Code à usage unique via application 2FA
+                      Préférence prête pour l&apos;activation TOTP en production
                     </p>
                   </div>
                 </div>
@@ -985,6 +1114,28 @@ export function ProfileSheet({
                 <span className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-[var(--brand-strong)]" />
                   Confidentialité, Sécurité & RGPD
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+              <Link
+                href="/cookies"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Cookie className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Politique de cookies (Zéro traceur)
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+              <Link
+                href="/bienvenue"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Aperçu de la page publique
                 </span>
                 <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
               </Link>

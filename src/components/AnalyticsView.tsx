@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   CheckCircle2,
@@ -8,15 +8,37 @@ import {
   TrendingUp,
   Scale,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
-import { computeMonthlySummary, formatEur, round2 } from "@/lib/budget";
+import { computeMonthlySummary, formatEur, getLocalYearMonth, round2 } from "@/lib/budget";
 import type { BootstrapPayload } from "@/lib/types";
 
 interface AnalyticsViewProps {
   data: BootstrapPayload;
 }
 
+/** Génère un chemin SVG fluide (Catmull-Rom → cubic Bézier) pour un rendu moderne façon Apple Stocks/Health. */
+function buildSmoothSplinePath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function AnalyticsView({ data }: AnalyticsViewProps) {
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+
   const summary = useMemo(
     () =>
       computeMonthlySummary(
@@ -27,6 +49,16 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
       ),
     [data]
   );
+
+  // Palette sobre et élégante (Apple Health / Linear muted)
+  const palette = {
+    sage: "#5eead4",       // vert d'eau doux
+    teal: "#2dd4bf",       // sarcelle apaisée
+    slateBlue: "#7aa2f7",  // bleu ardoise subtil
+    warmSand: "#d4a853",   // or mat discret
+    softCoral: "#e07a7a",  // corail feutré (jamais néon)
+    mutedSlate: "#94a3b8", // gris bleuté
+  };
 
   // Calcul du Score de Santé Financière (0..100) + points forts / alertes
   const health = useMemo(() => {
@@ -66,87 +98,143 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
     const strengths: string[] = [];
     const warnings: string[] = [];
 
-    if (savingsRatio >= 0.08) {
+    if (savingsRatio >= 0.06) {
       strengths.push(
-        `Épargne libre solide : ${Math.round(savingsRatio * 100)} % de vos rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
+        `Épargne libre équilibrée : ${Math.round(savingsRatio * 100)} % de vos rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
       );
     } else {
       warnings.push(
-        `Épargne libre basse (${Math.round(savingsRatio * 100)} %). L'idéal recommandé est d'atteindre 10 à 15 %.`
+        `Épargne libre modeste (${Math.round(savingsRatio * 100)} %). Repère confortable : 8 à 15 %.`
       );
     }
 
     if (summary.savingsFreePocket > 0) {
       strengths.push(
-        `Votre épargne libre (${formatEur(summary.savingsFreePocket)}) est bien protégée au-delà de vos provisions (${formatEur(summary.totalProvisionedReserve)}).`
+        `Épargne libre (${formatEur(summary.savingsFreePocket)}) protégée au-delà de vos provisions (${formatEur(summary.totalProvisionedReserve)}).`
       );
     } else {
       warnings.push(
-        `Votre compte épargne ne couvre pas encore l'ensemble des provisions déjà cumulées.`
+        `Le solde épargne ne couvre pas encore l'ensemble des provisions déjà cumulées.`
       );
     }
 
     if (fixedRatio > 0.55) {
       warnings.push(
-        `Charges fixes & lissage élevés : ${Math.round(fixedRatio * 100)} % de vos rentrées (repère idéal : ≤ 50 %).`
+        `Charges fixes & lissage à ${Math.round(fixedRatio * 100)} % des rentrées (repère idéal : ≤ 50 %).`
       );
     } else {
       strengths.push(
-        `Poids maîtrisé des charges fixes (${Math.round(fixedRatio * 100)} % de vos rentrées).`
+        `Poids maîtrisé des charges fixes et du lissage (${Math.round(fixedRatio * 100)} %).`
       );
     }
 
     if (summary.totalCommitmentsRemaining > 0) {
       warnings.push(
-        `Engagements en cours (SPF / crédits) : ${formatEur(summary.totalCommitmentsRemaining)} restants à solder ou renégocier.`
+        `Engagements en cours (SPF / crédits) : ${formatEur(summary.totalCommitmentsRemaining)} restants à suivre.`
       );
     } else {
       strengths.push("Aucun solde d'engagement ou de crédit restant.");
     }
 
     const label =
-      score >= 80 ? "Excellente santé" : score >= 65 ? "Équilibre sain" : "Vigilance conseillée";
-    const color = score >= 80 ? "#30d158" : score >= 65 ? "#2dd4bf" : "#ffd60a";
+      score >= 80 ? "Excellente santé" : score >= 65 ? "Équilibre serein" : "Vigilance douce";
+    const accent =
+      score >= 80 ? palette.sage : score >= 65 ? palette.slateBlue : palette.warmSand;
 
-    return { score, label, color, strengths, warnings, fixedRatio, commitRatio, savingsRatio };
-  }, [summary, data.recurringItems]);
+    return { score, label, accent, strengths, warnings, fixedRatio, commitRatio, savingsRatio };
+  }, [summary, data.recurringItems, palette.sage, palette.slateBlue, palette.warmSand]);
 
-  // Courbe de vélocité des dépenses du mois en cours (à la Copilot Money)
+  // Courbe moderne de vélocité des dépenses du mois (courbe lissée + dégradé + point interactif)
   const velocity = useMemo(() => {
     const now = new Date();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const today = Math.min(daysInMonth, now.getDate());
-    const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const currentYm = getLocalYearMonth(now);
 
     const monthExpenses = data.transactions.filter(
       (t) => t.kind === "expense" && t.occurred_on.startsWith(currentYm)
     );
 
-    const budgetTarget = Math.max(100, summary.recommendedTransferToDaily + summary.monthlyFixedBills);
-    const dailyCumulative: number[] = [];
+    const budgetTarget = Math.max(
+      100,
+      round2(
+        summary.recommendedTransferToDaily +
+          summary.monthlyFixedBills +
+          summary.monthlyCommitments
+      )
+    );
+
+    const chartLeft = 10;
+    const chartRight = 350;
+    const chartTop = 16;
+    const chartBottom = 136;
+    const chartWidth = chartRight - chartLeft;
+    const chartHeight = chartBottom - chartTop;
+
+    const dailyPoints: {
+      day: number;
+      daySpent: number;
+      cumulative: number;
+      expected: number;
+    }[] = [];
+
     let running = 0;
     for (let d = 1; d <= today; d++) {
       const dayStr = `${currentYm}-${String(d).padStart(2, "0")}`;
-      const daySum = monthExpenses
-        .filter((t) => t.occurred_on === dayStr)
-        .reduce((s, t) => s + t.amount, 0);
+      const daySum = round2(
+        monthExpenses
+          .filter((t) => t.occurred_on === dayStr)
+          .reduce((s, t) => s + t.amount, 0)
+      );
       running = round2(running + daySum);
-      dailyCumulative.push(running);
+      dailyPoints.push({
+        day: d,
+        daySpent: daySum,
+        cumulative: running,
+        expected: round2((budgetTarget / daysInMonth) * d),
+      });
     }
 
     const expectedToday = round2((budgetTarget / daysInMonth) * today);
     const delta = round2(expectedToday - running);
-    const maxY = Math.max(budgetTarget, running, 100);
+    const maxY = Math.max(budgetTarget * 1.05, running * 1.12, 100);
+    const projectedEndOfMonth = today > 0 ? round2((running / today) * daysInMonth) : 0;
 
-    // Points SVG (viewBox 320 x 120)
-    const idealLine = `0,110 320,${Math.round(110 - (budgetTarget / maxY) * 95)}`;
-    const actualPoints = dailyCumulative
-      .map((val, idx) => {
-        const x = Math.round(((idx + 1) / daysInMonth) * 320);
-        const y = Math.round(110 - (val / maxY) * 95);
-        return `${x},${y}`;
-      })
-      .join(" ");
+    const toX = (day: number) =>
+      daysInMonth <= 1 ? chartLeft : chartLeft + ((day - 1) / (daysInMonth - 1)) * chartWidth;
+    const toY = (val: number) =>
+      chartBottom - Math.min(1, Math.max(0, val / maxY)) * chartHeight;
+
+    const svgPoints = dailyPoints.map((pt) => ({
+      ...pt,
+      x: toX(pt.day),
+      y: toY(pt.cumulative),
+      idealY: toY(pt.expected),
+    }));
+
+    // Ligne de courbe lissée (ajoute origine jour 1 si un seul jour)
+    const curveCoords =
+      svgPoints.length === 1
+        ? [
+            { x: chartLeft, y: chartBottom },
+            { x: Math.max(chartLeft + 18, svgPoints[0].x), y: svgPoints[0].y },
+          ]
+        : svgPoints.map((p) => ({ x: p.x, y: p.y }));
+
+    const linePath = buildSmoothSplinePath(curveCoords);
+    const lastCoord = curveCoords[curveCoords.length - 1] ?? { x: chartLeft, y: chartBottom };
+    const areaPath =
+      curveCoords.length > 0
+        ? `${linePath} L ${lastCoord.x.toFixed(1)} ${chartBottom} L ${curveCoords[0].x.toFixed(1)} ${chartBottom} Z`
+        : "";
+
+    const idealStart = { x: chartLeft, y: toY(0) };
+    const idealEnd = { x: chartRight, y: toY(budgetTarget) };
+
+    const gridLines = [0.25, 0.5, 0.75, 1].map((ratio) => ({
+      y: chartBottom - ratio * chartHeight,
+      label: formatEur(round2(maxY * ratio), true),
+    }));
 
     return {
       today,
@@ -154,191 +242,416 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
       running,
       expectedToday,
       budgetTarget,
+      projectedEndOfMonth,
       delta,
-      idealLine,
-      actualPoints: actualPoints || "0,110",
+      svgPoints,
+      linePath,
+      areaPath,
+      idealStart,
+      idealEnd,
+      gridLines,
+      chartLeft,
+      chartRight,
+      chartBottom,
+      lastCoord,
     };
   }, [data.transactions, summary]);
 
-  // Patrimoine Net (à la Finary)
+  const activePoint =
+    selectedDayIndex !== null && velocity.svgPoints[selectedDayIndex]
+      ? velocity.svgPoints[selectedDayIndex]
+      : velocity.svgPoints[velocity.svgPoints.length - 1] ?? null;
+
+  const velocityAccent = velocity.delta >= 0 ? palette.teal : palette.softCoral;
+
+  // Patrimoine Net
   const netWorthReal = round2(summary.totalNetWorth - summary.totalCommitmentsRemaining);
   const liquidVsDebtMax = Math.max(1, summary.totalNetWorth, summary.totalCommitmentsRemaining);
 
   // Règle 50 / 30 / 20
-  const income = Math.max(1, summary.monthlyIncome);
-  const needsPct = Math.round(
-    ((summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / income) * 100
-  );
-  const wantsPct = Math.round((summary.recommendedTransferToDaily / income) * 100);
-  const saveDebtPct = Math.max(
-    0,
-    Math.round(((summary.recommendedFreeSavings + summary.monthlyCommitments) / income) * 100)
-  );
+  const hasIncome = summary.monthlyIncome > 0;
+  const needsPct = hasIncome
+    ? Math.round(
+        ((summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / summary.monthlyIncome) *
+          100
+      )
+    : 0;
+  const wantsPct = hasIncome
+    ? Math.round((summary.recommendedTransferToDaily / summary.monthlyIncome) * 100)
+    : 0;
+  const saveDebtPct = hasIncome
+    ? Math.max(
+        0,
+        Math.round(
+          ((summary.recommendedFreeSavings + summary.monthlyCommitments) / summary.monthlyIncome) *
+            100
+        )
+      )
+    : 0;
 
   return (
     <div className="space-y-4 pb-6">
-      {/* 1. Score de Santé Financière + Diagnostic Ce qui va / À surveiller */}
+      {/* 1. Score de Santé Financière — palette calme et structurée */}
       <section className="apple-hero p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
-              <Activity className="h-3.5 w-3.5" /> Diagnostic Ankora
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+              <Activity className="h-3.5 w-3.5" style={{ color: health.accent }} />
+              Diagnostic Ankora
             </div>
-            <h2 className="mt-2 text-[24px] font-bold tracking-tight">{health.label}</h2>
-            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              Synthèse automatique de votre équilibre budgétaire, provisions et épargne.
+            <h2 className="mt-2.5 text-[23px] font-semibold tracking-tight">{health.label}</h2>
+            <p className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)]">
+              Lecture synthétique de votre équilibre mensuel, vos provisions et votre épargne.
             </p>
           </div>
 
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
             <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+              <defs>
+                <linearGradient id="ankoraHealthRing" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={health.accent} stopOpacity="1" />
+                  <stop offset="100%" stopColor={palette.slateBlue} stopOpacity="0.85" />
+                </linearGradient>
+              </defs>
               <circle
                 cx="50"
                 cy="50"
                 r="40"
                 fill="none"
-                stroke="rgba(255,255,255,0.08)"
-                strokeWidth="9"
+                stroke="rgba(148,163,184,0.14)"
+                strokeWidth="7"
               />
               <circle
                 cx="50"
                 cy="50"
                 r="40"
                 fill="none"
-                stroke={health.color}
-                strokeWidth="9"
+                stroke="url(#ankoraHealthRing)"
+                strokeWidth="7"
                 strokeLinecap="round"
                 strokeDasharray={`${(health.score / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="display-figure text-[24px] font-bold">{health.score}</span>
-              <span className="text-[10px] font-semibold text-[var(--text-muted)]">/ 100</span>
+              <span className="display-figure text-[24px] font-semibold">{health.score}</span>
+              <span className="text-[10px] font-medium text-[var(--text-muted)]">sur 100</span>
             </div>
           </div>
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2">
-          <div className="space-y-2 rounded-[16px] bg-[var(--green-soft)] p-3.5">
-            <p className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--green)]">
-              <CheckCircle2 className="h-4 w-4" /> Ce qui va bien
+          <div className="space-y-2 rounded-[16px] border border-white/[0.06] bg-white/[0.025] p-3.5">
+            <p
+              className="flex items-center gap-1.5 text-[12px] font-semibold"
+              style={{ color: palette.sage }}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" /> Points solides
             </p>
-            <ul className="space-y-1.5 text-[12px] text-[var(--text-primary)]">
+            <ul className="space-y-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
               {health.strengths.map((s, idx) => (
-                <li key={idx}>• {s}</li>
+                <li key={idx} className="flex items-start gap-2">
+                  <span
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: palette.sage }}
+                  />
+                  <span>{s}</span>
+                </li>
               ))}
             </ul>
           </div>
 
-          <div className="space-y-2 rounded-[16px] bg-[var(--gold-soft)] p-3.5">
-            <p className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--gold)]">
-              <AlertTriangle className="h-4 w-4" /> Points à surveiller
+          <div className="space-y-2 rounded-[16px] border border-white/[0.06] bg-white/[0.025] p-3.5">
+            <p
+              className="flex items-center gap-1.5 text-[12px] font-semibold"
+              style={{ color: palette.warmSand }}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" /> Points d&apos;attention
             </p>
-            <ul className="space-y-1.5 text-[12px] text-[var(--text-primary)]">
+            <ul className="space-y-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
               {health.warnings.map((w, idx) => (
-                <li key={idx}>• {w}</li>
+                <li key={idx} className="flex items-start gap-2">
+                  <span
+                    className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: palette.warmSand }}
+                  />
+                  <span>{w}</span>
+                </li>
               ))}
             </ul>
           </div>
         </div>
       </section>
 
-      {/* 2. Vélocité des dépenses du mois (style Copilot Money) */}
+      {/* 2. Vélocité des dépenses — graphique moderne spline + dégradé doux + inspection par jour */}
       <section className="apple-card p-5">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
-              <TrendingUp className="h-3.5 w-3.5" /> Vélocité du mois (Jour {velocity.today}/{velocity.daysInMonth})
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.04]">
+                <TrendingUp className="h-3.5 w-3.5" style={{ color: velocityAccent }} />
+              </span>
+              <div>
+                <h3 className="text-[14px] font-semibold tracking-tight">Vélocité du mois</h3>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Jour {velocity.today} sur {velocity.daysInMonth} · dépenses cumulées
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-right">
+            <p className="display-figure text-[20px] font-semibold tabular-nums">
+              {formatEur(activePoint?.cumulative ?? velocity.running)}
             </p>
-            <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+            <span
+              className="mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+              style={{
+                backgroundColor:
+                  velocity.delta >= 0 ? "rgba(45, 212, 191, 0.12)" : "rgba(224, 122, 122, 0.14)",
+                color: velocityAccent,
+              }}
+            >
               {velocity.delta >= 0
-                ? `Rythme maîtrisé : ${formatEur(velocity.delta)} sous la trajectoire théorique.`
-                : `Rythme accéléré : ${formatEur(Math.abs(velocity.delta))} au-dessus de la trajectoire.`}
+                ? `${formatEur(velocity.delta)} sous le rythme`
+                : `+${formatEur(Math.abs(velocity.delta))} au-dessus`}
+            </span>
+          </div>
+        </div>
+
+        {/* Panneau graphique moderne */}
+        <div className="mt-4 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/80 px-3 pb-3 pt-4">
+          {activePoint && (
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--text-secondary)] tabular-nums">
+              <span className="font-medium text-[var(--text-primary)]">
+                Jour {activePoint.day} · Cumul {formatEur(activePoint.cumulative)}
+                {activePoint.daySpent > 0 ? ` (+${formatEur(activePoint.daySpent)} ce jour)` : ""}
+              </span>
+              <span className="text-[var(--text-muted)]">
+                Repère jour {activePoint.day} : {formatEur(activePoint.expected)}
+              </span>
+            </div>
+          )}
+
+          <svg
+            viewBox="0 0 360 150"
+            className="h-40 w-full select-none overflow-visible"
+            role="img"
+            aria-label="Graphique de vélocité des dépenses mensuelles"
+          >
+            <defs>
+              <linearGradient id="velocityAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={velocityAccent} stopOpacity="0.28" />
+                <stop offset="85%" stopColor={velocityAccent} stopOpacity="0.03" />
+                <stop offset="100%" stopColor={velocityAccent} stopOpacity="0" />
+              </linearGradient>
+              <filter id="velocityGlow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.5" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            {/* Lignes horizontales discrètes */}
+            {velocity.gridLines.map((line, i) => (
+              <g key={i}>
+                <line
+                  x1={velocity.chartLeft}
+                  x2={velocity.chartRight}
+                  y1={line.y}
+                  y2={line.y}
+                  stroke="rgba(148,163,184,0.12)"
+                  strokeWidth="1"
+                />
+                <text
+                  x={velocity.chartRight}
+                  y={line.y - 4}
+                  textAnchor="end"
+                  fill="rgba(148,163,184,0.55)"
+                  fontSize="9"
+                  fontFamily="ui-monospace, SFMono-Regular, monospace"
+                >
+                  {line.label}
+                </text>
+              </g>
+            ))}
+
+            {/* Base horizontale */}
+            <line
+              x1={velocity.chartLeft}
+              x2={velocity.chartRight}
+              y1={velocity.chartBottom}
+              y2={velocity.chartBottom}
+              stroke="rgba(148,163,184,0.18)"
+              strokeWidth="1"
+            />
+
+            {/* Trajectoire idéale en pointillés fins */}
+            <line
+              x1={velocity.idealStart.x}
+              y1={velocity.idealStart.y}
+              x2={velocity.idealEnd.x}
+              y2={velocity.idealEnd.y}
+              stroke="rgba(148,163,184,0.42)"
+              strokeWidth="1.5"
+              strokeDasharray="4 5"
+            />
+
+            {/* Remplissage dégradé sous la courbe */}
+            {velocity.areaPath && <path d={velocity.areaPath} fill="url(#velocityAreaGrad)" />}
+
+            {/* Courbe lissée principale */}
+            {velocity.linePath && (
+              <path
+                d={velocity.linePath}
+                fill="none"
+                stroke={velocityAccent}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Repère vertical discret sur le jour inspecté */}
+            {activePoint && (
+              <line
+                x1={activePoint.x}
+                x2={activePoint.x}
+                y1={16}
+                y2={velocity.chartBottom}
+                stroke="rgba(255,255,255,0.14)"
+                strokeWidth="1"
+                strokeDasharray="2 3"
+              />
+            )}
+
+            {/* Point lumineux du jour courant / sélectionné */}
+            {activePoint && (
+              <g filter="url(#velocityGlow)">
+                <circle
+                  cx={activePoint.x}
+                  cy={activePoint.y}
+                  r="6.5"
+                  fill={velocityAccent}
+                  fillOpacity="0.22"
+                />
+                <circle
+                  cx={activePoint.x}
+                  cy={activePoint.y}
+                  r="3.5"
+                  fill={velocityAccent}
+                  stroke="#0b0f17"
+                  strokeWidth="1.5"
+                />
+              </g>
+            )}
+
+            {/* Zones tactiles / survol interactives par jour */}
+            {velocity.svgPoints.map((pt, idx) => (
+              <rect
+                key={pt.day}
+                x={Math.max(velocity.chartLeft, pt.x - 8)}
+                y={12}
+                width={16}
+                height={velocity.chartBottom - 12}
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setSelectedDayIndex(idx)}
+                onClick={() => setSelectedDayIndex(idx)}
+              />
+            ))}
+          </svg>
+
+          <div className="mt-1.5 flex items-center justify-between px-1 text-[10.5px] text-[var(--text-muted)]">
+            <span>1er</span>
+            <span>Milieu du mois</span>
+            <span>Fin ({velocity.daysInMonth})</span>
+          </div>
+        </div>
+
+        {/* 3 repères synthétiques sous le graphique */}
+        <div className="mt-3 grid grid-cols-3 gap-2 text-[11.5px] tabular-nums">
+          <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
+            <p className="text-[10.5px] text-[var(--text-muted)]">Budget cible</p>
+            <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
+              {formatEur(velocity.budgetTarget)}
             </p>
           </div>
-          <span className="display-figure text-[18px] font-bold">
-            {formatEur(velocity.running)}
+          <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
+            <p className="text-[10.5px] text-[var(--text-muted)]">Repère aujourd&apos;hui</p>
+            <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
+              {formatEur(velocity.expectedToday)}
+            </p>
+          </div>
+          <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
+            <p className="text-[10.5px] text-[var(--text-muted)]">Tendance fin mois</p>
+            <p className="mt-0.5 font-semibold" style={{ color: velocityAccent }}>
+              {formatEur(velocity.projectedEndOfMonth)}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Répartition 50 / 30 / 20 — barres sobres et harmonisées */}
+      <section className="apple-card p-5">
+        <div className="mb-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Scale className="h-4 w-4 text-[var(--text-secondary)]" />
+            <h3 className="text-[14.5px] font-semibold">Équilibre 50 / 30 / 20</h3>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
+            <Sparkles className="h-3 w-3" /> Repère indicatif
           </span>
         </div>
 
-        <div className="mt-4 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
-          <svg viewBox="0 0 320 120" className="h-32 w-full overflow-visible">
-            {/* Ligne idéale pointillée */}
-            <polyline
-              fill="none"
-              stroke="rgba(148,163,184,0.45)"
-              strokeWidth="2"
-              strokeDasharray="5 5"
-              points={velocity.idealLine}
-            />
-            {/* Courbe réelle cumulée */}
-            <polyline
-              fill="none"
-              stroke={velocity.delta >= 0 ? "#2dd4bf" : "#ff453a"}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={velocity.actualPoints}
-            />
-          </svg>
-          <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)]">
-            <span>1er du mois</span>
-            <span>Pointillé = rythme idéal · Plein = dépenses réelles</span>
-            <span>Fin de mois</span>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Répartition comparée à la règle 50 / 30 / 20 (style Monarch) */}
-      <section className="apple-card p-5">
-        <div className="mb-3 flex items-center gap-2">
-          <Scale className="h-4 w-4 text-[var(--brand-strong)]" />
-          <h3 className="text-[15px] font-semibold">Votre répartition face à la règle 50 / 30 / 20</h3>
-        </div>
-
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {[
             {
               label: "Charges essentielles & lissage",
               actual: needsPct,
               target: 50,
-              color: needsPct <= 55 ? "#14b8a6" : "#ffd60a",
+              color: needsPct <= 55 ? palette.teal : palette.warmSand,
               amount: summary.monthlyFixedBills + summary.monthlySmoothedProvisions,
             },
             {
-              label: "Vie courante & plaisirs (Revolut)",
+              label: "Vie courante (Revolut)",
               actual: wantsPct,
               target: 30,
-              color: "#0a84ff",
+              color: palette.slateBlue,
               amount: summary.recommendedTransferToDaily,
             },
             {
-              label: "Épargne libre & remboursement SPF",
+              label: "Épargne libre & remboursements",
               actual: saveDebtPct,
               target: 20,
-              color: "#30d158",
+              color: palette.sage,
               amount: summary.recommendedFreeSavings + summary.monthlyCommitments,
             },
           ].map((row) => (
             <div key={row.label} className="space-y-1.5">
-              <div className="flex items-center justify-between text-[13px]">
-                <span className="font-medium">{row.label}</span>
+              <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                <span className="font-medium text-[var(--text-primary)]">{row.label}</span>
                 <span className="tabular-nums">
                   <strong style={{ color: row.color }}>{row.actual} %</strong>
                   <span className="text-[11px] text-[var(--text-muted)]">
                     {" "}
-                    (cible {row.target} % · {formatEur(row.amount)})
+                    · cible {row.target} % · {formatEur(row.amount)}
                   </span>
                 </span>
               </div>
-              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+              <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
                 <div
-                  style={{ width: `${Math.min(100, row.actual)}%`, backgroundColor: row.color }}
+                  style={{
+                    width: `${Math.min(100, row.actual)}%`,
+                    backgroundColor: row.color,
+                    opacity: 0.85,
+                  }}
                   className="h-full rounded-full transition-all duration-500"
                 />
                 <span
                   style={{ left: `${row.target}%` }}
-                  className="absolute inset-y-0 w-0.5 bg-white/50"
+                  className="absolute inset-y-0 w-[1.5px] bg-white/40"
                 />
               </div>
             </div>
@@ -346,49 +659,54 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
         </div>
       </section>
 
-      {/* 4. Bilan Patrimoine Net (style Finary) */}
+      {/* 4. Patrimoine Net Réel — sobriété Apple Card */}
       <section className="apple-card p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[var(--green)]" />
-            <h3 className="text-[15px] font-semibold">Patrimoine net réel</h3>
+            <ShieldCheck className="h-4 w-4" style={{ color: palette.sage }} />
+            <h3 className="text-[14.5px] font-semibold">Patrimoine net réel</h3>
           </div>
           <span
-            className={`display-figure text-[20px] font-bold ${
-              netWorthReal >= 0 ? "text-[var(--green)]" : "text-[var(--gold)]"
-            }`}
+            className="display-figure text-[20px] font-semibold tabular-nums"
+            style={{ color: netWorthReal >= 0 ? palette.sage : palette.warmSand }}
           >
             {formatEur(netWorthReal)}
           </span>
         </div>
 
-        <div className="mt-4 space-y-3 text-[13px]">
-          <div className="space-y-1">
+        <div className="mt-4 space-y-3 text-[12.5px]">
+          <div className="space-y-1.5">
             <div className="flex justify-between tabular-nums">
-              <span className="text-[var(--text-secondary)]">Total de vos comptes</span>
-              <strong className="text-[var(--green)]">{formatEur(summary.totalNetWorth)}</strong>
+              <span className="text-[var(--text-secondary)]">Liquidités cumulées</span>
+              <strong style={{ color: palette.sage }}>{formatEur(summary.totalNetWorth)}</strong>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
               <div
-                style={{ width: `${Math.round((summary.totalNetWorth / liquidVsDebtMax) * 100)}%` }}
-                className="h-full rounded-full bg-[var(--green)]"
+                style={{
+                  width: `${Math.max(0, Math.min(100, Math.round((summary.totalNetWorth / liquidVsDebtMax) * 100)))}%`,
+                  backgroundColor: palette.sage,
+                  opacity: 0.8,
+                }}
+                className="h-full rounded-full"
               />
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <div className="flex justify-between tabular-nums">
-              <span className="text-[var(--text-secondary)]">Engagements & dettes restantes (SPF)</span>
-              <strong className="text-[var(--gold)]">
+              <span className="text-[var(--text-secondary)]">Engagements restants (SPF)</span>
+              <strong style={{ color: palette.warmSand }}>
                 −{formatEur(summary.totalCommitmentsRemaining)}
               </strong>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-control)]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
               <div
                 style={{
                   width: `${Math.round((summary.totalCommitmentsRemaining / liquidVsDebtMax) * 100)}%`,
+                  backgroundColor: palette.warmSand,
+                  opacity: 0.8,
                 }}
-                className="h-full rounded-full bg-[var(--gold)]"
+                className="h-full rounded-full"
               />
             </div>
           </div>

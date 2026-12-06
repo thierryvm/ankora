@@ -1,7 +1,12 @@
-import { Pool } from "pg";
+import { Pool, types } from "pg";
 import { getSessionCookie } from "./auth";
+import { todayBrusselsIso } from "./budget";
 import { decryptSensitiveField, hashSessionToken } from "./crypto";
 import { createInitialFallbackState } from "./seed-fallback";
+
+// Conserver les colonnes PostgreSQL DATE (OID 1082) en chaîne brute "YYYY-MM-DD"
+// pour éviter tout décalage -1 jour entre minuit CET/CEST et UTC.
+types.setTypeParser(1082, (val: string) => val);
 import type {
   Account,
   AppSettings,
@@ -49,10 +54,17 @@ function num(v: unknown): number {
 
 function isoDateOnly(v: unknown): string | null {
   if (!v) return null;
-  if (v instanceof Date) {
-    return v.toISOString().slice(0, 10);
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) {
+    return v.slice(0, 10);
   }
-  return String(v).slice(0, 10);
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, "0");
+    const d = String(v.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(v);
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 }
 
 export async function isDatabaseReady(): Promise<boolean> {
@@ -64,7 +76,7 @@ export async function isDatabaseReady(): Promise<boolean> {
   }
 }
 
-export async function loadBootstrapData(): Promise<BootstrapPayload> {
+export async function loadBootstrapData(overrideUserId?: string): Promise<BootstrapPayload> {
   try {
     const pool = getPool();
     const [settingsRes, accountsRes, recurringRes, commitmentsRes, phasesRes, txRes] =
@@ -74,7 +86,14 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
         pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, due_day ASC, title ASC, id ASC"),
         pool.query("SELECT * FROM commitments ORDER BY title ASC, id ASC"),
         pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
-        pool.query("SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200"),
+        pool.query(
+          `SELECT * FROM (
+             (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200)
+             UNION
+             (SELECT * FROM transactions WHERE tax_category IS NOT NULL)
+           ) AS t
+           ORDER BY occurred_on DESC, created_at DESC, id DESC`
+        ),
       ]);
 
     const rawSettings = settingsRes.rows[0];
@@ -87,6 +106,10 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
           savings_target_mode: rawSettings.savings_target_mode,
           savings_target_amount: num(rawSettings.savings_target_amount),
           savings_target_percent: num(rawSettings.savings_target_percent),
+          living_floor_amount:
+            rawSettings.living_floor_amount === undefined || rawSettings.living_floor_amount === null
+              ? 600
+              : num(rawSettings.living_floor_amount),
         }
       : createInitialFallbackState().settings;
 
@@ -167,14 +190,36 @@ export async function loadBootstrapData(): Promise<BootstrapPayload> {
       tax_category: t.tax_category || null,
       tax_year: Number(t.tax_year ?? new Date().getFullYear()),
       receipt_label: t.receipt_label || null,
-      occurred_on: isoDateOnly(t.occurred_on) || new Date().toISOString().slice(0, 10),
+      occurred_on: isoDateOnly(t.occurred_on) || todayBrusselsIso(),
       is_provision_transfer: Boolean(t.is_provision_transfer),
       notes: t.notes || "",
     }));
 
-    const token = await getSessionCookie();
+    const token = overrideUserId ? null : await getSessionCookie();
     let user: UserProfile | null = createInitialFallbackState().user;
-    if (token) {
+    if (overrideUserId) {
+      const uRes = await pool.query(
+        `SELECT id, email, display_name, passkey_enabled, mfa_enabled, enabled_modules
+         FROM users WHERE id = $1 LIMIT 1`,
+        [overrideUserId]
+      );
+      if (uRes.rows[0]) {
+        const u = uRes.rows[0];
+        user = {
+          id: u.id,
+          email: u.email,
+          display_name: u.display_name,
+          passkey_enabled: Boolean(u.passkey_enabled),
+          mfa_enabled: Boolean(u.mfa_enabled),
+          enabled_modules: u.enabled_modules ?? {
+            taxes: true,
+            commitments: true,
+            lissage: true,
+            csvImport: true,
+          },
+        };
+      }
+    } else if (token) {
       const hashedToken = hashSessionToken(token);
       const sessRes = await pool.query(
         `SELECT u.id, u.email, u.display_name, u.passkey_enabled, u.mfa_enabled, u.enabled_modules

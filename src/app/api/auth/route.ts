@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
 
+      let newUserId: string | undefined;
       if (await isDatabaseReady()) {
         const pool = getPool();
         const existing = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
@@ -118,9 +119,10 @@ export async function POST(request: Request) {
           `INSERT INTO users (email, display_name, password_hash) VALUES ($1, $2, $3) RETURNING id`,
           [email, body.display_name.trim(), pwHash]
         );
+        newUserId = inserted.rows[0].id;
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
-          [tokenHash, inserted.rows[0].id, expires]
+          [tokenHash, newUserId, expires]
         );
       } else {
         const store = getMemoryStore();
@@ -134,7 +136,7 @@ export async function POST(request: Request) {
         };
       }
 
-      const data = await loadBootstrapData();
+      const data = await loadBootstrapData(newUserId);
       const res = NextResponse.json(data);
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
@@ -159,6 +161,7 @@ export async function POST(request: Request) {
       const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
 
+      let loggedUserId: string | undefined;
       if (await isDatabaseReady()) {
         const pool = getPool();
         const uRes = await pool.query("SELECT id, password_hash FROM users WHERE email = $1", [email]);
@@ -166,6 +169,7 @@ export async function POST(request: Request) {
         if (!userRow || !verifyPassword(body.password, userRow.password_hash)) {
           return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
         }
+        loggedUserId = userRow.id;
         await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
         await pool.query(
           `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
@@ -178,7 +182,7 @@ export async function POST(request: Request) {
         }
       }
 
-      const data = await loadBootstrapData();
+      const data = await loadBootstrapData(loggedUserId);
       const res = NextResponse.json(data);
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,

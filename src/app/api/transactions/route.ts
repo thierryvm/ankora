@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
-import { round2, toMonthlyAmount } from "@/lib/budget";
+import { round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
 import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
@@ -90,71 +90,94 @@ export async function POST(request: Request) {
     }
 
     const body = SingleTxSchema.parse(raw);
-    const occurredOn = body.occurred_on || new Date().toISOString().slice(0, 10);
+    if (body.kind === "transfer") {
+      if (!body.account_id || !body.to_account_id) {
+        return NextResponse.json(
+          { error: "Un virement nécessite un compte source et un compte destination." },
+          { status: 400 }
+        );
+      }
+      if (body.account_id === body.to_account_id) {
+        return NextResponse.json(
+          { error: "Le compte source et le compte destination doivent être différents." },
+          { status: 400 }
+        );
+      }
+    }
+    const occurredOn = body.occurred_on || todayBrusselsIso();
     const taxYear = body.tax_year ?? (Number(occurredOn.slice(0, 4)) || new Date().getFullYear());
     let createdTxId: string | null = null;
 
     if (await isDatabaseReady()) {
-      const pool = getPool();
-      const inserted = await pool.query(
-        `INSERT INTO transactions
-          (title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-         RETURNING id`,
-        [
-          body.title,
-          body.amount,
-          body.kind,
-          body.account_id ?? null,
-          body.to_account_id ?? null,
-          body.category,
-          body.tax_category ?? null,
-          taxYear,
-          body.receipt_label ?? null,
-          occurredOn,
-          body.is_provision_transfer,
-          body.notes,
-        ]
-      );
-      createdTxId = inserted.rows[0]?.id ?? null;
+      const client = await getPool().connect();
+      try {
+        await client.query("BEGIN");
+        const inserted = await client.query(
+          `INSERT INTO transactions
+            (title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           RETURNING id`,
+          [
+            body.title,
+            body.amount,
+            body.kind,
+            body.account_id ?? null,
+            body.to_account_id ?? null,
+            body.category,
+            body.tax_category ?? null,
+            taxYear,
+            body.receipt_label ?? null,
+            occurredOn,
+            body.is_provision_transfer,
+            body.notes,
+          ]
+        );
+        createdTxId = inserted.rows[0]?.id ?? null;
 
-      if (body.kind === "income" && body.account_id) {
-        await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-          body.amount,
-          body.account_id,
-        ]);
-      } else if (body.kind === "expense" && body.account_id) {
-        await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-          body.amount,
-          body.account_id,
-        ]);
-      } else if (body.kind === "transfer") {
-        if (body.account_id) {
-          await pool.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+        if (body.kind === "income" && body.account_id) {
+          await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
             body.amount,
             body.account_id,
           ]);
-        }
-        if (body.to_account_id) {
-          await pool.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+        } else if (body.kind === "expense" && body.account_id) {
+          await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
             body.amount,
-            body.to_account_id,
+            body.account_id,
           ]);
+        } else if (body.kind === "transfer") {
+          if (body.account_id) {
+            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
+              body.amount,
+              body.account_id,
+            ]);
+          }
+          if (body.to_account_id) {
+            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
+              body.amount,
+              body.to_account_id,
+            ]);
+          }
         }
-      }
 
-      if (body.fund_all_provisions) {
-        const provs = await pool.query(
-          "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE kind = 'smoothed_provision' AND active = TRUE"
-        );
-        for (const p of provs.rows) {
-          const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
-          const nextVal = round2(Math.min(Number(p.amount), Number(p.provisioned_so_far) + monthly));
-          await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-            nextVal,
-            p.id,
-          ]);
+        if (body.fund_all_provisions) {
+          const provs = await client.query(
+            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE kind = 'smoothed_provision' AND active = TRUE"
+          );
+          for (const p of provs.rows) {
+            const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
+            const nextVal = round2(Math.min(Number(p.amount), Number(p.provisioned_so_far) + monthly));
+            await client.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
+              nextVal,
+              p.id,
+            ]);
+          }
         }
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK");
+        throw txErr;
+      } finally {
+        client.release();
       }
     } else {
       const store = getMemoryStore();

@@ -112,7 +112,21 @@ export function toAnnualAmount(amount: number, frequency: Frequency): number {
 }
 
 export function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function todayBrusselsIso(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Brussels",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return getLocalIsoDate();
+  }
 }
 
 export function formatEur(value: number, compact = false): string {
@@ -130,7 +144,13 @@ export function formatEur(value: number, compact = false): string {
 
 export function formatShortDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "Non définie";
-  const parsed = new Date(isoDate);
+  let parsed: Date;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    const [y, m, d] = isoDate.split("-").map(Number);
+    parsed = new Date(y, m - 1, d);
+  } else {
+    parsed = new Date(isoDate);
+  }
   if (Number.isNaN(parsed.getTime())) return isoDate;
   return new Intl.DateTimeFormat("fr-BE", {
     day: "numeric",
@@ -155,6 +175,150 @@ export function getMonthlyCommitmentCost(commitment: Commitment): number {
     return 0;
   }
   return round2(Math.min(phase.monthly_amount, commitment.remaining_balance));
+}
+
+/**
+ * Date locale au format YYYY-MM-DD (évite les décalages UTC entre minuit et 2h en Belgique).
+ */
+export function getLocalIsoDate(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getLocalYearMonth(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Part du « disponible après charges » conseillée en épargne libre (mode intelligent). */
+export const SMART_SAVINGS_RATIO = 0.2;
+export const DEFAULT_LIVING_FLOOR = 600;
+
+/**
+ * Calcule le besoin de coussin proactif pour absorber un mois à venir plus chargé
+ * (facture lissée imminente sous-provisionnée ou hausse d'engagement dans les 60 prochains jours).
+ */
+export function computeProactiveBuffer(
+  recurringItems: RecurringItem[],
+  commitments: Commitment[],
+  monthlyIncome: number,
+  monthlyFixedBills: number,
+  monthlySmoothedProvisions: number,
+  livingFloor: number
+): {
+  bufferAmount: number;
+  tightNextMonth: boolean;
+  headline: string;
+  detail: string;
+} {
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const msPerDay = 1000 * 60 * 60 * 24;
+
+  // 1. Factures lissées dues dans les 60 prochains jours avec provision encore incomplète
+  let shortfall60d = 0;
+  const shortfallNames: string[] = [];
+
+  for (const item of recurringItems) {
+    if (!item.active || item.kind !== "smoothed_provision" || !item.next_due_date) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(item.next_due_date)) continue;
+    const [y, m, d] = item.next_due_date.split("-").map(Number);
+    const daysUntil = Math.round((new Date(y, m - 1, d).getTime() - todayMidnight) / msPerDay);
+    if (daysUntil >= 0 && daysUntil <= 60) {
+      const missing = round2(Math.max(0, item.amount - item.provisioned_so_far));
+      if (missing > 1) {
+        shortfall60d = round2(shortfall60d + missing);
+        shortfallNames.push(item.title);
+      }
+    }
+  }
+
+  // 2. Comparaison avec les engagements du mois suivant (offset = 1)
+  let nextMonthCommitments = 0;
+  for (const c of commitments) {
+    if (c.status !== "active" || c.remaining_balance <= 0) continue;
+    const ordered = [...c.phases].sort((a, b) => a.phase_order - b.phase_order);
+    let cursor = 0;
+    for (const phase of ordered) {
+      const rem = Math.max(0, phase.months_count - phase.months_paid);
+      if (rem === 0) continue;
+      if (1 >= cursor && 1 < cursor + rem) {
+        if (!phase.is_balloon_balance) {
+          nextMonthCommitments += phase.monthly_amount;
+        }
+        break;
+      }
+      cursor += rem;
+    }
+  }
+
+  const nextMonthAvailable = round2(
+    monthlyIncome - (monthlyFixedBills + monthlySmoothedProvisions + nextMonthCommitments)
+  );
+  const nextMonthDeficit = round2(Math.max(0, livingFloor - nextMonthAvailable));
+
+  // On lisse le rattrapage sur 2 mois si nécessaire + déficit direct du mois suivant
+  const rawBuffer = round2(shortfall60d / 2 + nextMonthDeficit);
+  const bufferAmount = rawBuffer > 0 ? Math.ceil(rawBuffer / 5) * 5 : 0;
+
+  if (bufferAmount > 0) {
+    const reasons: string[] = [];
+    if (shortfallNames.length > 0) {
+      reasons.push(
+        `${shortfallNames.slice(0, 2).join(" & ")} (${formatEur(shortfall60d)} à compléter sous 60 j)`
+      );
+    }
+    if (nextMonthDeficit > 0) {
+      reasons.push(`mois prochain sous votre plancher de ${formatEur(livingFloor)}`);
+    }
+    return {
+      bufferAmount,
+      tightNextMonth: true,
+      headline: `Coussin proactif conseillé : +${formatEur(bufferAmount)}`,
+      detail: `Anticipe ${reasons.join(" et ")} pour garder un mois suivant serein.`,
+    };
+  }
+
+  return {
+    bufferAmount: 0,
+    tightNextMonth: false,
+    headline: "Mois prochains sereins",
+    detail: `Vos provisions et échéances des 60 prochains jours sont couvertes (plancher ${formatEur(livingFloor)} protégé).`,
+  };
+}
+
+/**
+ * Épargne libre conseillée.
+ * - smart : 20 % de ce qui reste après factures, lissage et engagements + coussin proactif si un mois
+ *   plus chargé arrive, sans jamais faire descendre le reste à vivre sous le plancher choisi (arrondi à 5 €).
+ * - fixed / percent : objectif choisi par l'utilisateur, plafonné au disponible.
+ */
+export function computeRecommendedSavings(
+  settings: Pick<
+    AppSettings,
+    "savings_target_mode" | "savings_target_amount" | "savings_target_percent" | "living_floor_amount"
+  >,
+  monthlyIncome: number,
+  availableAfterCommitted: number,
+  proactiveBufferAmount = 0
+): number {
+  if (availableAfterCommitted <= 0) return 0;
+  if (settings.savings_target_mode === "fixed") {
+    return round2(Math.min(settings.savings_target_amount, availableAfterCommitted));
+  }
+  if (settings.savings_target_mode === "percent") {
+    return round2(
+      Math.min((monthlyIncome * settings.savings_target_percent) / 100, availableAfterCommitted)
+    );
+  }
+  const floor = Number.isFinite(settings.living_floor_amount)
+    ? Math.max(0, settings.living_floor_amount)
+    : DEFAULT_LIVING_FLOOR;
+  const base = availableAfterCommitted * SMART_SAVINGS_RATIO + Math.max(0, proactiveBufferAmount);
+  const capToKeepFloor = Math.max(0, availableAfterCommitted - floor);
+  const raw = Math.min(base, capToKeepFloor);
+  return Math.max(0, Math.floor(raw / 5) * 5);
 }
 
 export function computeMonthlySummary(
@@ -193,15 +357,25 @@ export function computeMonthlySummary(
 
   const availableAfterCommitted = round2(monthlyIncome - totalCommittedOutflows);
 
-  const desiredSavings =
-    settings.savings_target_mode === "percent"
-      ? round2((monthlyIncome * settings.savings_target_percent) / 100)
-      : round2(settings.savings_target_amount);
+  const livingFloor = Number.isFinite(settings.living_floor_amount)
+    ? Math.max(0, settings.living_floor_amount)
+    : DEFAULT_LIVING_FLOOR;
 
-  const recommendedFreeSavings =
-    availableAfterCommitted <= 0
-      ? 0
-      : round2(Math.min(desiredSavings, availableAfterCommitted));
+  const proactive = computeProactiveBuffer(
+    activeItems,
+    commitments,
+    monthlyIncome,
+    monthlyFixedBills,
+    monthlySmoothedProvisions,
+    livingFloor
+  );
+
+  const recommendedFreeSavings = computeRecommendedSavings(
+    settings,
+    monthlyIncome,
+    availableAfterCommitted,
+    proactive.bufferAmount
+  );
 
   const recommendedTransferToSavings = round2(
     monthlySmoothedProvisions + recommendedFreeSavings
@@ -241,6 +415,10 @@ export function computeMonthlySummary(
     totalCommittedOutflows,
     availableAfterCommitted,
     recommendedFreeSavings,
+    proactiveBufferAmount: proactive.bufferAmount,
+    proactiveHeadline: proactive.headline,
+    proactiveDetail: proactive.detail,
+    proactiveNextMonthTight: proactive.tightNextMonth,
     recommendedTransferToSavings,
     recommendedTransferToDaily,
     totalNetWorth,
@@ -360,11 +538,7 @@ export function computeAnnualProjection(
 
     const totalCommitted = round2(monthlyFixedBills + monthlySmoothed + commitmentsDue);
     const available = round2(monthlyIncome - totalCommitted);
-    const desiredSavings =
-      settings.savings_target_mode === "percent"
-        ? round2((monthlyIncome * settings.savings_target_percent) / 100)
-        : round2(settings.savings_target_amount);
-    const freeSavings = available > 0 ? round2(Math.min(desiredSavings, available)) : 0;
+    const freeSavings = computeRecommendedSavings(settings, monthlyIncome, available);
 
     projections.push({
       monthIndex: offset,

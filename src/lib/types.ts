@@ -13,10 +13,13 @@ export interface AppSettings {
   app_name: string;
   currency: string;
   theme: ThemeMode;
-  savings_target_mode: "fixed" | "percent";
+  savings_target_mode: SavingsMode;
   savings_target_amount: number;
   savings_target_percent: number;
+  living_floor_amount: number;
 }
+
+export type SavingsMode = "smart" | "fixed" | "percent";
 
 export interface Account {
   id: string;
@@ -128,6 +131,10 @@ export interface MonthlySummary {
   totalCommittedOutflows: number;
   availableAfterCommitted: number;
   recommendedFreeSavings: number;
+  proactiveBufferAmount: number;
+  proactiveHeadline: string;
+  proactiveDetail: string;
+  proactiveNextMonthTight: boolean;
   recommendedTransferToSavings: number;
   recommendedTransferToDaily: number;
   totalNetWorth: number;

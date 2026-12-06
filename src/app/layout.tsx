@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default function RootLayout({
     <html lang="fr" data-theme="dark">
       <body className="ankora-ambient min-h-dvh antialiased selection:bg-teal-500/30">
         {children}
+        <CookieConsentBanner />
       </body>
     </html>
   );
