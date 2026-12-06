@@ -64,6 +64,10 @@ interface OverviewTabProps {
     color: string;
   }) => Promise<void>;
   onDeleteBudget?: (id: string) => Promise<void>;
+  transferMetaByKey: Record<string, TransferResultMeta>;
+  onTransferMetaChange: (
+    updater: (prev: Record<string, TransferResultMeta>) => Record<string, TransferResultMeta>
+  ) => void;
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
 }
 
@@ -139,12 +143,25 @@ export function OverviewTab({
   onOpenMonthlyHistory,
   onSaveBudget,
   onDeleteBudget,
+  transferMetaByKey,
+  onTransferMetaChange,
   onNavigate,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
-  const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
+
+  // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
+  const activeTransferMetaByKey = useMemo(() => {
+    const txIds = new Set(data.transactions.map((t) => t.id));
+    const filtered: Record<string, TransferResultMeta> = {};
+    for (const [k, meta] of Object.entries(transferMetaByKey)) {
+      if (meta?.transactionId && txIds.has(meta.transactionId)) {
+        filtered[k] = meta;
+      }
+    }
+    return filtered;
+  }, [transferMetaByKey, data.transactions]);
 
   const summary = useMemo(
     () =>
@@ -268,7 +285,7 @@ export function OverviewTab({
         });
       }
       if (meta) {
-        setTransferMetaByKey((prev) => ({ ...prev, [key]: meta! }));
+        onTransferMetaChange((prev) => ({ ...prev, [key]: meta! }));
       }
     } finally {
       setBusyTransfer(null);
@@ -276,12 +293,12 @@ export function OverviewTab({
   };
 
   const undoTransferByKey = async (key: string) => {
-    const meta = transferMetaByKey[key];
+    const meta = activeTransferMetaByKey[key];
     if (!meta) return;
     setBusyTransfer(key);
     try {
       await onUndoTransfer(meta);
-      setTransferMetaByKey((prev) => {
+      onTransferMetaChange((prev) => {
         const copy = { ...prev };
         delete copy[key];
         return copy;
@@ -483,7 +500,7 @@ export function OverviewTab({
               <div className="space-y-2.5">
                 {upcomingAlerts.map((alert) => {
                   const repatriateKey = `repat-${alert.id}`;
-                  const doneMeta = transferMetaByKey[repatriateKey];
+                  const doneMeta = activeTransferMetaByKey[repatriateKey];
                   const daysBadge =
                     alert.daysUntil <= 0
                       ? "Imminent"
@@ -554,7 +571,7 @@ export function OverviewTab({
                                   notes: `Préparation échéance du ${formatShortDate(alert.dueDate)}`,
                                 });
                                 if (meta) {
-                                  setTransferMetaByKey((prev) => ({
+                                  onTransferMetaChange((prev) => ({
                                     ...prev,
                                     [repatriateKey]: meta,
                                   }));
@@ -699,7 +716,7 @@ export function OverviewTab({
                   </p>
                 </div>
 
-                {transferMetaByKey.savings ? (
+                {activeTransferMetaByKey.savings ? (
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--green)]">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" /> Virement enregistré & provisions alimentées
@@ -751,7 +768,7 @@ export function OverviewTab({
                   </p>
                 </div>
 
-                {transferMetaByKey.daily ? (
+                {activeTransferMetaByKey.daily ? (
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--blue)]">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" /> Transféré vers{" "}

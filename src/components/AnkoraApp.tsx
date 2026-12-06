@@ -54,6 +54,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [data, setData] = useState<BootstrapPayload>(initialData);
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [accountsSubView, setAccountsSubView] = useState<"accounts" | "history">("accounts");
+  const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
@@ -68,7 +69,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     label: string;
   } | null>(null);
 
-  // Charger les notifications marquées comme lues
+  // Charger les notifications marquées comme lues et les virements annulables de la session
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("ankora_dismissed_notifs_v1");
@@ -76,10 +77,31 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) setDismissedNotifs(parsed);
       }
+      const savedTransfers = window.sessionStorage.getItem("ankora_recent_transfers_v1");
+      if (savedTransfers) {
+        const parsed = JSON.parse(savedTransfers);
+        if (parsed && typeof parsed === "object") {
+          setTransferMetaByKey(parsed as Record<string, TransferResultMeta>);
+        }
+      }
     } catch {
       // Ignore
     }
   }, []);
+
+  const updateTransferMeta = (
+    updater: (prev: Record<string, TransferResultMeta>) => Record<string, TransferResultMeta>
+  ) => {
+    setTransferMetaByKey((prev) => {
+      const next = updater(prev);
+      try {
+        window.sessionStorage.setItem("ankora_recent_transfers_v1", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
 
   const smartNotifications = useMemo(() => buildSmartNotifications(data), [data]);
   const unreadNotifCount = useMemo(
@@ -383,6 +405,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onDeleteBudget={async (id) => {
                   await mutate(`/api/budgets?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
+                transferMetaByKey={transferMetaByKey}
+                onTransferMetaChange={updateTransferMeta}
                 onNavigate={setActiveTab}
                 onExecuteTransfer={async (payload) => {
                   const res = await mutate("/api/transactions", "POST", {
