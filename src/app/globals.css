@@ -80,6 +80,17 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Équilibre typographique (ECC make-interfaces-feel-better) */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
 /* Fond atmosphérique subtil style Apple Studio / macOS Sequoia */
 .ankora-ambient {
   position: relative;
