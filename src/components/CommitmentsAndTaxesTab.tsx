@@ -1029,14 +1029,28 @@ export function CommitmentsAndTaxesTab({
             {guideOpen && (
               <div className="space-y-3 border-t border-[var(--border-subtle)] px-4 py-3.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
-                  <p className="font-semibold text-[var(--text-primary)]">
-                    1. Calendrier officiel SPF Finances
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      1. Calendrier officiel SPF Finances (repères légaux)
+                    </p>
+                    <a
+                      href="https://finances.belgium.be/fr/particuliers/declaration_impot/delai-rentree"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                    >
+                      Source SPF <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                   <ul className="mt-1.5 space-y-1">
-                    <li>• <strong>Fin avril :</strong> Proposition de déclaration simplifiée (PDS) disponible sur MyMinfin.</li>
-                    <li>• <strong>Mi-juillet :</strong> Date limite de dépôt Tax-on-web pour les particuliers.</li>
-                    <li>• <strong>Mi-octobre / novembre :</strong> Date limite pour mandataires (comptables) &amp; revenus complexes.</li>
+                    <li>• <strong>Fin avril / début mai :</strong> Mise en ligne de la déclaration &amp; de la PDS sur MyMinfin.</li>
+                    <li>• <strong>30 juin :</strong> Date limite déclaration papier (ou modification papier de la PDS).</li>
+                    <li>• <strong>15 juillet (règle générale · 19 juil. en 2026) :</strong> Date limite Tax-on-web / MyMinfin (y compris via comptable pour les déclarations simples).</li>
+                    <li>• <strong>16 octobre (revenus spécifiques · reporté au 16 nov. en 2026) :</strong> Indépendants, dirigeants et revenus étrangers.</li>
                   </ul>
+                  <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                    Les dates définitives de l&apos;exercice 2027 (revenus 2026) sont confirmées par le SPF Finances au printemps 2027.
+                  </p>
                 </div>
 
                 <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
