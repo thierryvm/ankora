@@ -761,7 +761,10 @@ export function BillsAndSmoothingTab({
                   <button
                     type="button"
                     disabled={item.provisioned_so_far <= 0}
-                    onClick={() => onUnfundProvisionMonth(item.id)}
+                    onClick={() => {
+                      setUndoBanner(null);
+                      onUnfundProvisionMonth(item.id);
+                    }}
                     aria-label="Retirer un mois"
                     className="flex items-center gap-1 rounded-[10px] bg-[var(--bg-control)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition active:scale-95 disabled:opacity-40"
                   >
@@ -771,7 +774,10 @@ export function BillsAndSmoothingTab({
                   <button
                     type="button"
                     disabled={item.provisioned_so_far >= item.amount}
-                    onClick={() => onFundProvisionMonth(item.id)}
+                    onClick={() => {
+                      setUndoBanner(null);
+                      onFundProvisionMonth(item.id);
+                    }}
                     className="flex items-center gap-1 rounded-[10px] bg-[var(--bg-control)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition active:scale-95 disabled:opacity-40"
                   >
                     <Plus className="h-3 w-3 text-[var(--brand-strong)]" /> 1 mois ({formatEur(monthly)})

@@ -19,7 +19,21 @@ export interface TaxCategoryMeta {
   taxOnWebCode: string;
 }
 
+export function getAlimonyDeductibleRate(year: number): number {
+  if (year <= 2024) return 0.8;
+  if (year === 2025) return 0.7;
+  if (year === 2026) return 0.6;
+  return 0.5;
+}
+
 export const TAX_CATEGORIES: TaxCategoryMeta[] = [
+  {
+    code: "pension_alimentaire",
+    label: "Pension / Rente alimentaire",
+    shortLabel: "Pension alimentaire",
+    hint: "Réforme fiscale Belgique : 70 % en 2025 · 60 % en 2026 · 50 % dès 2027 (bénéficiaire dans l'EEE/Suisse). Déclarez 100 % des sommes versées, le SPF applique le taux automatiquement.",
+    taxOnWebCode: "Cadre VIII — 1390 / 2390",
+  },
   {
     code: "epargne_pension",
     label: "Épargne-pension",

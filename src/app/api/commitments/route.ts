@@ -179,14 +179,20 @@ export async function PATCH(request: Request) {
           ]);
         }
 
+        const totalInstallments = phasesRes.rows.reduce((s, p) => s + Number(p.months_count), 0);
+        const paidBefore = phasesRes.rows.reduce((s, p) => s + Number(p.months_paid), 0);
+        const nextInstallmentNumber = Math.min(totalInstallments || 1, paidBefore + 1);
+
         let createdTxId: string | null = null;
         if (paidAmount > 0) {
           const txIns = await pool.query(
-            `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
-             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, CURRENT_DATE, $5)
+            `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, tax_year, occurred_on, notes)
+             VALUES ($1, $2, 'expense', $3, 'Engagements & Crédits', $4, EXTRACT(YEAR FROM CURRENT_DATE)::int, CURRENT_DATE, $5)
              RETURNING id`,
             [
-              `${commitment.title} — ${commitment.creditor}`,
+              totalInstallments > 0
+                ? `${commitment.title} — Échéance ${nextInstallmentNumber}/${totalInstallments}`
+                : `${commitment.title} — ${commitment.creditor}`,
               paidAmount,
               commitment.account_id,
               commitment.tax_category,
@@ -236,6 +242,17 @@ export async function PATCH(request: Request) {
         }
         if (body.undo_transaction_id) {
           await pool.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
+        } else if (refundAmount > 0) {
+          await pool.query(
+            `DELETE FROM transactions
+             WHERE id = (
+               SELECT id FROM transactions
+               WHERE title LIKE $1 AND amount = $2
+               ORDER BY created_at DESC, id DESC
+               LIMIT 1
+             )`,
+            [`${commitment.title}%`, refundAmount]
+          );
         }
       } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
         const nextRemaining = body.remaining_balance ?? Number(commitment.remaining_balance);
@@ -308,11 +325,16 @@ export async function PATCH(request: Request) {
           if (activePhase) activePhase.months_paid = Math.min(activePhase.months_count, activePhase.months_paid + 1);
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc) acc.balance = round2(acc.balance - paidAmount);
+          const totalInstallments = commitment.phases.reduce((s, p) => s + p.months_count, 0);
+          const paidAfter = commitment.phases.reduce((s, p) => s + p.months_paid, 0);
           const createdTxId = paidAmount > 0 ? randomUUID() : null;
           if (paidAmount > 0 && createdTxId) {
             store.transactions.unshift({
               id: createdTxId,
-              title: `${commitment.title} — ${commitment.creditor}`,
+              title:
+                totalInstallments > 0
+                  ? `${commitment.title} — Échéance ${paidAfter}/${totalInstallments}`
+                  : `${commitment.title} — ${commitment.creditor}`,
               amount: paidAmount,
               kind: "expense",
               account_id: commitment.account_id,
@@ -349,6 +371,13 @@ export async function PATCH(request: Request) {
           if (acc) acc.balance = round2(acc.balance + refund);
           if (body.undo_transaction_id) {
             store.transactions = store.transactions.filter((t) => t.id !== body.undo_transaction_id);
+          } else if (refund > 0) {
+            const matchIdx = store.transactions.findIndex(
+              (t) => t.title.startsWith(commitment.title) && t.amount === refund
+            );
+            if (matchIdx >= 0) {
+              store.transactions.splice(matchIdx, 1);
+            }
           }
         } else if (body.action === "renegotiate" && body.phases) {
           if (body.remaining_balance !== undefined) commitment.remaining_balance = body.remaining_balance;
