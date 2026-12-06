@@ -11,9 +11,11 @@ import type {
   Account,
   AppSettings,
   BootstrapPayload,
+  CategoryBudget,
   Commitment,
   CommitmentPhase,
   RecurringItem,
+  SavingsGoal,
   Transaction,
   UserProfile,
 } from "./types";
@@ -23,6 +25,8 @@ declare global {
   var __ankoraPool: Pool | undefined;
   // eslint-disable-next-line no-var
   var __ankoraMemory: BootstrapPayload | undefined;
+  // eslint-disable-next-line no-var
+  var __ankoraFeatureTablesReady: boolean | undefined;
 }
 
 const DEFAULT_DB_URL =
@@ -76,25 +80,75 @@ export async function isDatabaseReady(): Promise<boolean> {
   }
 }
 
+export async function ensureFeatureTables(): Promise<void> {
+  if (globalThis.__ankoraFeatureTablesReady) return;
+  const pool = getPool();
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS category_budgets (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      category TEXT UNIQUE NOT NULL,
+      monthly_limit NUMERIC(12, 2) NOT NULL CHECK (monthly_limit > 0),
+      color TEXT NOT NULL DEFAULT '#2dd4bf',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS savings_goals (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      title TEXT NOT NULL,
+      target_amount NUMERIC(12, 2) NOT NULL CHECK (target_amount > 0),
+      current_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (current_amount >= 0),
+      target_date DATE,
+      icon TEXT NOT NULL DEFAULT '🎯',
+      color TEXT NOT NULL DEFAULT '#2dd4bf',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await pool.query(`
+    INSERT INTO category_budgets (category, monthly_limit, color) VALUES
+      ('Courses', 350.00, '#5eead4'),
+      ('Resto & Loisirs', 120.00, '#7aa2f7'),
+      ('Carburant & Mobilité', 150.00, '#d4a853')
+    ON CONFLICT (category) DO NOTHING;
+  `);
+  await pool.query(`
+    INSERT INTO savings_goals (title, target_amount, current_amount, target_date, icon, color, notes)
+    SELECT 'Fonds d''urgence (3 mois)', 3000.00, 1200.00, '2027-12-31', '🛡️', '#5eead4', 'Matelas de sécurité prioritaire'
+    WHERE NOT EXISTS (SELECT 1 FROM savings_goals);
+  `);
+  globalThis.__ankoraFeatureTablesReady = true;
+}
+
 export async function loadBootstrapData(overrideUserId?: string): Promise<BootstrapPayload> {
   try {
     const pool = getPool();
-    const [settingsRes, accountsRes, recurringRes, commitmentsRes, phasesRes, txRes] =
-      await Promise.all([
-        pool.query("SELECT * FROM app_settings LIMIT 1"),
-        pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, name ASC, id ASC"),
-        pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, due_day ASC, title ASC, id ASC"),
-        pool.query("SELECT * FROM commitments ORDER BY title ASC, id ASC"),
-        pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
-        pool.query(
-          `SELECT * FROM (
-             (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200)
-             UNION
-             (SELECT * FROM transactions WHERE tax_category IS NOT NULL)
-           ) AS t
-           ORDER BY occurred_on DESC, created_at DESC, id DESC`
-        ),
-      ]);
+    await ensureFeatureTables();
+    const [
+      settingsRes,
+      accountsRes,
+      recurringRes,
+      commitmentsRes,
+      phasesRes,
+      txRes,
+      budgetsRes,
+      goalsRes,
+    ] = await Promise.all([
+      pool.query("SELECT * FROM app_settings LIMIT 1"),
+      pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, name ASC, id ASC"),
+      pool.query("SELECT * FROM recurring_items ORDER BY kind ASC, due_day ASC, title ASC, id ASC"),
+      pool.query("SELECT * FROM commitments ORDER BY title ASC, id ASC"),
+      pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
+      pool.query(
+        `SELECT * FROM (
+           (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200)
+           UNION
+           (SELECT * FROM transactions WHERE tax_category IS NOT NULL)
+         ) AS t
+         ORDER BY occurred_on DESC, created_at DESC, id DESC`
+      ),
+      pool.query("SELECT * FROM category_budgets ORDER BY monthly_limit DESC, category ASC"),
+      pool.query("SELECT * FROM savings_goals ORDER BY created_at ASC, title ASC"),
+    ]);
 
     const rawSettings = settingsRes.rows[0];
     const settings: AppSettings = rawSettings
@@ -267,6 +321,25 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       }
     }
 
+    const categoryBudgets: CategoryBudget[] = budgetsRes.rows.map((b) => ({
+      id: b.id,
+      category: b.category,
+      monthly_limit: num(b.monthly_limit),
+      color: b.color || "#5eead4",
+      active: Boolean(b.active),
+    }));
+
+    const savingsGoals: SavingsGoal[] = goalsRes.rows.map((g) => ({
+      id: g.id,
+      title: g.title,
+      target_amount: num(g.target_amount),
+      current_amount: num(g.current_amount),
+      target_date: isoDateOnly(g.target_date),
+      icon: g.icon || "🎯",
+      color: g.color || "#5eead4",
+      notes: g.notes || "",
+    }));
+
     return {
       storageMode: "postgres",
       user,
@@ -275,6 +348,8 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       recurringItems,
       commitments,
       transactions,
+      categoryBudgets,
+      savingsGoals,
     };
   } catch {
     return getMemoryStore();

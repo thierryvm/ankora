@@ -48,6 +48,13 @@ interface OverviewTabProps {
   onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
   onOpenQuickExpense: () => void;
   onOpenSavingsSettings?: () => void;
+  onSaveBudget?: (payload: {
+    id?: string;
+    category: string;
+    monthly_limit: number;
+    color: string;
+  }) => Promise<void>;
+  onDeleteBudget?: (id: string) => Promise<void>;
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
 }
 
@@ -120,6 +127,8 @@ export function OverviewTab({
   onUndoTransfer,
   onOpenQuickExpense,
   onOpenSavingsSettings,
+  onSaveBudget,
+  onDeleteBudget,
   onNavigate,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
@@ -257,7 +266,11 @@ export function OverviewTab({
       </div>
 
       {mode === "analytics" ? (
-        <AnalyticsView data={data} />
+        <AnalyticsView
+          data={data}
+          onSaveBudget={onSaveBudget}
+          onDeleteBudget={onDeleteBudget}
+        />
       ) : mode === "monthly" ? (
         <>
           {/* HERO CARD — Apple Wallet / VisionOS Liquid Glass */}
