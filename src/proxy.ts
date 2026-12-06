@@ -3,11 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
 /**
- * Protection CSRF renforcée sur toutes les routes API mutantes :
+ * Protection CSRF renforcée sur toutes les routes API mutantes (Next.js 16 proxy.ts) :
  * - Bloque explicitement les requêtes cross-site (Sec-Fetch-Site)
  * - Compare Origin (ou Referer en secours) contre l'hôte réel (compatible reverse proxy Vercel)
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   if (
     request.nextUrl.pathname.startsWith("/api/") &&
     MUTATING_METHODS.has(request.method)
