@@ -44,14 +44,19 @@ function needsSsl(url: string): boolean {
   );
 }
 
+const DB_SCHEMA = (process.env.ANKORA_DB_SCHEMA || "")
+  .trim()
+  .replace(/[^a-zA-Z0-9_]/g, "");
+
 export function getPool(): Pool {
   if (!globalThis.__ankoraPool) {
     globalThis.__ankoraPool = new Pool({
       connectionString: DEFAULT_DB_URL,
-      connectionTimeoutMillis: 4000,
+      connectionTimeoutMillis: 8000,
       idleTimeoutMillis: 15000,
       max: 8,
       ssl: needsSsl(DEFAULT_DB_URL) ? { rejectUnauthorized: false } : undefined,
+      ...(DB_SCHEMA ? { options: `-c search_path=${DB_SCHEMA},public` } : {}),
     });
   }
   return globalThis.__ankoraPool;
