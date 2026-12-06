@@ -447,3 +447,245 @@ export function buildTaxSummaryPdf(payload: TaxPdfPayload): Uint8Array {
   }
   return finalBuf;
 }
+
+export interface TaxCorrectionRowPdf {
+  code: string;
+  taxOnWebCode: string;
+  label: string;
+  beforeAmount: number;
+  afterAmount: number;
+  action: "AJOUTER" | "MODIFIER" | "CONFORME" | "AUCUNE";
+  note?: string | null;
+}
+
+export interface TaxCorrectionPdfPayload {
+  year: number;
+  userName?: string;
+  sourceFileName?: string;
+  rows: TaxCorrectionRowPdf[];
+}
+
+/**
+ * Génère la « Feuille de correction Tax-on-web » A4 (Avant MyMinfin -> Après Corrigé + Action)
+ * prête à être recopiée ligne par ligne dans MyMinfin ou transmise à un comptable.
+ */
+export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Array {
+  const PAGE_W = 595.28;
+  const PAGE_H = 841.89;
+  const MARGIN_X = 42;
+  const CONTENT_W = PAGE_W - MARGIN_X * 2;
+
+  const activeRows = payload.rows.filter(
+    (r) => r.beforeAmount > 0 || r.afterAmount > 0 || r.action === "AJOUTER" || r.action === "MODIFIER"
+  );
+  const addedCount = activeRows.filter((r) => r.action === "AJOUTER").length;
+  const modifiedCount = activeRows.filter((r) => r.action === "MODIFIER").length;
+  const okCount = activeRows.filter((r) => r.action === "CONFORME").length;
+
+  const cmds: string[] = [];
+  // En-tête graphique Ankora
+  cmds.push("0.055 0.075 0.11 rg");
+  cmds.push(`0 ${PAGE_H - 110} ${PAGE_W} 110 re f`);
+  cmds.push("0.078 0.722 0.651 rg");
+  cmds.push(`0 ${PAGE_H - 114} ${PAGE_W} 4 re f`);
+
+  cmds.push("1 1 1 rg");
+  cmds.push(
+    `BT /F2 19 Tf ${MARGIN_X} ${PAGE_H - 44} Td ${toWinAnsiPdfString(
+      "ANKORA — FEUILLE DE CORRECTION TAX-ON-WEB"
+    )} Tj ET`
+  );
+  cmds.push("0.65 0.93 0.89 rg");
+  cmds.push(
+    `BT /F1 11 Tf ${MARGIN_X} ${PAGE_H - 65} Td ${toWinAnsiPdfString(
+      `Audit & version corrigée de votre déclaration belge (Revenus ${payload.year} / Exercice ${payload.year + 1})`
+    )} Tj ET`
+  );
+
+  const genDate = new Intl.DateTimeFormat("fr-BE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date());
+  const metaText = [
+    payload.userName ? `Titulaire : ${payload.userName}` : null,
+    payload.sourceFileName ? `Source auditée : ${truncateText(payload.sourceFileName, 36)}` : null,
+    `Le ${genDate}`,
+  ]
+    .filter(Boolean)
+    .join("  •  ");
+  cmds.push("0.75 0.8 0.86 rg");
+  cmds.push(`BT /F1 8.8 Tf ${MARGIN_X} ${PAGE_H - 86} Td ${toWinAnsiPdfString(metaText)} Tj ET`);
+
+  // Cartouche résumé des corrections
+  let y = PAGE_H - 134;
+  cmds.push("0.945 0.985 0.98 rg");
+  cmds.push(`${MARGIN_X} ${y - 44} ${CONTENT_W} 44 re f`);
+  cmds.push("0.078 0.722 0.651 RG 0.8 w");
+  cmds.push(`${MARGIN_X} ${y - 44} ${CONTENT_W} 44 re S`);
+
+  cmds.push("0.06 0.45 0.42 rg");
+  cmds.push(
+    `BT /F2 9 Tf ${MARGIN_X + 14} ${y - 17} Td ${toWinAnsiPdfString("SYNTHÈSE DE L'AUDIT MYMINFIN")} Tj ET`
+  );
+  cmds.push("0.07 0.09 0.14 rg");
+  cmds.push(
+    `BT /F2 11 Tf ${MARGIN_X + 14} ${y - 35} Td ${toWinAnsiPdfString(
+      `${addedCount} oubli(s) à ajouter   •   ${modifiedCount} montant(s) à corriger   •   ${okCount} rubrique(s) conforme(s)`
+    )} Tj ET`
+  );
+
+  y -= 68;
+
+  // Titre du tableau comparatif
+  cmds.push("0.07 0.09 0.14 rg");
+  cmds.push(
+    `BT /F2 12 Tf ${MARGIN_X} ${y} Td ${toWinAnsiPdfString(
+      "Tableau comparatif Avant (MyMinfin) / Après (Version corrigée)"
+    )} Tj ET`
+  );
+  y -= 18;
+
+  // En-tête du tableau
+  cmds.push("0.93 0.95 0.97 rg");
+  cmds.push(`${MARGIN_X} ${y - 20} ${CONTENT_W} 20 re f`);
+  cmds.push("0.25 0.3 0.38 rg");
+  cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 8} ${y - 13} Td ${toWinAnsiPdfString("Code")} Tj ET`);
+  cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 58} ${y - 13} Td ${toWinAnsiPdfString("Rubrique fiscale")} Tj ET`);
+  cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 255} ${y - 13} Td ${toWinAnsiPdfString("MyMinfin (Avant)")} Tj ET`);
+  cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 345} ${y - 13} Td ${toWinAnsiPdfString("Corrigé (Après)")} Tj ET`);
+  cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 440} ${y - 13} Td ${toWinAnsiPdfString("Action")} Tj ET`);
+  y -= 22;
+
+  for (const row of activeRows) {
+    const rowH = row.note ? 34 : 22;
+    if (y - rowH < 130) break;
+
+    if (row.action === "AJOUTER") {
+      cmds.push("0.995 0.95 0.95 rg");
+      cmds.push(`${MARGIN_X} ${y - rowH} ${CONTENT_W} ${rowH} re f`);
+    } else if (row.action === "MODIFIER") {
+      cmds.push("0.995 0.98 0.93 rg");
+      cmds.push(`${MARGIN_X} ${y - rowH} ${CONTENT_W} ${rowH} re f`);
+    }
+
+    cmds.push("0.88 0.9 0.93 RG 0.4 w");
+    cmds.push(`${MARGIN_X} ${y - rowH} m ${MARGIN_X + CONTENT_W} ${y - rowH} l S`);
+
+    cmds.push("0.05 0.48 0.44 rg");
+    cmds.push(`BT /F2 9 Tf ${MARGIN_X + 8} ${y - 14} Td ${toWinAnsiPdfString(row.code)} Tj ET`);
+
+    cmds.push("0.08 0.1 0.15 rg");
+    cmds.push(
+      `BT /F2 8.8 Tf ${MARGIN_X + 58} ${y - 14} Td ${toWinAnsiPdfString(truncateText(row.label, 31))} Tj ET`
+    );
+
+    cmds.push("0.38 0.43 0.5 rg");
+    cmds.push(
+      `BT /F1 8.8 Tf ${MARGIN_X + 255} ${y - 14} Td ${toWinAnsiPdfString(fmtAmount(row.beforeAmount))} Tj ET`
+    );
+
+    cmds.push("0.07 0.09 0.14 rg");
+    cmds.push(
+      `BT /F2 9 Tf ${MARGIN_X + 345} ${y - 14} Td ${toWinAnsiPdfString(fmtAmount(row.afterAmount))} Tj ET`
+    );
+
+    if (row.action === "AJOUTER") {
+      cmds.push("0.78 0.15 0.15 rg");
+    } else if (row.action === "MODIFIER") {
+      cmds.push("0.72 0.42 0.05 rg");
+    } else {
+      cmds.push("0.08 0.52 0.32 rg");
+    }
+    cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 440} ${y - 14} Td ${toWinAnsiPdfString(row.action)} Tj ET`);
+
+    if (row.note) {
+      cmds.push("0.35 0.4 0.48 rg");
+      cmds.push(
+        `BT /F1 7.6 Tf ${MARGIN_X + 58} ${y - 27} Td ${toWinAnsiPdfString(truncateText(row.note, 86))} Tj ET`
+      );
+    }
+
+    y -= rowH;
+  }
+
+  // Bloc mode d'emploi pas à pas pour MyMinfin
+  y -= 24;
+  if (y > 140) {
+    cmds.push("0.96 0.975 0.985 rg");
+    cmds.push(`${MARGIN_X} ${y - 78} ${CONTENT_W} 78 re f`);
+    cmds.push("0.82 0.87 0.92 RG 0.6 w");
+    cmds.push(`${MARGIN_X} ${y - 78} ${CONTENT_W} 78 re S`);
+    cmds.push("0.07 0.09 0.14 rg");
+    cmds.push(
+      `BT /F2 9.5 Tf ${MARGIN_X + 12} ${y - 16} Td ${toWinAnsiPdfString(
+        "Comment reporter cette version corrigée sur MyMinfin (Tax-on-web) :"
+      )} Tj ET`
+    );
+    cmds.push("0.28 0.34 0.42 rg");
+    const steps = [
+      "1. Connectez-vous sur MyMinfin (Itsme / eID) et ouvrez votre Proposition de déclaration simplifiée ou déclaration Tax-on-web.",
+      "2. Cliquez sur « Modifier ma proposition » puis encodez uniquement les codes marqués AJOUTER ou MODIFIER ci-dessus.",
+      "3. Gardez vos preuves bancaires et fiches 281 disponibles (ne pas joindre sauf demande du SPF Finances).",
+      "4. Lancez « Calculer mon impôt » (Tax-Calc) pour vérifier le nouveau montant, puis signez et envoyez votre déclaration.",
+    ];
+    let sy = y - 31;
+    for (const s of steps) {
+      cmds.push(`BT /F1 7.8 Tf ${MARGIN_X + 12} ${sy} Td ${toWinAnsiPdfString(s)} Tj ET`);
+      sy -= 13;
+    }
+  }
+
+  // Pied de page
+  cmds.push("0.85 0.88 0.92 RG 0.5 w");
+  cmds.push(`${MARGIN_X} 38 m ${MARGIN_X + CONTENT_W} 38 l S`);
+  cmds.push("0.45 0.5 0.57 rg");
+  cmds.push(
+    `BT /F1 8 Tf ${MARGIN_X} 24 Td ${toWinAnsiPdfString(
+      "Ankora (ankora.be) — Audit personnel d'aide à la déclaration belge · Vérifiez toujours le calcul final sur MyMinfin."
+    )} Tj ET`
+  );
+  cmds.push(`BT /F2 8 Tf ${MARGIN_X + CONTENT_W - 44} 24 Td ${toWinAnsiPdfString("Page 1/1")} Tj ET`);
+
+  const streamBody = cmds.join("\n") + "\n";
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W.toFixed(2)} ${PAGE_H.toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>`,
+    `<< /Length ${streamBody.length} >>\nstream\n${streamBody}endstream`,
+  ];
+
+  const chunks: Uint8Array[] = [];
+  const offsets: number[] = [0];
+  let cursor = 0;
+  const pushStr = (s: string) => {
+    const b = asciiBytes(s);
+    chunks.push(b);
+    cursor += b.length;
+  };
+  pushStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(cursor);
+    pushStr(`${i + 1} 0 obj\n${objects[i]}\nendobj\n`);
+  }
+  const xrefOffset = cursor;
+  pushStr(`xref\n0 ${objects.length + 1}\n`);
+  pushStr("0000000000 65535 f \n");
+  for (let i = 1; i < offsets.length; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+  );
+
+  const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
+  const finalBuf = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const c of chunks) {
+    finalBuf.set(c, pos);
+    pos += c.length;
+  }
+  return finalBuf;
+}

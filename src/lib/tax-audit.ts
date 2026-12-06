@@ -1,0 +1,265 @@
+import {
+  estimateTaxCategoryBenefit,
+  formatEur,
+  round2,
+  TAX_CATEGORIES,
+  type TaxCategoryMeta,
+} from "./budget";
+
+export interface ExtractedTaxCode {
+  rawCode: string; // ex. "1390"
+  categoryCode: string | null; // ex. "pension_alimentaire"
+  label: string;
+  amount: number;
+  snippet: string;
+}
+
+export interface MyMinfinParseResult {
+  detectedIncomeYear: number | null;
+  detectedTaxAssessmentYear: number | null;
+  salaryDetected: number | null;
+  extractedCodes: ExtractedTaxCode[];
+  byCategory: Record<string, number>;
+  pageCount: number;
+  rawCharCount: number;
+}
+
+export type AuditRowStatus =
+  | "missing_on_myminfin"
+  | "mismatch"
+  | "match"
+  | "only_on_myminfin"
+  | "empty";
+
+export interface TaxAuditRow {
+  meta: TaxCategoryMeta;
+  declaredAmount: number;
+  ankoraAmount: number;
+  correctedAmount: number;
+  status: AuditRowStatus;
+  diagnosis: string;
+  warning: string | null;
+  actionLabel: "AJOUTER" | "MODIFIER" | "CONFORME" | "AUCUNE";
+}
+
+// Mapping officiel des codes belges Tax-on-web (Déclarant 1 & 2) vers nos rubriques Ankora
+const CODE_TO_CATEGORY: Record<string, { category: string; label: string }> = {
+  "1390": { category: "pension_alimentaire", label: "Pension / Rente alimentaire" },
+  "2390": { category: "pension_alimentaire", label: "Pension / Rente alimentaire (conj.)" },
+  "1361": { category: "epargne_pension", label: "Épargne-pension" },
+  "2361": { category: "epargne_pension", label: "Épargne-pension (conj.)" },
+  "1353": { category: "epargne_long_terme", label: "Assurance-vie / Épargne long terme" },
+  "2353": { category: "epargne_long_terme", label: "Assurance-vie / Épargne long terme (conj.)" },
+  "1437": { category: "dividendes_exoneres", label: "Précompte mobilier dividendes" },
+  "2437": { category: "dividendes_exoneres", label: "Précompte mobilier dividendes (conj.)" },
+  "1384": { category: "garde_enfants", label: "Frais de garde d'enfants" },
+  "2384": { category: "garde_enfants", label: "Frais de garde d'enfants (conj.)" },
+  "1394": { category: "dons", label: "Dons à des institutions agréées" },
+  "2394": { category: "dons", label: "Dons à des institutions agréées (conj.)" },
+  "3366": { category: "titres_services", label: "Titres-services (Wallonie/Bruxelles)" },
+  "4366": { category: "titres_services", label: "Titres-services (conj.)" },
+  "3364": { category: "titres_services", label: "Chèques ALE / Titres-services" },
+  "4364": { category: "titres_services", label: "Chèques ALE / Titres-services (conj.)" },
+  "1258": { category: "frais_pro", label: "Frais professionnels réels" },
+  "2258": { category: "frais_pro", label: "Frais professionnels réels (conj.)" },
+  "3370": { category: "hypotheque", label: "Crédit hypothécaire / Habitation" },
+  "4370": { category: "hypotheque", label: "Crédit hypothécaire / Habitation (conj.)" },
+  "3372": { category: "hypotheque", label: "Crédit hypothécaire / Chèque Habitat" },
+  "4372": { category: "hypotheque", label: "Crédit hypothécaire / Chèque Habitat (conj.)" },
+  "3360": { category: "hypotheque", label: "Emprunt hypothécaire" },
+  "4360": { category: "hypotheque", label: "Emprunt hypothécaire (conj.)" },
+  "1370": { category: "hypotheque", label: "Emprunt hypothécaire (fédéral)" },
+  "2370": { category: "hypotheque", label: "Emprunt hypothécaire (fédéral conj.)" },
+};
+
+const KNOWN_CODES = Object.keys(CODE_TO_CATEGORY);
+
+/**
+ * Parse un nombre formaté à la belge / européenne ("1.440,00", "1 440,00", "1440.50", "850")
+ */
+export function parseBelgianAmount(raw: string): number | null {
+  const cleaned = raw.replace(/[\u00a0\u202f\s€]/g, "").trim();
+  if (!cleaned) return null;
+
+  // Format belge standard avec virgule décimale : 1.440,00 ou 1440,50
+  if (/^\d{1,3}(?:\.\d{3})*,\d{1,2}$/.test(cleaned) || /^\d+,\d{1,2}$/.test(cleaned)) {
+    const val = Number(cleaned.replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(val) ? round2(val) : null;
+  }
+
+  // Format point décimal simple : 1440.50
+  if (/^\d+\.\d{1,2}$/.test(cleaned)) {
+    const val = Number(cleaned);
+    return Number.isFinite(val) ? round2(val) : null;
+  }
+
+  // Format entier avec séparateur de milliers par point : 1.440
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(cleaned)) {
+    const val = Number(cleaned.replace(/\./g, ""));
+    return Number.isFinite(val) ? round2(val) : null;
+  }
+
+  // Entier simple : 1440
+  if (/^\d{1,7}$/.test(cleaned)) {
+    const val = Number(cleaned);
+    return Number.isFinite(val) ? round2(val) : null;
+  }
+
+  return null;
+}
+
+/**
+ * Extrait les codes Tax-on-web et leurs montants depuis le texte d'une Proposition de
+ * déclaration simplifiée (PDS) ou déclaration PDF MyMinfin.
+ */
+export function parseMyMinfinText(rawText: string, pageCount = 1): MyMinfinParseResult {
+  const normalized = rawText.replace(/\r/g, "\n").replace(/\u00a0/g, " ");
+
+  // 1. Détection de l'année de revenus / exercice d'imposition belge
+  let detectedIncomeYear: number | null = null;
+  let detectedTaxAssessmentYear: number | null = null;
+
+  const revMatch = normalized.match(/revenus?\s*(?:de\s*l['’]ann[eé]e\s*)?(202\d)/i);
+  if (revMatch) {
+    detectedIncomeYear = Number(revMatch[1]);
+    detectedTaxAssessmentYear = detectedIncomeYear + 1;
+  }
+  const exMatch = normalized.match(/exercice\s*d['’]imposition\s*(202\d)/i);
+  if (exMatch) {
+    detectedTaxAssessmentYear = Number(exMatch[1]);
+    if (!detectedIncomeYear) {
+      detectedIncomeYear = detectedTaxAssessmentYear - 1;
+    }
+  }
+
+  // 2. Détection éventuelle des rémunérations (code 1250 / 2250) à titre informatif
+  let salaryDetected: number | null = null;
+  const salaryRegex =
+    /(?:^|[^\d])(1250|2250)(?:-\d{2})?(?:[^\d\n]{0,45}?)(\d{1,3}(?:[.\s]\d{3})+,\d{2}|\d+,\d{2}|\d{4,6}(?:\.\d{2})?)/;
+  const salMatch = normalized.match(salaryRegex);
+  if (salMatch) {
+    const parsedSal = parseBelgianAmount(salMatch[2]);
+    if (parsedSal !== null && parsedSal > 500) {
+      salaryDetected = parsedSal;
+    }
+  }
+
+  // 3. Extraction de chaque code Tax-on-web connu
+  // Supporte les formats MyMinfin officiels : "1390-60   1.440,00", "Code 1361 : 1 050,00 €", "1394 120"
+  const extractedCodes: ExtractedTaxCode[] = [];
+  const seenKeys = new Set<string>();
+  const byCategory: Record<string, number> = {};
+
+  const codePattern = new RegExp(
+    `(?:^|[^\\d])(${KNOWN_CODES.join("|")})(?:-\\d{2})?(?:[^\\d\\n]{1,55}?)(\\d{1,3}(?:[.\\s]\\d{3})*,\\d{2}|\\d+(?:[.,]\\d{2})?)`,
+    "gm"
+  );
+
+  let match: RegExpExecArray | null;
+  while ((match = codePattern.exec(normalized)) !== null) {
+    const rawCode = match[1];
+    const rawAmount = match[2];
+    const amount = parseBelgianAmount(rawAmount);
+    if (amount === null || amount < 0 || amount > 500000) continue;
+
+    // Éviter de confondre une année (ex. "2026") ou un autre code 4 chiffres collé sans décimale
+    if (/^202\d$/.test(rawAmount.trim())) continue;
+
+    const info = CODE_TO_CATEGORY[rawCode];
+    const dedupKey = `${rawCode}-${amount.toFixed(2)}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+
+    extractedCodes.push({
+      rawCode,
+      categoryCode: info?.category ?? null,
+      label: info?.label ?? `Code ${rawCode}`,
+      amount,
+      snippet: match[0].replace(/\s+/g, " ").trim().slice(0, 72),
+    });
+
+    if (info?.category) {
+      byCategory[info.category] = round2((byCategory[info.category] ?? 0) + amount);
+    }
+  }
+
+  return {
+    detectedIncomeYear,
+    detectedTaxAssessmentYear,
+    salaryDetected,
+    extractedCodes,
+    byCategory,
+    pageCount,
+    rawCharCount: normalized.length,
+  };
+}
+
+/**
+ * Croise les montants lus sur la déclaration MyMinfin avec les montants prouvés dans Ankora.
+ */
+export function buildTaxAuditRows(
+  parsed: MyMinfinParseResult,
+  ankoraTotalsByCategory: Record<string, number>,
+  year: number
+): TaxAuditRow[] {
+  return TAX_CATEGORIES.filter((cat) => cat.code !== "impots_versements").map((meta) => {
+    const declaredAmount = round2(parsed.byCategory[meta.code] ?? 0);
+    const ankoraAmount = round2(ankoraTotalsByCategory[meta.code] ?? 0);
+    const diff = round2(ankoraAmount - declaredAmount);
+
+    let status: AuditRowStatus = "empty";
+    let correctedAmount = declaredAmount;
+    let diagnosis = "Aucun montant détecté sur MyMinfin ni dans Ankora pour cette rubrique.";
+    let actionLabel: TaxAuditRow["actionLabel"] = "AUCUNE";
+
+    if (declaredAmount === 0 && ankoraAmount > 0) {
+      status = "missing_on_myminfin";
+      correctedAmount = ankoraAmount;
+      actionLabel = "AJOUTER";
+      diagnosis = `Oubli détecté sur MyMinfin : ${formatEur(ankoraAmount)} sont prouvés dans Ankora mais absents du code ${meta.copyCode}.`;
+    } else if (declaredAmount > 0 && ankoraAmount === 0) {
+      status = "only_on_myminfin";
+      correctedAmount = declaredAmount;
+      actionLabel = "CONFORME";
+      diagnosis = `Pré-rempli sur MyMinfin (${formatEur(declaredAmount)}) via fiche officielle (${meta.ficheRef}). Vérifiez le montant avec votre attestation.`;
+    } else if (declaredAmount > 0 && ankoraAmount > 0) {
+      if (Math.abs(diff) <= 1) {
+        status = "match";
+        correctedAmount = declaredAmount;
+        actionLabel = "CONFORME";
+        diagnosis = `Parfaitement aligné entre MyMinfin et vos pièces Ankora (${formatEur(declaredAmount)}).`;
+      } else {
+        status = "mismatch";
+        correctedAmount = Math.max(declaredAmount, ankoraAmount);
+        actionLabel = "MODIFIER";
+        diagnosis =
+          ankoraAmount > declaredAmount
+            ? `Écart de +${formatEur(diff)} en votre faveur : Ankora recense ${formatEur(ankoraAmount)} contre ${formatEur(declaredAmount)} sur MyMinfin.`
+            : `MyMinfin indique ${formatEur(declaredAmount)} (vs ${formatEur(ankoraAmount)} encodés dans Ankora). Vérifiez la fiche ${meta.ficheRef}.`;
+      }
+    }
+
+    const benefit = estimateTaxCategoryBenefit(meta.code, correctedAmount, year);
+
+    return {
+      meta,
+      declaredAmount,
+      ankoraAmount,
+      correctedAmount,
+      status,
+      diagnosis,
+      warning: benefit.warning,
+      actionLabel,
+    };
+  });
+}
+
+export const SAMPLE_PDS_TEXT = `SPF FINANCES — Proposition de déclaration simplifiée (PDS)
+Exercice d'imposition 2027 — Revenus de l'année 2026
+Cadre IV — Traitements et salaires
+1250-06   36.420,00
+Cadre X — Dépenses donnant droit à des réductions d'impôt
+1361-89   1.050,00
+1394-56   120,00
+3366-24   810,00
+(Note : Cadre VIII Rentes alimentaires 1390-60 non pré-rempli par l'administration)`;
