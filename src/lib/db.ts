@@ -105,9 +105,11 @@ export async function ensureFeatureTables(): Promise<void> {
     );
   `);
   await pool.query(`
+    UPDATE category_budgets SET category = 'Restos & Sorties' WHERE category = 'Resto & Loisirs'
+      AND NOT EXISTS (SELECT 1 FROM category_budgets WHERE category = 'Restos & Sorties');
     INSERT INTO category_budgets (category, monthly_limit, color) VALUES
       ('Courses', 350.00, '#5eead4'),
-      ('Resto & Loisirs', 120.00, '#7aa2f7'),
+      ('Restos & Sorties', 120.00, '#7aa2f7'),
       ('Carburant & Mobilité', 150.00, '#d4a853')
     ON CONFLICT (category) DO NOTHING;
   `);

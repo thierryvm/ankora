@@ -556,7 +556,7 @@ export function createInitialFallbackState(): BootstrapPayload {
       },
       {
         id: "66666666-6666-4666-8666-666666666602",
-        category: "Resto & Loisirs",
+        category: "Restos & Sorties",
         monthly_limit: 120,
         color: "#7aa2f7",
         active: true,
