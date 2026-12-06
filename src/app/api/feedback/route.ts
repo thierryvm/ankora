@@ -26,6 +26,8 @@ const PatchFeedbackSchema = z.object({
 export async function POST(request: Request) {
   try {
     const body = CreateFeedbackSchema.parse(await request.json());
+    const current = await loadBootstrapData();
+    const authorEmail = current.user?.email || body.user_email.trim();
 
     if (await isDatabaseReady()) {
       await ensureFeatureTables();
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
           body.title.trim(),
           body.description.trim(),
           body.page_context.trim(),
-          body.user_email.trim(),
+          authorEmail,
         ]
       );
     } else {
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
         page_context: body.page_context.trim(),
         status: "open",
         admin_reply: "",
-        user_email: body.user_email.trim(),
+        user_email: authorEmail,
         created_at: new Date().toISOString(),
       });
     }
@@ -66,6 +68,14 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const current = await loadBootstrapData();
+    if (!current.user?.is_admin) {
+      return NextResponse.json(
+        { error: "Action réservée au compte administrateur." },
+        { status: 403 }
+      );
+    }
+
     const body = PatchFeedbackSchema.parse(await request.json());
 
     if (await isDatabaseReady()) {
@@ -103,12 +113,26 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
+    const current = await loadBootstrapData();
+    const isAdmin = Boolean(current.user?.is_admin);
+    const viewerEmail = (current.user?.email || "").trim().toLowerCase();
+
     if (await isDatabaseReady()) {
       await ensureFeatureTables();
-      await getPool().query("DELETE FROM user_feedback WHERE id = $1", [id]);
+      if (isAdmin) {
+        await getPool().query("DELETE FROM user_feedback WHERE id = $1", [id]);
+      } else {
+        await getPool().query(
+          "DELETE FROM user_feedback WHERE id = $1 AND LOWER(user_email) = $2",
+          [id, viewerEmail]
+        );
+      }
     } else {
       const store = getMemoryStore();
-      store.feedbackItems = store.feedbackItems.filter((f) => f.id !== id);
+      store.feedbackItems = store.feedbackItems.filter((f) => {
+        if (f.id !== id) return true;
+        return !isAdmin && f.user_email.trim().toLowerCase() !== viewerEmail;
+      });
     }
 
     return NextResponse.json(await loadBootstrapData());

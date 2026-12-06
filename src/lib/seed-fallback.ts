@@ -15,6 +15,7 @@ export function createInitialFallbackState(): BootstrapPayload {
       id: "00000000-0000-4000-8000-000000000099",
       email: "thierry@ankora.be",
       display_name: "Thierry",
+      is_admin: true,
       passkey_enabled: false,
       mfa_enabled: false,
       enabled_modules: {
