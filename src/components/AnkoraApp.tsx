@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   LayoutGrid,
   ReceiptText,
@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   RotateCcw,
   HelpCircle,
+  Bell,
+  AlertCircle,
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
@@ -23,6 +25,10 @@ import {
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
+import {
+  NotificationCenterSheet,
+  buildSmartNotifications,
+} from "./NotificationCenterSheet";
 import { LiquidGlassDock } from "./LiquidGlassDock";
 import type {
   AccountRole,
@@ -30,6 +36,7 @@ import type {
   CommitmentType,
   Frequency,
   RecurringKind,
+  SavingsMode,
   ThemeMode,
   TransactionKind,
 } from "@/lib/types";
@@ -45,11 +52,70 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileInitialTab, setProfileInitialTab] = useState<
+    "profile" | "accounts" | "app" | "security"
+  >("profile");
   const [guideOpen, setGuideOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [dismissedNotifs, setDismissedNotifs] = useState<string[]>([]);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
   const [recentTxToast, setRecentTxToast] = useState<{
     id: string;
     label: string;
   } | null>(null);
+
+  // Charger les notifications marquées comme lues
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("ankora_dismissed_notifs_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setDismissedNotifs(parsed);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const smartNotifications = useMemo(() => buildSmartNotifications(data), [data]);
+  const unreadNotifCount = useMemo(
+    () => smartNotifications.filter((n) => !dismissedNotifs.includes(n.id)).length,
+    [smartNotifications, dismissedNotifs]
+  );
+
+  const dismissNotif = (id: string) => {
+    setDismissedNotifs((prev) => {
+      const next = prev.includes(id) ? prev : [...prev, id];
+      try {
+        window.localStorage.setItem("ankora_dismissed_notifs_v1", JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const resetDismissedNotifs = () => {
+    setDismissedNotifs([]);
+    try {
+      window.localStorage.removeItem("ankora_dismissed_notifs_v1");
+    } catch {
+      // Ignore
+    }
+  };
+
+  // Auto-fermeture des toasts après 8 secondes
+  useEffect(() => {
+    if (!recentTxToast) return;
+    const t = setTimeout(() => setRecentTxToast(null), 8000);
+    return () => clearTimeout(t);
+  }, [recentTxToast]);
+
+  useEffect(() => {
+    if (!errorToast) return;
+    const t = setTimeout(() => setErrorToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [errorToast]);
 
   // Appliquer le thème sombre / clair sur <html>
   useEffect(() => {
@@ -81,11 +147,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         return { ok: true as const, meta: next?.lastActionMeta ?? null };
       }
       const errBody = await res.json().catch(() => ({ error: "Erreur lors de l'enregistrement" }));
-      return { ok: false as const, error: (errBody.error as string) || "Erreur serveur", meta: null };
+      const errMsg = (errBody.error as string) || "Erreur serveur";
+      setErrorToast(errMsg);
+      return { ok: false as const, error: errMsg, meta: null };
     } catch {
+      const offlineMsg = "Connexion au serveur impossible. Rechargez la page ou réessayez.";
+      setErrorToast(offlineMsg);
       return {
         ok: false as const,
-        error: "Connexion au serveur impossible. Rechargez la page ou réessayez.",
+        error: offlineMsg,
         meta: null,
       };
     }
@@ -156,8 +226,23 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
             <button
               type="button"
+              onClick={() => setNotifOpen(true)}
+              className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <span className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-[var(--brand-strong)]" /> Notifications
+              </span>
+              {unreadNotifCount > 0 && (
+                <span className="rounded-full bg-[var(--brand)] px-2 py-0.5 text-[10.5px] font-bold text-slate-950">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setGuideOpen(true)}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" /> Guide interactif
             </button>
@@ -214,6 +299,20 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setNotifOpen(true)}
+                  aria-label="Ouvrir le centre de notifications"
+                  title="Centre de notifications"
+                  className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] text-[var(--text-secondary)] transition hover:text-[var(--brand-strong)] active:scale-95"
+                >
+                  <Bell className="h-4.5 w-4.5" />
+                  {unreadNotifCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[10px] font-bold text-slate-950 shadow">
+                      {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setGuideOpen(true)}
                   aria-label="Ouvrir le guide interactif"
                   title="Guide interactif & Aide"
@@ -223,7 +322,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setProfileOpen(true)}
+                  onClick={() => {
+                    setProfileInitialTab("profile");
+                    setProfileOpen(true);
+                  }}
                   aria-label="Ouvrir le profil"
                   className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
                 >
@@ -239,6 +341,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <OverviewTab
                 data={data}
                 onOpenQuickExpense={() => setQuickOpen(true)}
+                onOpenSavingsSettings={() => {
+                  setProfileInitialTab("app");
+                  setProfileOpen(true);
+                }}
                 onNavigate={setActiveTab}
                 onExecuteTransfer={async (payload) => {
                   const res = await mutate("/api/transactions", "POST", {
@@ -416,6 +522,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         </div>
       </div>
 
+      {/* Toast d'erreur global */}
+      {errorToast && (
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-50 px-4">
+          <div className="apple-glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-[18px] border border-[var(--red)]/40 px-4 py-3 shadow-2xl">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AlertCircle className="h-4.5 w-4.5 shrink-0 text-[var(--red)]" />
+              <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">{errorToast}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorToast(null)}
+              className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold text-[var(--text-muted)]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Toast confirmation immédiate + Annuler pour chaque opération saisie */}
       {recentTxToast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 px-4 lg:bottom-6">
@@ -492,6 +617,40 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
       />
 
+      {/* BottomSheet Centre de notifications intelligent */}
+      <NotificationCenterSheet
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        data={data}
+        notifications={smartNotifications}
+        dismissedIds={dismissedNotifs}
+        onDismiss={dismissNotif}
+        onResetDismissed={resetDismissedNotifs}
+        onRepatriate={async (payload) => {
+          const res = await mutate("/api/transactions", "POST", {
+            title: payload.title,
+            amount: payload.amount,
+            kind: "transfer",
+            account_id: payload.fromAccountId,
+            to_account_id: payload.toAccountId,
+            category: "Virement interne",
+            is_provision_transfer: false,
+            fund_all_provisions: false,
+            notes: payload.notes,
+          });
+          if (res.ok) {
+            const meta = res.meta as TransferResultMeta | null;
+            if (meta?.transactionId) {
+              setRecentTxToast({
+                id: meta.transactionId,
+                label: `${payload.title} (${formatEur(payload.amount)})`,
+              });
+            }
+          }
+        }}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+      />
+
       {/* BottomSheet Guide interactif & Aide */}
       <InteractiveGuideSheet
         open={guideOpen}
@@ -503,6 +662,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       {/* BottomSheet Profil, Sécurité & Réglages */}
       <ProfileSheet
         open={profileOpen}
+        initialSubTab={profileInitialTab}
         onClose={() => setProfileOpen(false)}
         onOpenGuide={() => {
           setProfileOpen(false);
@@ -512,9 +672,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         onUpdateSettings={async (patch: {
           app_name?: string;
           theme?: ThemeMode;
-          savings_target_mode?: "fixed" | "percent";
+          savings_target_mode?: SavingsMode;
           savings_target_amount?: number;
           savings_target_percent?: number;
+          living_floor_amount?: number;
         }) => {
           await mutate("/api/settings", "PATCH", patch);
         }}

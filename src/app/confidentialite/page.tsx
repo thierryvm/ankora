@@ -97,14 +97,22 @@ export default function ConfidentialitePage() {
                 Politique prête à être synchronisée avec les mentions sourcées générées sur publiable.dev lors de la mise en production finale (Vercel + Supabase UE).
               </p>
             </div>
-            <a
-              href="https://publiable.dev/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3.5 py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
-            >
-              publiable.dev <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/cookies"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                Politique de cookies
+              </Link>
+              <a
+                href="https://publiable.dev/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3.5 py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
+              >
+                publiable.dev <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </section>
         </div>
       </div>

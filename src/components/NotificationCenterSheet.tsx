@@ -1,0 +1,427 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Bell,
+  BellRing,
+  ArrowDownLeft,
+  CalendarClock,
+  CheckCircle2,
+  Check,
+  Smartphone,
+  Sparkles,
+  PiggyBank,
+  ReceiptText,
+} from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import {
+  computeMonthlySummary,
+  computeUpcomingAlerts,
+  formatEur,
+  formatShortDate,
+  getLocalYearMonth,
+} from "@/lib/budget";
+import type { BootstrapPayload } from "@/lib/types";
+
+export interface SmartNotificationItem {
+  id: string;
+  priority: "urgent" | "soon" | "info";
+  kind: "repatriate" | "commitment" | "bill_due" | "savings";
+  title: string;
+  message: string;
+  amount?: number;
+  dueLabel?: string;
+  actionLabel?: string;
+  repatriatePayload?: {
+    title: string;
+    amount: number;
+    notes: string;
+  };
+  navigateTab?: "overview" | "bills" | "accounts" | "commitments";
+}
+
+export function buildSmartNotifications(data: BootstrapPayload): SmartNotificationItem[] {
+  const items: SmartNotificationItem[] = [];
+  const summary = computeMonthlySummary(
+    data.settings,
+    data.accounts,
+    data.recurringItems,
+    data.commitments
+  );
+  const alerts = computeUpcomingAlerts(data.recurringItems, data.commitments);
+  const savingsAcc = data.accounts.find((a) => a.role === "savings");
+  const mainAcc = data.accounts.find((a) => a.role === "main");
+  const currentYm = getLocalYearMonth();
+  const todayDay = new Date().getDate();
+
+  // 1. Rapatriements lissés & révisions d'engagements (SPF)
+  for (const a of alerts) {
+    const dueLabel =
+      a.daysUntil <= 0
+        ? "Imminent"
+        : a.daysUntil === 1
+          ? "Demain"
+          : `Dans ${a.daysUntil} j · ${formatShortDate(a.dueDate)}`;
+
+    if (a.kind === "smoothed_due") {
+      items.push({
+        id: `notif-${a.id}`,
+        priority: a.daysUntil <= 15 ? "urgent" : "soon",
+        kind: "repatriate",
+        title: `Rapatrier pour ${a.title}`,
+        message: `N'oubliez pas de rapatrier ${formatEur(a.amount)} de ${savingsAcc?.name ?? "votre épargne"} vers ${mainAcc?.name ?? "votre compte principal"} avant le ${formatShortDate(a.dueDate)}.`,
+        amount: a.amount,
+        dueLabel,
+        actionLabel: `Rapatrier ${formatEur(a.amount)}`,
+        repatriatePayload: {
+          title: `Rapatriement provision · ${a.title}`,
+          amount: a.amount,
+          notes: `Préparation échéance du ${formatShortDate(a.dueDate)}`,
+        },
+      });
+    } else {
+      items.push({
+        id: `notif-${a.id}`,
+        priority: a.daysUntil <= 30 ? "urgent" : "soon",
+        kind: "commitment",
+        title: a.title,
+        message: a.message,
+        amount: a.amount,
+        dueLabel,
+        actionLabel: "Voir l'engagement",
+        navigateTab: "commitments",
+      });
+    }
+  }
+
+  // 2. Factures fixes du mois non encore pointées dont le jour de prélèvement est proche (≤ 5 j ou dépassé)
+  for (const bill of data.recurringItems) {
+    if (!bill.active || bill.kind !== "fixed_bill") continue;
+    if (bill.paid_months.includes(currentYm)) continue;
+    const diff = bill.due_day - todayDay;
+    if (diff >= -3 && diff <= 5) {
+      items.push({
+        id: `notif-bill-${bill.id}-${currentYm}`,
+        priority: diff <= 1 ? "urgent" : "soon",
+        kind: "bill_due",
+        title: `Facture à régler · ${bill.title}`,
+        message:
+          diff < 0
+            ? `Prévue le ${bill.due_day} du mois (${formatEur(bill.amount)}). Pensez à la pointer dès qu'elle est payée.`
+            : diff === 0
+              ? `Prélèvement prévu aujourd'hui (${formatEur(bill.amount)}) sur ${mainAcc?.name ?? "votre compte principal"}.`
+              : `Prélèvement prévu dans ${diff} jour${diff > 1 ? "s" : ""} (le ${bill.due_day}) pour ${formatEur(bill.amount)}.`,
+        amount: bill.amount,
+        dueLabel: diff <= 0 ? `Le ${bill.due_day} du mois` : `Dans ${diff} j`,
+        actionLabel: "Ouvrir Factures",
+        navigateTab: "bills",
+      });
+    }
+  }
+
+  // 3. Conseil proactif épargne & coussin mois suivants
+  if (summary.proactiveNextMonthTight && summary.proactiveBufferAmount > 0) {
+    items.push({
+      id: `notif-proactive-${currentYm}`,
+      priority: "soon",
+      kind: "savings",
+      title: summary.proactiveHeadline,
+      message: summary.proactiveDetail,
+      amount: summary.proactiveBufferAmount,
+      dueLabel: "Anticipation 60 j",
+      actionLabel: "Voir le plan du mois",
+      navigateTab: "overview",
+    });
+  } else if (summary.recommendedFreeSavings > 0) {
+    items.push({
+      id: `notif-savings-${currentYm}`,
+      priority: "info",
+      kind: "savings",
+      title: `Épargne conseillée ce mois : ${formatEur(summary.recommendedFreeSavings)}`,
+      message: `Après vos charges, il vous reste ${formatEur(summary.availableAfterCommitted)}. Vous pouvez mettre ${formatEur(summary.recommendedFreeSavings)} de côté sans toucher à votre plancher.`,
+      amount: summary.recommendedFreeSavings,
+      dueLabel: "Conseil mensuel",
+      actionLabel: "Voir le plan",
+      navigateTab: "overview",
+    });
+  }
+
+  return items;
+}
+
+interface NotificationCenterSheetProps {
+  open: boolean;
+  onClose: () => void;
+  data: BootstrapPayload;
+  notifications: SmartNotificationItem[];
+  dismissedIds: string[];
+  onDismiss: (id: string) => void;
+  onResetDismissed: () => void;
+  onRepatriate: (payload: {
+    title: string;
+    amount: number;
+    fromAccountId: string | null;
+    toAccountId: string | null;
+    notes: string;
+  }) => Promise<void>;
+  onNavigateTab: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
+}
+
+export function NotificationCenterSheet({
+  open,
+  onClose,
+  data,
+  notifications,
+  dismissedIds,
+  onDismiss,
+  onResetDismissed,
+  onRepatriate,
+  onNavigateTab,
+}: NotificationCenterSheetProps) {
+  const [pushState, setPushState] = useState<"unknown" | "unsupported" | "default" | "granted" | "denied">("unknown");
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const isHttpsOrLocal = useMemo(() => {
+    if (typeof window === "undefined") return true;
+    return (
+      window.location.protocol === "https:" ||
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1"
+    );
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+      setPushState("unsupported");
+      return;
+    }
+    setPushState(Notification.permission);
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }, [open]);
+
+  const activeNotifications = notifications.filter((n) => !dismissedIds.includes(n.id));
+  const savingsAcc = data.accounts.find((a) => a.role === "savings");
+  const mainAcc = data.accounts.find((a) => a.role === "main");
+
+  const handleEnablePush = async () => {
+    setPushFeedback(null);
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setPushFeedback(
+        "Sur iPhone, ajoutez Ankora sur l'écran d'accueil en HTTPS (après mise en ligne Vercel) pour activer les alertes écran verrouillé."
+      );
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      const perm = await Notification.requestPermission();
+      setPushState(perm);
+      if (perm === "granted") {
+        const firstAlert = activeNotifications[0];
+        const title = firstAlert ? `Ankora · ${firstAlert.title}` : "Ankora · Alertes activées";
+        const body =
+          firstAlert?.message ??
+          "Vous recevrez vos rappels de rapatriement et d'échéances directement sur votre écran.";
+        if (reg && "showNotification" in reg) {
+          await reg.showNotification(title, {
+            body,
+            icon: "/icon.svg",
+            tag: "ankora-test",
+          });
+        } else {
+          new Notification(title, { body, icon: "/icon.svg" });
+        }
+        setPushFeedback("Notifications activées ! Un exemple vient d'être envoyé.");
+      } else if (perm === "denied") {
+        setPushFeedback(
+          "Autorisation refusée dans le navigateur. Vous pouvez la réactiver dans Réglages → Notifications."
+        );
+      }
+    } catch {
+      setPushFeedback(
+        "Impossible d'activer les notifications sur ce contexte non sécurisé (HTTP local). Ce sera actif automatiquement en HTTPS sur Vercel."
+      );
+    }
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Centre de notifications"
+      subtitle="Rappels intelligents de rapatriements, factures et échéances"
+    >
+      <div className="space-y-4">
+        {/* Carte activation Push iPhone écran verrouillé */}
+        <div className="apple-card border-[var(--brand)]/25 p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                <Smartphone className="h-4.5 w-4.5" />
+              </span>
+              <div>
+                <p className="text-[13.5px] font-semibold">
+                  Alertes sur écran verrouillé (iPhone & PC)
+                </p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
+                  {pushState === "granted"
+                    ? "Activé sur cet appareil. Testez un rappel ou recevez vos alertes d'échéances."
+                    : "Recevez un rappel avant chaque grosse facture annuelle même lorsque l'iPhone est en veille."}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {!isHttpsOrLocal && (
+            <p className="mt-2.5 rounded-[11px] border border-[var(--gold)]/25 bg-[var(--gold-soft)]/50 px-3 py-2 text-[11.5px] leading-snug text-[var(--text-primary)]">
+              Info iPhone : en réseau local HTTP, Safari bloque les notifications écran verrouillé par sécurité. Dès la mise en ligne en HTTPS (Vercel) + ajout sur l&apos;écran d&apos;accueil, elles fonctionneront automatiquement.
+            </p>
+          )}
+
+          {pushFeedback && (
+            <p className="mt-2.5 text-[12px] font-medium text-[var(--brand-strong)]">
+              {pushFeedback}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleEnablePush}
+            className="apple-btn-primary mt-3 flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[13px] font-semibold"
+          >
+            <BellRing className="h-4 w-4" />
+            {pushState === "granted"
+              ? "Envoyer une notification de test"
+              : "Activer les notifications push"}
+          </button>
+        </div>
+
+        {/* Liste des notifications intelligentes */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Rappels actifs ({activeNotifications.length})
+            </p>
+            {dismissedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={onResetDismissed}
+                className="text-[11.5px] font-semibold text-[var(--brand-strong)] hover:underline"
+              >
+                Tout réafficher ({dismissedIds.length})
+              </button>
+            )}
+          </div>
+
+          {activeNotifications.length === 0 ? (
+            <div className="apple-card flex flex-col items-center gap-2 p-6 text-center">
+              <CheckCircle2 className="h-8 w-8 text-[var(--green)]" />
+              <p className="text-[14px] font-semibold">Tout est sous contrôle</p>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Aucun rapatriement urgent ni facture oubliée à signaler pour le moment.
+              </p>
+            </div>
+          ) : (
+            activeNotifications.map((notif) => {
+              const Icon =
+                notif.kind === "repatriate"
+                  ? ArrowDownLeft
+                  : notif.kind === "commitment"
+                    ? CalendarClock
+                    : notif.kind === "bill_due"
+                      ? ReceiptText
+                      : notif.kind === "savings"
+                        ? PiggyBank
+                        : Bell;
+
+              return (
+                <div
+                  key={notif.id}
+                  className="apple-card space-y-2.5 p-4"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] ${
+                          notif.priority === "urgent"
+                            ? "bg-[var(--gold-soft)] text-[var(--gold)]"
+                            : notif.priority === "soon"
+                              ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                              : "bg-white/[0.06] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-[13.5px] font-semibold">{notif.title}</p>
+                          {notif.dueLabel && (
+                            <span className="rounded-full bg-[var(--bg-control)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                              {notif.dueLabel}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                          {notif.message}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onDismiss(notif.id)}
+                      aria-label="Marquer comme lu"
+                      title="Marquer comme lu"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-muted)] transition hover:text-[var(--green)]"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {notif.repatriatePayload ? (
+                    <button
+                      type="button"
+                      disabled={busyId === notif.id}
+                      onClick={async () => {
+                        setBusyId(notif.id);
+                        try {
+                          await onRepatriate({
+                            title: notif.repatriatePayload!.title,
+                            amount: notif.repatriatePayload!.amount,
+                            fromAccountId: savingsAcc?.id ?? null,
+                            toAccountId: mainAcc?.id ?? null,
+                            notes: notif.repatriatePayload!.notes,
+                          });
+                          onDismiss(notif.id);
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98] disabled:opacity-60"
+                    >
+                      <ArrowDownLeft className="h-3.5 w-3.5" />
+                      {busyId === notif.id ? "Rapatriement..." : notif.actionLabel}
+                    </button>
+                  ) : notif.navigateTab ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigateTab(notif.navigateTab!);
+                        onClose();
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
+                      {notif.actionLabel ?? "Consulter"}
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}

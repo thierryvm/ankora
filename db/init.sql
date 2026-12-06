@@ -28,9 +28,10 @@ CREATE TABLE IF NOT EXISTS app_settings (
   app_name TEXT NOT NULL DEFAULT 'Ankora',
   currency TEXT NOT NULL DEFAULT 'EUR',
   theme TEXT NOT NULL DEFAULT 'dark' CHECK (theme IN ('dark', 'light')),
-  savings_target_mode TEXT NOT NULL DEFAULT 'fixed' CHECK (savings_target_mode IN ('fixed', 'percent')),
+  savings_target_mode TEXT NOT NULL DEFAULT 'smart' CHECK (savings_target_mode IN ('smart', 'fixed', 'percent')),
   savings_target_amount NUMERIC(12, 2) NOT NULL DEFAULT 250.00,
   savings_target_percent NUMERIC(5, 2) NOT NULL DEFAULT 10.00,
+  living_floor_amount NUMERIC(12, 2) NOT NULL DEFAULT 600.00,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

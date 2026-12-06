@@ -5,9 +5,10 @@ import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/l
 const SettingsPatchSchema = z.object({
   app_name: z.string().min(1).max(40).optional(),
   theme: z.enum(["dark", "light"]).optional(),
-  savings_target_mode: z.enum(["fixed", "percent"]).optional(),
-  savings_target_amount: z.number().min(0).optional(),
+  savings_target_mode: z.enum(["smart", "fixed", "percent"]).optional(),
+  savings_target_amount: z.number().min(0).max(1_000_000).optional(),
   savings_target_percent: z.number().min(0).max(100).optional(),
+  living_floor_amount: z.number().min(0).max(1_000_000).optional(),
 });
 
 export async function PATCH(request: Request) {
@@ -19,14 +20,15 @@ export async function PATCH(request: Request) {
       const existing = await pool.query("SELECT id FROM app_settings LIMIT 1");
       if (existing.rows.length === 0) {
         await pool.query(
-          `INSERT INTO app_settings (app_name, theme, savings_target_mode, savings_target_amount, savings_target_percent)
-           VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO app_settings (app_name, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
           [
             body.app_name ?? "Ankora",
             body.theme ?? "dark",
-            body.savings_target_mode ?? "fixed",
+            body.savings_target_mode ?? "smart",
             body.savings_target_amount ?? 250,
             body.savings_target_percent ?? 10,
+            body.living_floor_amount ?? 600,
           ]
         );
       } else {
@@ -37,14 +39,16 @@ export async function PATCH(request: Request) {
                savings_target_mode = COALESCE($3, savings_target_mode),
                savings_target_amount = COALESCE($4, savings_target_amount),
                savings_target_percent = COALESCE($5, savings_target_percent),
+               living_floor_amount = COALESCE($6, living_floor_amount),
                updated_at = NOW()
-           WHERE id = $6`,
+           WHERE id = $7`,
           [
             body.app_name ?? null,
             body.theme ?? null,
             body.savings_target_mode ?? null,
             body.savings_target_amount ?? null,
             body.savings_target_percent ?? null,
+            body.living_floor_amount ?? null,
             existing.rows[0].id,
           ]
         );
