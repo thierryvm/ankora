@@ -1,10 +1,23 @@
-// Service Worker Ankora — Notifications proactives & Web Push (iOS 16.4+ PWA & Desktop)
-self.addEventListener("install", (event) => {
+// Service Worker Ankora V2 (v2.2) — Purge automatique des anciens caches V1 & Notifications Push
+const SW_VERSION = "ankora-v2-2026-12-06";
+
+self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      // Supprimer tous les anciens caches (V1 ou versions précédentes) pour garantir le code le plus récent
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+      await self.clients.claim();
+      const allClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of allClients) {
+        client.postMessage({ type: "ANKORA_SW_UPDATED", version: SW_VERSION });
+      }
+    })()
+  );
 });
 
 self.addEventListener("push", (event) => {
@@ -28,8 +41,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icon.svg",
-      badge: "/icon.svg",
+      icon: "/apple-icon",
+      badge: "/apple-icon",
       tag: payload.tag || "ankora-reminder",
       data: { url: payload.url || "/" },
     })

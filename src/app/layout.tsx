@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { PwaAutoUpdater } from "@/components/PwaAutoUpdater";
 import {
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: "/icon.svg",
-    apple: "/icon.svg",
+    apple: "/apple-icon",
   },
   openGraph: {
     type: "website",
@@ -78,6 +79,7 @@ export default function RootLayout({
     <html lang="fr-BE" data-theme="dark">
       <body className="ankora-ambient min-h-dvh antialiased selection:bg-teal-500/30">
         {children}
+        <PwaAutoUpdater />
         <CookieConsentBanner />
       </body>
     </html>
