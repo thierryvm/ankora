@@ -33,6 +33,38 @@ import { LandingBentoShowcase } from "./LandingBentoShowcase";
 interface LandingAndAuthProps {
   isAuthenticated?: boolean;
   defaultOpenAuth?: "login" | "register" | null;
+  googleEnabled?: boolean;
+  initialAuthError?: string | null;
+  initialPending2fa?: { challengeToken: string; email: string } | null;
+}
+
+function GoogleLogoGlyph() {
+  return (
+    <svg
+      className="h-[18px] w-[18px] shrink-0"
+      viewBox="0 0 48 48"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6 8-11.3 8a12 12 0 1 1 0-24c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 24 4a20 20 0 1 0 19.6 16.5Z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 6.3 14.7Z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 10-2 13.6-5.2l-6.3-5.3A12 12 0 0 1 12.7 28l-6.6 5A20 20 0 0 0 24 44Z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4 5.5l6.3 5.3C41.8 35.6 44 30.2 44 24c0-1.2-.1-2.3-.4-3.5Z"
+      />
+    </svg>
+  );
 }
 
 const SIM_PRESETS = [
@@ -134,6 +166,9 @@ function InteractiveDonut({
 export function LandingAndAuth({
   isAuthenticated = false,
   defaultOpenAuth = null,
+  googleEnabled = false,
+  initialAuthError = null,
+  initialPending2fa = null,
 }: LandingAndAuthProps) {
   const [authModal, setAuthModal] = useState<"login" | "register" | null>(defaultOpenAuth);
   const [email, setEmail] = useState("");
@@ -141,8 +176,11 @@ export function LandingAndAuth({
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [pending2fa, setPending2fa] = useState<{ challengeToken: string; email: string } | null>(null);
+  const [googleRedirecting, setGoogleRedirecting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(initialAuthError);
+  const [pending2fa, setPending2fa] = useState<{ challengeToken: string; email: string } | null>(
+    initialPending2fa
+  );
   const [totpCode, setTotpCode] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
   const otpInputRef = useRef<HTMLInputElement>(null);
@@ -1182,7 +1220,35 @@ export function LandingAndAuth({
                   </button>
                 </div>
 
-                <form onSubmit={handleAuthSubmit} className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3.5">
+                {googleEnabled && (
+                  <div className="mt-3 space-y-2.5 sm:mt-4">
+                    <a
+                      href="/api/auth/google"
+                      onClick={() => {
+                        setAuthError(null);
+                        setGoogleRedirecting(true);
+                      }}
+                      aria-disabled={googleRedirecting}
+                      className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-[14px] border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-[transform,background-color,border-color] hover:border-white/25 hover:bg-white/[0.11] active:scale-[0.985]"
+                    >
+                      <GoogleLogoGlyph />
+                      <span>
+                        {googleRedirecting
+                          ? "Redirection vers Google..."
+                          : authModal === "register"
+                            ? "Créer mon compte avec Google"
+                            : "Continuer avec Google"}
+                      </span>
+                    </a>
+                    <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--text-muted)]">
+                      <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
+                      <span>ou par e-mail</span>
+                      <span className="h-px flex-1 bg-white/10" aria-hidden="true" />
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleAuthSubmit} className="mt-3 space-y-2.5 sm:mt-3.5 sm:space-y-3.5">
                   {authModal === "register" && (
                     <div className="space-y-1">
                       <label

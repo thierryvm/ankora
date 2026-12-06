@@ -16,10 +16,13 @@ export const metadata: Metadata = {
 
 export default async function BienvenuePage() {
   const user = await getAuthenticatedUser();
+  const googleEnabled = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
   return (
     <>
       <StructuredData />
-      <LandingAndAuth isAuthenticated={Boolean(user)} />
+      <LandingAndAuth isAuthenticated={Boolean(user)} googleEnabled={googleEnabled} />
     </>
   );
 }

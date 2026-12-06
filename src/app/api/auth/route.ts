@@ -430,6 +430,13 @@ export async function POST(request: Request) {
         { ...(data ?? {}), usedBackupCode },
         { headers: NO_STORE_HEADERS }
       );
+      res.cookies.set("ankora_2fa_pending", "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        maxAge: 0,
+      });
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
