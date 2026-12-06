@@ -20,8 +20,10 @@ import {
   AlertTriangle,
   BookOpen,
   ChevronDown,
+  FileSearch,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { TaxDeclarationAuditorModal } from "./TaxDeclarationAuditorModal";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleNumberStepper } from "./AppleStepperPicker";
@@ -145,6 +147,7 @@ export function CommitmentsAndTaxesTab({
   const [pdfFeedback, setPdfFeedback] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [auditorOpen, setAuditorOpen] = useState(false);
   const [undoBanner, setUndoBanner] = useState<UndoInstallmentMeta | null>(null);
 
   // Édition rapide d'un engagement
@@ -447,7 +450,11 @@ export function CommitmentsAndTaxesTab({
     const totalEstimatedSaving = round2(
       byCat.reduce((s, c) => s + c.benefit.estimatedSaving, 0)
     );
-    return { byCat, yearTxs: entries, grandTotal, totalEstimatedSaving };
+    const totalsMap: Record<string, number> = {};
+    for (const c of byCat) {
+      totalsMap[c.meta.code] = c.total;
+    }
+    return { byCat, yearTxs: entries, grandTotal, totalEstimatedSaving, totalsMap };
   }, [data.transactions, data.recurringItems, taxYear]);
 
   const copyTaxCode = async (code: string) => {
@@ -869,6 +876,30 @@ export function CommitmentsAndTaxesTab({
                 MyMinfin <ExternalLink className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
               </a>
             </div>
+
+            {/* Carte d'accès direct à l'Auditeur de déclaration / PDS MyMinfin */}
+            <button
+              type="button"
+              onClick={() => setAuditorOpen(true)}
+              className="mt-3 flex w-full items-center justify-between gap-3 rounded-[16px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-4 py-3 text-left transition hover:brightness-110 active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[var(--brand)] text-white shadow">
+                  <FileSearch className="h-4.5 w-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-[var(--text-primary)]">
+                    Auditer ma déclaration / PDS MyMinfin (PDF)
+                  </p>
+                  <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                    Détecte les oublis (ex. pension alimentaire 1390), corrige et réexporte le PDF prêt à recopier
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
+                Ouvrir
+              </span>
+            </button>
           </section>
 
           <div className="space-y-3">
@@ -1049,6 +1080,15 @@ export function CommitmentsAndTaxesTab({
           </section>
         </div>
       )}
+
+      {/* Auditeur de déclaration / Proposition de déclaration simplifiée MyMinfin */}
+      <TaxDeclarationAuditorModal
+        open={auditorOpen}
+        onClose={() => setAuditorOpen(false)}
+        taxYear={taxYear}
+        userName={data.user?.display_name}
+        ankoraTotalsByCategory={taxData.totalsMap}
+      />
 
       {/* BottomSheet Édition directe d'un engagement (correction d'erreur ou mise à jour manuelle) */}
       <BottomSheet
