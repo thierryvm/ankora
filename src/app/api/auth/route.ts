@@ -46,11 +46,17 @@ function isSecureRequest(request: Request): boolean {
   return proto === "https" || request.url.startsWith("https://");
 }
 
+const StrongPasswordSchema = z
+  .string()
+  .min(8, "8 caractères minimum")
+  .regex(/[A-Z]/, "Ajoutez au moins une lettre majuscule")
+  .regex(/[0-9]/, "Ajoutez au moins un chiffre");
+
 const RegisterSchema = z.object({
   action: z.literal("register"),
   email: z.string().email("Adresse e-mail invalide"),
   display_name: z.string().min(1).max(60),
-  password: z.string().min(8, "8 caractères minimum"),
+  password: StrongPasswordSchema,
 });
 
 const LoginSchema = z.object({
@@ -82,7 +88,7 @@ const UpdateProfileSchema = z.object({
 const ChangePasswordSchema = z.object({
   action: z.literal("change_password"),
   current_password: z.string().min(1),
-  new_password: z.string().min(8, "8 caractères minimum"),
+  new_password: StrongPasswordSchema,
 });
 
 export async function POST(request: Request) {

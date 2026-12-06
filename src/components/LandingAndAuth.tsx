@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Anchor,
@@ -14,13 +14,15 @@ import {
   Lock,
   Smartphone,
   CheckCircle2,
-  SlidersHorizontal,
   ChevronDown,
   LogIn,
   UserPlus,
   X,
   Eye,
   EyeOff,
+  AlertTriangle,
+  Minus,
+  Plus,
 } from "lucide-react";
 
 interface LandingAndAuthProps {
@@ -28,34 +30,10 @@ interface LandingAndAuthProps {
   defaultOpenAuth?: "login" | "register" | null;
 }
 
-const SIM_SCENARIOS = [
-  {
-    id: "gsm",
-    label: "Renégocier mon GSM / Internet",
-    current: 82,
-    floor: 49,
-    defaultTarget: 55,
-  },
-  {
-    id: "elec",
-    label: "Optimiser mon contrat d'énergie",
-    current: 115,
-    floor: 75,
-    defaultTarget: 85,
-  },
-  {
-    id: "abos",
-    label: "Alléger mes abonnements",
-    current: 64,
-    floor: 24,
-    defaultTarget: 34,
-  },
-] as const;
-
 const FAQ_ITEMS = [
   {
     q: "Combien ça coûte ?",
-    a: "Rien. Ankora est gratuit, sans publicité et sans revente de données. Toutes les fonctionnalités (multi-comptes, lissage, SPF & Tax-on-web, enveloppes) sont accessibles sans plan caché.",
+    a: "Rien. Ankora est gratuit, sans publicité et sans revente de données. Toutes les fonctionnalités (multi-comptes, lissage, SPF & Tax-on-web, enveloppes, projets d'épargne) sont accessibles sans plan caché.",
   },
   {
     q: "Pourquoi une deuxième app alors que j'ai déjà celle de ma banque ?",
@@ -63,7 +41,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Dois-je connecter mes identifiants bancaires ?",
-    a: "Jamais. Ankora ne se connecte pas à ta banque et ne demande aucun mot de passe bancaire. Tu gardes le contrôle total : saisie rapide en 3 secondes ou import CSV/relevé quand tu le décides.",
+    a: "Jamais. Ankora ne se connecte pas à ta banque et ne demande aucun mot de passe bancaire. Tu gardes le contrôle total : saisie rapide en 3 secondes ou import relevé quand tu le décides.",
   },
   {
     q: "Ankora fournit-il des conseils financiers ou de placement ?",
@@ -83,6 +61,69 @@ function fmtEur(n: number): string {
   }).format(n);
 }
 
+function InteractiveDonut({
+  segments,
+  centerTop,
+  centerBig,
+}: {
+  segments: { value: number; color: string; label: string }[];
+  centerTop: string;
+  centerBig: string;
+}) {
+  const total = Math.max(
+    1,
+    segments.reduce((s, seg) => s + Math.max(0, seg.value), 0)
+  );
+  const r = 56;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  return (
+    <div className="relative mx-auto flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
+      <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90 drop-shadow-xl">
+        <circle
+          cx="70"
+          cy="70"
+          r={r}
+          fill="none"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="13"
+        />
+        {segments.map((seg) => {
+          const ratio = Math.max(0, seg.value) / total;
+          const dash = Math.max(0, ratio * circ - 3);
+          const strokeDashoffset = -offset;
+          offset += ratio * circ;
+          if (dash <= 0.5) return null;
+          return (
+            <circle
+              key={seg.label}
+              cx="70"
+              cy="70"
+              r={r}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth="13"
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circ}`}
+              strokeDashoffset={strokeDashoffset}
+              className="transition-all duration-500 ease-out"
+            />
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          {centerTop}
+        </span>
+        <span className="display-figure mt-0.5 text-[24px] font-bold text-[var(--text-primary)]">
+          {centerBig}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function LandingAndAuth({
   isAuthenticated = false,
   defaultOpenAuth = null,
@@ -94,32 +135,51 @@ export function LandingAndAuth({
   const [showPwd, setShowPwd] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  // Mini simulateur "Et si tu changeais une seule chose ?"
-  const [scenarioId, setScenarioId] = useState<(typeof SIM_SCENARIOS)[number]["id"]>("gsm");
-  const activeScenario = SIM_SCENARIOS.find((s) => s.id === scenarioId) ?? SIM_SCENARIOS[0];
-  const [targetPrice, setTargetPrice] = useState<number>(activeScenario.defaultTarget);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const monthlySaving = Math.max(0, activeScenario.current - targetPrice);
-  const yearlySaving = monthlySaving * 12;
+  // Calculateur interactif visuel "La méthode Ankora en 10 secondes" (fidèle à Ankora V2)
+  const [simIncome, setSimIncome] = useState(2500);
+  const [simFixed, setSimFixed] = useState(1450);
+  const [simAnnual, setSimAnnual] = useState(720);
 
-  const handleSelectScenario = (id: (typeof SIM_SCENARIOS)[number]["id"]) => {
-    const next = SIM_SCENARIOS.find((s) => s.id === id) ?? SIM_SCENARIOS[0];
-    setScenarioId(id);
-    setTargetPrice(next.defaultTarget);
-  };
+  const simCalc = useMemo(() => {
+    const income = Math.max(500, simIncome);
+    const fixed = Math.max(0, simFixed);
+    const smoothed = Math.round(Math.max(0, simAnnual) / 12);
+    const afterCommitted = Math.max(0, income - fixed - smoothed);
+    // Logique identique au mode Épargne intelligente d'Ankora V2 (20 % plafonné au plancher 600 €)
+    const freeSavings =
+      afterCommitted <= 600
+        ? 0
+        : Math.max(0, Math.floor(Math.min(afterCommitted * 0.2, afterCommitted - 600) / 5) * 5);
+    const living = Math.max(0, afterCommitted - freeSavings);
+    const perDay = Math.round(living / 30);
+    const transferToSavings = smoothed + freeSavings;
+    return { income, fixed, smoothed, freeSavings, living, perDay, transferToSavings };
+  }, [simIncome, simFixed, simAnnual]);
+
+  // Vérifications en temps réel du mot de passe
+  const hasEdgeSpace = password.length > 0 && password !== password.trim();
+  const cleanPwd = password.trim();
+  const ruleLen = cleanPwd.length >= 8;
+  const ruleUpper = /[A-Z]/.test(cleanPwd);
+  const ruleDigit = /[0-9]/.test(cleanPwd);
+  const registerPasswordOk = ruleLen && ruleUpper && ruleDigit;
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authModal) return;
+    if (authModal === "register" && !registerPasswordOk) {
+      setAuthError("Le mot de passe doit contenir au moins 8 caractères, 1 majuscule et 1 chiffre.");
+      return;
+    }
     setAuthError(null);
     setAuthLoading(true);
     try {
       const payload =
         authModal === "register"
-          ? { action: "register", email, display_name: displayName, password }
-          : { action: "login", email, password };
+          ? { action: "register", email: email.trim(), display_name: displayName.trim(), password: cleanPwd }
+          : { action: "login", email: email.trim(), password: cleanPwd };
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -159,10 +219,10 @@ export function LandingAndAuth({
 
           <nav className="hidden items-center gap-5 text-[13px] font-medium text-[var(--text-secondary)] md:flex">
             <a href="#principes" className="transition hover:text-[var(--text-primary)]">
-              Produit
+              Fonctionnalités
             </a>
-            <a href="#simulateur" className="transition hover:text-[var(--text-primary)]">
-              Simulateur
+            <a href="#apercu" className="transition hover:text-[var(--text-primary)]">
+              Tester la méthode
             </a>
             <a href="#faq" className="transition hover:text-[var(--text-primary)]">
               Questions
@@ -210,7 +270,7 @@ export function LandingAndAuth({
       </header>
 
       <main id="top" className="mx-auto max-w-5xl space-y-14 px-4 pb-20 pt-8 sm:px-6 sm:pt-12">
-        {/* HERO — Le relevé, corrigé (ADN Ankora adapté V2 Apple Liquid Glass) */}
+        {/* HERO — Le relevé, corrigé (ADN Ankora V2) */}
         <section className="apple-hero relative overflow-hidden p-6 sm:p-10">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
@@ -281,15 +341,15 @@ export function LandingAndAuth({
               </div>
             </div>
 
-            {/* Carte aperçu concret : Le vrai disponible du jour (style Ankora V2) */}
+            {/* Aperçu visuel fidèle à la vraie carte d'accueil Ankora V2 */}
             <div className="lg:col-span-5">
               <div className="rounded-[24px] border border-[var(--border-strong)] bg-[var(--bg-card-solid)]/90 p-5 shadow-2xl">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--brand-strong)]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" />
-                    Aperçu Ankora V2
+                    Disponible réel aujourd&apos;hui
                   </span>
-                  <span className="text-[11px] text-[var(--text-muted)]">Exemple illustratif</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">Exemple</span>
                 </div>
 
                 <div className="mt-4 space-y-2.5 text-[13px] tabular-nums">
@@ -298,7 +358,7 @@ export function LandingAndAuth({
                     <strong className="text-[15px] text-[var(--text-primary)]">1 240,00 €</strong>
                   </div>
                   <div className="flex items-center justify-between px-2 text-[12.5px] text-[var(--text-secondary)]">
-                    <span>Factures fixes restantes (le 15)</span>
+                    <span>Factures fixes encore à passer</span>
                     <span className="font-semibold text-[var(--red)]">− 280,00 €</span>
                   </div>
                   <div className="flex items-center justify-between px-2 text-[12.5px] text-[var(--text-secondary)]">
@@ -313,7 +373,7 @@ export function LandingAndAuth({
 
                 <div className="mt-4 rounded-[18px] border border-[var(--brand)]/35 bg-[var(--brand-soft)]/50 p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
-                    Encore vraiment disponible aujourd&apos;hui
+                    Vraiment libre pour vivre
                   </p>
                   <p className="display-figure mt-1 text-[34px] font-bold leading-none text-[var(--text-primary)]">
                     751,00 €
@@ -327,7 +387,143 @@ export function LandingAndAuth({
           </div>
         </section>
 
-        {/* 3 PRINCIPES + 4 PILIERS V2 */}
+        {/* APERÇU INTERACTIF VISUEL : LA MÉTHODE ANKORA V2 EN 10 SECONDES */}
+        <section id="apercu" className="apple-card p-6 sm:p-8">
+          <div className="max-w-2xl">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
+              Aperçu interactif · Sans compte requis
+            </p>
+            <h2 className="mt-1 text-[22px] font-bold tracking-tight sm:text-[28px]">
+              Visualise ta répartition Ankora en 10 secondes
+            </h2>
+            <p className="mt-1.5 text-[13.5px] text-[var(--text-secondary)]">
+              Ajuste trois chiffres simples pour voir comment Ankora sépare tes factures fixes, ton
+              lissage annuel, ton épargne libre et ton vrai reste à vivre.
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+            {/* 3 contrôles simples avec boutons - / + */}
+            <div className="space-y-3 lg:col-span-6">
+              {[
+                {
+                  label: "Tes rentrées mensuelles nettes",
+                  hint: "Salaire, indemnités ou revenus cumulés",
+                  value: simIncome,
+                  step: 100,
+                  min: 500,
+                  max: 10000,
+                  setter: setSimIncome,
+                  color: "#30d158",
+                },
+                {
+                  label: "Tes factures fixes du mois",
+                  hint: "Loyer, énergie, télécom, assurances, crédits",
+                  value: simFixed,
+                  step: 50,
+                  min: 0,
+                  max: 8000,
+                  setter: setSimFixed,
+                  color: "#94a3b8",
+                },
+                {
+                  label: "Tes grosses factures annuelles (total / an)",
+                  hint: "Taxe voiture, eau, taxes communales… lissées par 12",
+                  value: simAnnual,
+                  step: 60,
+                  min: 0,
+                  max: 6000,
+                  setter: setSimAnnual,
+                  color: "#14b8a6",
+                },
+              ].map((ctrl) => (
+                <div
+                  key={ctrl.label}
+                  className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-4"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-[13.5px] font-semibold">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: ctrl.color }}
+                        />
+                        {ctrl.label}
+                      </p>
+                      <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">{ctrl.hint}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`Diminuer ${ctrl.label}`}
+                        onClick={() => ctrl.setter((v) => Math.max(ctrl.min, v - ctrl.step))}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-95"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-20 text-center text-[15px] font-bold tabular-nums">
+                        {fmtEur(ctrl.value)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Augmenter ${ctrl.label}`}
+                        onClick={() => ctrl.setter((v) => Math.min(ctrl.max, v + ctrl.step))}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-95"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Graphique circulaire temps réel + plan 3 poches */}
+            <div className="rounded-[24px] border border-[var(--border-strong)] bg-[var(--bg-control)]/50 p-5 lg:col-span-6">
+              <InteractiveDonut
+                centerTop="Reste à vivre"
+                centerBig={fmtEur(simCalc.living)}
+                segments={[
+                  { label: "Fixes", value: simCalc.fixed, color: "#94a3b8" },
+                  { label: "Lissage", value: simCalc.smoothed, color: "#14b8a6" },
+                  { label: "Épargne libre", value: simCalc.freeSavings, color: "#30d158" },
+                  { label: "Vie courante", value: simCalc.living, color: "#0a84ff" },
+                ]}
+              />
+
+              <div className="mt-5 grid grid-cols-3 gap-2 text-center tabular-nums">
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-2.5">
+                  <p className="text-[10.5px] text-[var(--text-muted)]">Lissage / mois</p>
+                  <p className="mt-0.5 text-[15px] font-bold text-[var(--brand-strong)]">
+                    {fmtEur(simCalc.smoothed)}
+                  </p>
+                </div>
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-2.5">
+                  <p className="text-[10.5px] text-[var(--text-muted)]">Épargne libre</p>
+                  <p className="mt-0.5 text-[15px] font-bold text-[var(--green)]">
+                    {fmtEur(simCalc.freeSavings)}
+                  </p>
+                </div>
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-2.5">
+                  <p className="text-[10.5px] text-[var(--text-muted)]">Par jour</p>
+                  <p className="mt-0.5 text-[15px] font-bold text-[var(--blue)]">
+                    {fmtEur(simCalc.perDay)}/j
+                  </p>
+                </div>
+              </div>
+
+              <p className="mt-3 text-center text-[11.5px] text-[var(--text-secondary)]">
+                Virement conseillé vers ton épargne :{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {fmtEur(simCalc.transferToSavings)}/mois
+                </strong>{" "}
+                (plancher vie courante de 600 € protégé).
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 4 PILIERS V2 */}
         <section id="principes" className="space-y-5">
           <div className="max-w-2xl">
             <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
@@ -336,10 +532,6 @@ export function LandingAndAuth({
             <h2 className="mt-1 text-[24px] font-bold tracking-tight sm:text-[30px]">
               Tout ton budget belge au même endroit, sans charge mentale.
             </h2>
-            <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
-              Ankora ne vend ni carte ni placement. On sépare tes comptes, on lisse tes factures
-              annuelles et on clarifie tes choix. Toi seul décides.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -375,79 +567,6 @@ export function LandingAndAuth({
                 </p>
               </div>
             ))}
-          </div>
-        </section>
-
-        {/* MINI SIMULATEUR INTERACTIF "Et si tu changeais une seule chose ?" */}
-        <section id="simulateur" className="apple-card p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-xl">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                Simulateur instantané · sans compte requis
-              </div>
-              <h2 className="mt-3 text-[22px] font-bold tracking-tight sm:text-[26px]">
-                Et si tu changeais une seule chose ?
-              </h2>
-              <p className="mt-1.5 text-[13.5px] text-[var(--text-secondary)]">
-                Glisse le curseur pour voir combien une seule facture renégociée te rapporte sur 12
-                mois.
-              </p>
-            </div>
-            <div className="rounded-[18px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-4 py-3 text-right tabular-nums">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--green)]">
-                Gain sur 12 mois
-              </p>
-              <p className="display-figure text-[28px] font-bold leading-tight text-[var(--green)]">
-                +{fmtEur(yearlySaving)}
-              </p>
-              <p className="text-[11.5px] text-[var(--text-secondary)]">
-                soit +{fmtEur(monthlySaving)} / mois
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2">
-            {SIM_SCENARIOS.map((sc) => (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => handleSelectScenario(sc.id)}
-                className={`rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition ${
-                  scenarioId === sc.id
-                    ? "apple-btn-primary"
-                    : "border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {sc.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-4">
-            <div className="flex items-center justify-between text-[13px] tabular-nums">
-              <span className="text-[var(--text-secondary)]">
-                Aujourd&apos;hui :{" "}
-                <strong className="text-[var(--text-primary)]">{fmtEur(activeScenario.current)}/mois</strong>
-              </span>
-              <span className="font-semibold text-[var(--brand-strong)]">
-                Nouveau prix : {fmtEur(targetPrice)}/mois
-              </span>
-            </div>
-            <input
-              type="range"
-              min={activeScenario.floor}
-              max={activeScenario.current}
-              step={1}
-              value={targetPrice}
-              onChange={(e) => setTargetPrice(Number(e.target.value))}
-              aria-label="Nouveau montant mensuel"
-              className="mt-3 h-2 w-full cursor-pointer accent-teal-400"
-            />
-            <div className="mt-1 flex justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
-              <span>{fmtEur(activeScenario.floor)} au mieux</span>
-              <span>{fmtEur(activeScenario.current)} aujourd&apos;hui</span>
-            </div>
           </div>
         </section>
 
@@ -647,9 +766,9 @@ export function LandingAndAuth({
                 />
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Mot de passe {authModal === "register" && "(8 caractères min.)"}
+                  Mot de passe
                 </label>
                 <div className="relative">
                   <input
@@ -659,7 +778,11 @@ export function LandingAndAuth({
                     autoComplete={authModal === "login" ? "current-password" : "new-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder={
+                      authModal === "register"
+                        ? "Min. 8 car., 1 majuscule, 1 chiffre"
+                        : "Votre mot de passe"
+                    }
                     className="apple-input w-full px-3.5 py-2.5 pr-10 text-[14px]"
                   />
                   <button
@@ -671,6 +794,35 @@ export function LandingAndAuth({
                     {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+
+                {/* Alerte espace accidentel (copier-coller) */}
+                {hasEdgeSpace && (
+                  <p className="flex items-center gap-1.5 rounded-[10px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--gold)]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Espace détecté au début ou à la fin — il sera ignoré automatiquement.
+                  </p>
+                )}
+
+                {/* Règles de sécurité en temps réel lors de l'inscription */}
+                {authModal === "register" && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px]">
+                    {[
+                      { ok: ruleLen, label: "8+ caractères" },
+                      { ok: ruleUpper, label: "1 majuscule" },
+                      { ok: ruleDigit, label: "1 chiffre" },
+                    ].map((r) => (
+                      <span
+                        key={r.label}
+                        className={`inline-flex items-center gap-1 font-medium transition ${
+                          r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {r.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {authError && (
@@ -681,8 +833,8 @@ export function LandingAndAuth({
 
               <button
                 type="submit"
-                disabled={authLoading}
-                className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-60"
+                disabled={authLoading || (authModal === "register" && !registerPasswordOk)}
+                className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
               >
                 {authLoading
                   ? "Connexion en cours..."

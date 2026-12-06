@@ -334,10 +334,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   </h1>
                   <p className="text-[11px] font-medium text-[var(--text-secondary)]">
                     {data.storageMode === "memory"
-                      ? "Mode local temporaire · Lancez Docker"
+                      ? "Mode local temporaire"
                       : activeTab === "overview"
                         ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
-                        : "Synchronisé · PostgreSQL local"}
+                        : "Synchronisé · Espace chiffré"}
                   </p>
                 </div>
               </button>
