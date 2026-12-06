@@ -19,7 +19,13 @@ import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleNumberStepper } from "./AppleStepperPicker";
-import { formatEur, formatShortDate, round2, TAX_CATEGORIES } from "@/lib/budget";
+import {
+  formatEur,
+  formatShortDate,
+  getAlimonyDeductibleRate,
+  round2,
+  TAX_CATEGORIES,
+} from "@/lib/budget";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
 export interface UndoInstallmentMeta {
@@ -84,6 +90,38 @@ interface CommitmentsAndTaxesTabProps {
   onOpenQuickExpense: () => void;
 }
 
+const MONTH_NAMES_FR = [
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+];
+
+function formatLongDateFr(isoDate: string | null | undefined): string {
+  if (!isoDate) return "Non définie";
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return formatShortDate(isoDate);
+  const year = Number(m[1]);
+  const monthIdx = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  return `${day} ${MONTH_NAMES_FR[monthIdx] ?? ""} ${year}`;
+}
+
+function formatYearMonthFr(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  const name = MONTH_NAMES_FR[m - 1] ?? "";
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${y}`;
+}
+
 export function CommitmentsAndTaxesTab({
   data,
   onPayInstallment,
@@ -130,6 +168,7 @@ export function CommitmentsAndTaxesTab({
   const [savingNew, setSavingNew] = useState(false);
 
   const openEdit = (com: Commitment) => {
+    setUndoBanner(null);
     setEditTarget(com);
     setEditTitle(com.title);
     setEditCreditor(com.creditor);
@@ -163,6 +202,7 @@ export function CommitmentsAndTaxesTab({
   };
 
   const openRenegotiate = (com: Commitment) => {
+    setUndoBanner(null);
     setRenegTarget(com);
     setRenegRemaining(String(com.remaining_balance));
     const first = com.phases[0];
@@ -308,17 +348,73 @@ export function CommitmentsAndTaxesTab({
     }
   };
 
-  // Données fiscales Belgique (Tax-on-web)
+  // Données fiscales Belgique (Tax-on-web) :
+  // Agrège AUTOMATIQUEMENT les opérations étiquetées + les factures récurrentes déductibles pointées (ex. Pension alimentaire 120 €)
   const taxData = useMemo(() => {
-    const yearTxs = data.transactions.filter((t) => t.tax_category && t.tax_year === taxYear);
+    interface TaxEntry {
+      id: string;
+      title: string;
+      amount: number;
+      tax_category: string;
+      occurred_on: string;
+      receipt_label: string | null;
+      notes: string;
+      source: "transaction" | "recurring";
+    }
+
+    const entries: TaxEntry[] = [];
+
+    for (const t of data.transactions) {
+      if (t.tax_category && t.tax_year === taxYear) {
+        entries.push({
+          id: t.id,
+          title: t.title,
+          amount: t.amount,
+          tax_category: t.tax_category,
+          occurred_on: t.occurred_on,
+          receipt_label: t.receipt_label,
+          notes: t.notes,
+          source: "transaction",
+        });
+      }
+    }
+
+    for (const r of data.recurringItems) {
+      if (!r.active || !r.tax_category) continue;
+      for (const ym of r.paid_months) {
+        if (!ym.startsWith(`${taxYear}-`)) continue;
+        const alreadyLogged = entries.some(
+          (e) =>
+            e.tax_category === r.tax_category &&
+            e.occurred_on.startsWith(ym) &&
+            Math.abs(e.amount - r.amount) < 0.01 &&
+            e.title.toLowerCase().includes(r.title.toLowerCase())
+        );
+        if (alreadyLogged) continue;
+        const dayStr = String(Math.min(28, Math.max(1, r.due_day))).padStart(2, "0");
+        entries.push({
+          id: `rec-${r.id}-${ym}`,
+          title: `${r.title} — ${formatYearMonthFr(ym)}`,
+          amount: r.amount,
+          tax_category: r.tax_category,
+          occurred_on: `${ym}-${dayStr}`,
+          receipt_label: "Facture pointée",
+          notes: r.notes,
+          source: "recurring",
+        });
+      }
+    }
+
+    entries.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
+
     const byCat = TAX_CATEGORIES.map((meta) => {
-      const items = yearTxs.filter((t) => t.tax_category === meta.code);
-      const total = round2(items.reduce((s, t) => s + t.amount, 0));
+      const items = entries.filter((e) => e.tax_category === meta.code);
+      const total = round2(items.reduce((s, e) => s + e.amount, 0));
       return { meta, items, total };
     });
     const grandTotal = round2(byCat.reduce((s, c) => s + c.total, 0));
-    return { byCat, yearTxs, grandTotal };
-  }, [data.transactions, taxYear]);
+    return { byCat, yearTxs: entries, grandTotal };
+  }, [data.transactions, data.recurringItems, taxYear]);
 
   const exportTaxCsv = () => {
     const sanitizeCsvCell = (val: string) => {
@@ -439,6 +535,20 @@ export function CommitmentsAndTaxesTab({
                 Math.round((paidSoFar / Math.max(1, com.total_initial)) * 100)
               );
               const totalMonthsPaid = com.phases.reduce((s, p) => s + p.months_paid, 0);
+              const totalInstallments = com.phases.reduce((s, p) => s + p.months_count, 0);
+              const firstPhase = com.phases[0];
+              const lastPhase = com.phases[com.phases.length - 1];
+              const scheduleSummary =
+                firstPhase?.start_date && lastPhase?.start_date
+                  ? `${formatLongDateFr(firstPhase.start_date)} → ${formatLongDateFr(lastPhase.start_date)}`
+                  : null;
+              const breakdownSummary = com.phases
+                .map((p) =>
+                  p.is_balloon_balance
+                    ? formatEur(p.monthly_amount)
+                    : `${p.months_count} × ${formatEur(p.monthly_amount)}`
+                )
+                .join(" + ");
 
               return (
                 <section key={com.id} className="apple-card p-5">
@@ -449,7 +559,9 @@ export function CommitmentsAndTaxesTab({
                       </span>
                       <div>
                         <h3 className="text-[16px] font-semibold tracking-tight">{com.title}</h3>
-                        <p className="text-[12px] text-[var(--text-secondary)]">{com.creditor}</p>
+                        <p className="text-[12px] text-[var(--text-secondary)]">
+                          {com.creditor} · {totalMonthsPaid}/{totalInstallments} échéances
+                        </p>
                       </div>
                     </div>
 
@@ -464,7 +576,10 @@ export function CommitmentsAndTaxesTab({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteCommitment(com.id)}
+                        onClick={() => {
+                          setUndoBanner(null);
+                          onDeleteCommitment(com.id);
+                        }}
                         aria-label="Supprimer"
                         className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-muted)] hover:text-[var(--red)]"
                       >
@@ -472,6 +587,22 @@ export function CommitmentsAndTaxesTab({
                       </button>
                     </div>
                   </div>
+
+                  {/* Bandeau Échéancier clair */}
+                  {(scheduleSummary || breakdownSummary) && (
+                    <div className="mt-3 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
+                      {scheduleSummary && (
+                        <p className="font-semibold text-[var(--text-primary)]">
+                          Échéancier : {scheduleSummary}
+                        </p>
+                      )}
+                      {breakdownSummary && (
+                        <p className="mt-0.5 tabular-nums">
+                          {totalMonthsPaid}/{totalInstallments} échéances · {breakdownSummary}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Solde & barre de progression */}
                   <div className="mt-4">
@@ -528,7 +659,17 @@ export function CommitmentsAndTaxesTab({
                     <button
                       type="button"
                       disabled={totalMonthsPaid <= 0}
-                      onClick={() => onUnpayInstallment({ id: com.id })}
+                      onClick={async () => {
+                        const matchingUndoId =
+                          undoBanner && undoBanner.commitmentId === com.id
+                            ? undoBanner.createdTransactionId
+                            : undefined;
+                        setUndoBanner(null);
+                        await onUnpayInstallment({
+                          id: com.id,
+                          undo_transaction_id: matchingUndoId,
+                        });
+                      }}
                       aria-label="Annuler 1 mensualité"
                       className="flex items-center gap-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2.5 text-[12px] font-semibold text-[var(--text-secondary)] transition active:scale-95 disabled:opacity-35"
                     >
@@ -587,6 +728,13 @@ export function CommitmentsAndTaxesTab({
               </div>
             </div>
 
+            <div className="mt-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+              <strong className="text-[var(--text-primary)]">Collecte automatique :</strong> chaque
+              facture déductible pointée (ex. <em>Pension alimentaire</em>), chaque mensualité SPF
+              enregistrée et chaque dépense marquée « Impôts » apparaît ici automatiquement pour{" "}
+              {taxYear}.
+            </div>
+
             <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -629,6 +777,17 @@ export function CommitmentsAndTaxesTab({
                     <span className="display-figure text-[17px] font-bold">{formatEur(total)}</span>
                   </div>
                   <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{meta.hint}</p>
+
+                  {meta.code === "pension_alimentaire" && total > 0 && (
+                    <div className="mt-2.5 flex items-center justify-between rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2 text-[12px]">
+                      <span className="text-[var(--text-secondary)]">
+                        Déductible en {taxYear} ({Math.round(getAlimonyDeductibleRate(taxYear) * 100)} % SPF)
+                      </span>
+                      <span className="font-bold text-[var(--brand-strong)] tabular-nums">
+                        {formatEur(round2(total * getAlimonyDeductibleRate(taxYear)))}
+                      </span>
+                    </div>
+                  )}
 
                   {pctCeiling !== null && meta.ceiling && (
                     <div className="mt-2.5">
@@ -757,6 +916,41 @@ export function CommitmentsAndTaxesTab({
                 className="apple-input w-full resize-none px-3.5 py-2.5 text-[14px]"
               />
             </div>
+            {/* Aperçu dynamique "Ce que ça change" */}
+            {editTarget && (
+              <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[12px]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Ce que ça change
+                </p>
+                {(() => {
+                  const nextRem = Number(editRemaining.replace(",", "."));
+                  const nextInit = Number(editInitial.replace(",", "."));
+                  const deltaRem = Number.isFinite(nextRem)
+                    ? round2(nextRem - editTarget.remaining_balance)
+                    : 0;
+                  const deltaInit = Number.isFinite(nextInit)
+                    ? round2(nextInit - editTarget.total_initial)
+                    : 0;
+                  if (Math.abs(deltaRem) < 0.01 && Math.abs(deltaInit) < 0.01) {
+                    return (
+                      <p className="mt-0.5 text-[var(--text-secondary)]">
+                        Aucun changement sur la fin ni sur le reste dû.
+                      </p>
+                    );
+                  }
+                  return (
+                    <p className="mt-0.5 font-medium text-[var(--text-primary)] tabular-nums">
+                      Reste dû : {formatEur(editTarget.remaining_balance)} →{" "}
+                      <span className="text-[var(--brand-strong)]">
+                        {formatEur(Number.isFinite(nextRem) ? nextRem : editTarget.remaining_balance)}
+                      </span>{" "}
+                      ({deltaRem >= 0 ? "+" : ""}
+                      {formatEur(deltaRem)})
+                    </p>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           <button
