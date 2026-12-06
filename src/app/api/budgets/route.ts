@@ -5,8 +5,8 @@ import {
   ensureFeatureTables,
   getMemoryStore,
   getPool,
-  isDatabaseReady,
   loadBootstrapData,
+  requireApiUser,
 } from "@/lib/db";
 
 const CreateBudgetSchema = z.object({
@@ -25,17 +25,20 @@ const PatchBudgetSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = CreateBudgetSchema.parse(await request.json());
     const cat = body.category.trim();
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
       await getPool().query(
-        `INSERT INTO category_budgets (category, monthly_limit, color, active)
-         VALUES ($1, $2, $3, TRUE)
-         ON CONFLICT (category)
+        `INSERT INTO category_budgets (user_id, category, monthly_limit, color, active)
+         VALUES ($1, $2, $3, $4, TRUE)
+         ON CONFLICT (user_id, category)
          DO UPDATE SET monthly_limit = EXCLUDED.monthly_limit, color = EXCLUDED.color, active = TRUE`,
-        [cat, body.monthly_limit, body.color]
+        [auth.user.id, cat, body.monthly_limit, body.color]
       );
     } else {
       const store = getMemoryStore();
@@ -57,7 +60,7 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de création de l'enveloppe" },
@@ -68,25 +71,32 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = PatchBudgetSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
-      await getPool().query(
+      const res = await getPool().query(
         `UPDATE category_budgets
          SET category = COALESCE($1, category),
              monthly_limit = COALESCE($2, monthly_limit),
              color = COALESCE($3, color),
              active = COALESCE($4, active)
-         WHERE id = $5`,
+         WHERE id = $5 AND user_id = $6`,
         [
           body.category?.trim() ?? null,
           body.monthly_limit ?? null,
           body.color ?? null,
           body.active ?? null,
           body.id,
+          auth.user.id,
         ]
       );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Enveloppe introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       const target = store.categoryBudgets.find((b) => b.id === body.id);
@@ -98,7 +108,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour de l'enveloppe" },
@@ -109,21 +119,30 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id || !z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
-      await getPool().query("DELETE FROM category_budgets WHERE id = $1", [id]);
+      const res = await getPool().query(
+        "DELETE FROM category_budgets WHERE id = $1 AND user_id = $2",
+        [id, auth.user.id]
+      );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Enveloppe introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       store.categoryBudgets = store.categoryBudgets.filter((b) => b.id !== id);
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression de l'enveloppe" },

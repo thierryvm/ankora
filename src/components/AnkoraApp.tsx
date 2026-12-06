@@ -791,6 +791,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
         onAuthAction={async (payload) => {
           const res = await mutate("/api/auth", "POST", payload);
+          if (res.ok && (payload.action === "logout" || payload.action === "login" || payload.action === "register")) {
+            window.location.href = "/";
+          }
           return res.ok ? {} : { error: res.error };
         }}
         onCreateAccount={async (payload) => {

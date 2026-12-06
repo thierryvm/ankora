@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { FREQUENCY_DIVISOR, round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
-import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
 const CreateRecurringSchema = z.object({
@@ -59,7 +59,7 @@ function advanceDueDate(isoDate: string | null, frequency: Frequency): string {
   const baseStr = isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : todayBrusselsIso();
   const [y, m, d] = baseStr.split("-").map(Number);
   const step = FREQUENCY_DIVISOR[frequency] ?? 12;
-  const totalMonths = (m - 1) + step;
+  const totalMonths = m - 1 + step;
   const targetY = y + Math.floor(totalMonths / 12);
   const targetM = (totalMonths % 12) + 1;
   const maxDay = new Date(targetY, targetM, 0).getDate();
@@ -69,14 +69,18 @@ function advanceDueDate(isoDate: string | null, frequency: Frequency): string {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = CreateRecurringSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await getPool().query(
         `INSERT INTO recurring_items
-          (title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [
+          auth.user.id,
           body.title,
           body.kind,
           body.amount,
@@ -112,7 +116,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de création du flux" },
@@ -123,11 +127,18 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = PatchRecurringSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const pool = getPool();
-      const res = await pool.query("SELECT * FROM recurring_items WHERE id = $1", [body.id]);
+      const uid = auth.user.id;
+      const res = await pool.query(
+        "SELECT * FROM recurring_items WHERE id = $1 AND user_id = $2",
+        [body.id, uid]
+      );
       const item = res.rows[0];
       if (!item) {
         return NextResponse.json({ error: "Élément introuvable" }, { status: 404 });
@@ -139,29 +150,28 @@ export async function PATCH(request: Request) {
         const updated = exists
           ? current.filter((m) => m !== body.year_month)
           : [...current, body.year_month];
-        await pool.query("UPDATE recurring_items SET paid_months = $1 WHERE id = $2", [
-          updated,
-          body.id,
-        ]);
+        await pool.query(
+          "UPDATE recurring_items SET paid_months = $1 WHERE id = $2 AND user_id = $3",
+          [updated, body.id, uid]
+        );
       } else if (body.action === "fund_month") {
         const monthly = toMonthlyAmount(Number(item.amount), item.frequency as Frequency);
         const nextVal = round2(Math.min(Number(item.amount), Number(item.provisioned_so_far) + monthly));
-        await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-          nextVal,
-          body.id,
-        ]);
+        await pool.query(
+          "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+          [nextVal, body.id, uid]
+        );
       } else if (body.action === "unfund_month") {
         const monthly = toMonthlyAmount(Number(item.amount), item.frequency as Frequency);
         const nextVal = round2(Math.max(0, Number(item.provisioned_so_far) - monthly));
-        await pool.query("UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2", [
-          nextVal,
-          body.id,
-        ]);
+        await pool.query(
+          "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+          [nextVal, body.id, uid]
+        );
       } else if (body.action === "mark_paid") {
         const prevDue = normalizeIsoDate(item.next_due_date);
         const prevProvisioned = Number(item.provisioned_so_far);
         const nextDate = advanceDueDate(prevDue, item.frequency as Frequency);
-        // La facture lissée est payée depuis le compte courant (Principal) après rapatriement depuis l'épargne
         const targetAccId = item.account_id ?? item.provision_account_id;
         const todayIso = todayBrusselsIso();
         const client = await pool.connect();
@@ -169,20 +179,21 @@ export async function PATCH(request: Request) {
         try {
           await client.query("BEGIN");
           await client.query(
-            "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2",
-            [nextDate, body.id]
+            "UPDATE recurring_items SET provisioned_so_far = 0, next_due_date = $1 WHERE id = $2 AND user_id = $3",
+            [nextDate, body.id, uid]
           );
           if (targetAccId) {
-            await client.query("UPDATE accounts SET balance = balance - $1 WHERE id = $2", [
-              Number(item.amount),
-              targetAccId,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [Number(item.amount), targetAccId, uid]
+            );
           }
           const txIns = await client.query(
-            `INSERT INTO transactions (title, amount, kind, account_id, category, tax_category, occurred_on, notes)
-             VALUES ($1, $2, 'expense', $3, $4, $5, $6, 'Paiement échéance lissée')
+            `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_category, occurred_on, notes)
+             VALUES ($1, $2, $3, 'expense', $4, $5, $6, $7, 'Paiement échéance lissée')
              RETURNING id`,
             [
+              uid,
               item.title,
               Number(item.amount),
               targetAccId,
@@ -199,7 +210,7 @@ export async function PATCH(request: Request) {
         } finally {
           client.release();
         }
-        const payload = await loadBootstrapData();
+        const payload = await loadBootstrapData(uid);
         return NextResponse.json({
           ...payload,
           lastActionMeta: {
@@ -217,17 +228,20 @@ export async function PATCH(request: Request) {
         try {
           await client.query("BEGIN");
           await client.query(
-            "UPDATE recurring_items SET provisioned_so_far = $1, next_due_date = $2 WHERE id = $3",
-            [body.restore_provisioned ?? 0, normalizeIsoDate(body.restore_due_date), body.id]
+            "UPDATE recurring_items SET provisioned_so_far = $1, next_due_date = $2 WHERE id = $3 AND user_id = $4",
+            [body.restore_provisioned ?? 0, normalizeIsoDate(body.restore_due_date), body.id, uid]
           );
           if (targetAccId) {
-            await client.query("UPDATE accounts SET balance = balance + $1 WHERE id = $2", [
-              Number(item.amount),
-              targetAccId,
-            ]);
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [Number(item.amount), targetAccId, uid]
+            );
           }
           if (body.undo_transaction_id) {
-            await client.query("DELETE FROM transactions WHERE id = $1", [body.undo_transaction_id]);
+            await client.query(
+              "DELETE FROM transactions WHERE id = $1 AND user_id = $2",
+              [body.undo_transaction_id, uid]
+            );
           }
           await client.query("COMMIT");
         } catch (txErr) {
@@ -250,7 +264,7 @@ export async function PATCH(request: Request) {
                tax_category = $9,
                active = COALESCE($10, active),
                notes = COALESCE($11, notes)
-           WHERE id = $12`,
+           WHERE id = $12 AND user_id = $13`,
           [
             body.title ?? null,
             body.amount ?? null,
@@ -264,6 +278,7 @@ export async function PATCH(request: Request) {
             body.active ?? null,
             body.notes ?? null,
             body.id,
+            uid,
           ]
         );
       }
@@ -301,11 +316,11 @@ export async function PATCH(request: Request) {
             tax_category: item.tax_category,
             tax_year: new Date().getFullYear(),
             receipt_label: null,
-            occurred_on: new Date().toISOString().slice(0, 10),
+            occurred_on: todayBrusselsIso(),
             is_provision_transfer: false,
             notes: "Paiement échéance lissée",
           });
-          const payload = await loadBootstrapData();
+          const payload = await loadBootstrapData(auth.user.id);
           return NextResponse.json({
             ...payload,
             lastActionMeta: {
@@ -331,7 +346,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour du flux" },
@@ -342,20 +357,29 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id) {
       return NextResponse.json({ error: "ID manquant" }, { status: 400 });
     }
 
-    if (await isDatabaseReady()) {
-      await getPool().query("DELETE FROM recurring_items WHERE id = $1", [id]);
+    if (auth.isDb) {
+      const res = await getPool().query(
+        "DELETE FROM recurring_items WHERE id = $1 AND user_id = $2",
+        [id, auth.user.id]
+      );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Élément introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       store.recurringItems = store.recurringItems.filter((i) => i.id !== id);
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression" },

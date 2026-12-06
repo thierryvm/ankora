@@ -6,8 +6,8 @@ import {
   ensureFeatureTables,
   getMemoryStore,
   getPool,
-  isDatabaseReady,
   loadBootstrapData,
+  requireApiUser,
 } from "@/lib/db";
 
 const CreateGoalSchema = z.object({
@@ -43,14 +43,18 @@ const PatchGoalSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = CreateGoalSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
       await getPool().query(
-        `INSERT INTO savings_goals (title, target_amount, current_amount, target_date, icon, color, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO savings_goals (user_id, title, target_amount, current_amount, target_date, icon, color, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
+          auth.user.id,
           body.title.trim(),
           body.target_amount,
           body.current_amount,
@@ -74,7 +78,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de création du projet d'épargne" },
@@ -85,20 +89,24 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = PatchGoalSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
       const pool = getPool();
+      let res;
       if (body.action === "contribute" && body.delta !== undefined) {
-        await pool.query(
+        res = await pool.query(
           `UPDATE savings_goals
            SET current_amount = GREATEST(0, current_amount + $1)
-           WHERE id = $2`,
-          [body.delta, body.id]
+           WHERE id = $2 AND user_id = $3`,
+          [body.delta, body.id, auth.user.id]
         );
       } else {
-        await pool.query(
+        res = await pool.query(
           `UPDATE savings_goals
            SET title = COALESCE($1, title),
                target_amount = COALESCE($2, target_amount),
@@ -107,7 +115,7 @@ export async function PATCH(request: Request) {
                icon = COALESCE($5, icon),
                color = COALESCE($6, color),
                notes = COALESCE($7, notes)
-           WHERE id = $8`,
+           WHERE id = $8 AND user_id = $9`,
           [
             body.title?.trim() ?? null,
             body.target_amount ?? null,
@@ -117,8 +125,12 @@ export async function PATCH(request: Request) {
             body.color ?? null,
             body.notes ?? null,
             body.id,
+            auth.user.id,
           ]
         );
+      }
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Projet introuvable." }, { status: 404 });
       }
     } else {
       const store = getMemoryStore();
@@ -138,7 +150,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour du projet" },
@@ -149,21 +161,30 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
     if (!id || !z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       await ensureFeatureTables();
-      await getPool().query("DELETE FROM savings_goals WHERE id = $1", [id]);
+      const res = await getPool().query(
+        "DELETE FROM savings_goals WHERE id = $1 AND user_id = $2",
+        [id, auth.user.id]
+      );
+      if (res.rowCount === 0) {
+        return NextResponse.json({ error: "Projet introuvable." }, { status: 404 });
+      }
     } else {
       const store = getMemoryStore();
       store.savingsGoals = store.savingsGoals.filter((g) => g.id !== id);
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de suppression du projet" },

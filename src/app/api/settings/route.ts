@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getMemoryStore, getPool, isDatabaseReady, loadBootstrapData } from "@/lib/db";
+import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
 
 const SettingsPatchSchema = z.object({
   app_name: z.string().min(1).max(40).optional(),
@@ -13,16 +13,23 @@ const SettingsPatchSchema = z.object({
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireApiUser();
+    if (!auth.ok) return auth.response;
+
     const body = SettingsPatchSchema.parse(await request.json());
 
-    if (await isDatabaseReady()) {
+    if (auth.isDb) {
       const pool = getPool();
-      const existing = await pool.query("SELECT id FROM app_settings LIMIT 1");
+      const existing = await pool.query(
+        "SELECT id FROM app_settings WHERE user_id = $1 LIMIT 1",
+        [auth.user.id]
+      );
       if (existing.rows.length === 0) {
         await pool.query(
-          `INSERT INTO app_settings (app_name, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+          `INSERT INTO app_settings (user_id, app_name, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [
+            auth.user.id,
             body.app_name ?? "Ankora",
             body.theme ?? "dark",
             body.savings_target_mode ?? "smart",
@@ -41,7 +48,7 @@ export async function PATCH(request: Request) {
                savings_target_percent = COALESCE($5, savings_target_percent),
                living_floor_amount = COALESCE($6, living_floor_amount),
                updated_at = NOW()
-           WHERE id = $7`,
+           WHERE id = $7 AND user_id = $8`,
           [
             body.app_name ?? null,
             body.theme ?? null,
@@ -50,6 +57,7 @@ export async function PATCH(request: Request) {
             body.savings_target_percent ?? null,
             body.living_floor_amount ?? null,
             existing.rows[0].id,
+            auth.user.id,
           ]
         );
       }
@@ -58,7 +66,7 @@ export async function PATCH(request: Request) {
       store.settings = { ...store.settings, ...body };
     }
 
-    return NextResponse.json(await loadBootstrapData());
+    return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erreur de mise à jour des paramètres" },
