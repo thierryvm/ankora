@@ -144,6 +144,19 @@ CREATE TABLE IF NOT EXISTS savings_goals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 9. Retours utilisateurs (bugs, cohérence interface, suggestions & support)
+CREATE TABLE IF NOT EXISTS user_feedback (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind TEXT NOT NULL CHECK (kind IN ('bug', 'suggestion', 'coherence', 'question')),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  page_context TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+  admin_reply TEXT NOT NULL DEFAULT '',
+  user_email TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_recurring_kind ON recurring_items(kind);
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(occurred_on DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_tax ON transactions(tax_year, tax_category);

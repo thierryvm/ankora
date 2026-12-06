@@ -17,6 +17,7 @@ import type {
   RecurringItem,
   SavingsGoal,
   Transaction,
+  UserFeedbackItem,
   UserProfile,
 } from "./types";
 
@@ -103,6 +104,17 @@ export async function ensureFeatureTables(): Promise<void> {
       notes TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS user_feedback (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      kind TEXT NOT NULL CHECK (kind IN ('bug', 'suggestion', 'coherence', 'question')),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      page_context TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+      admin_reply TEXT NOT NULL DEFAULT '',
+      user_email TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   await pool.query(`
     UPDATE category_budgets SET category = 'Restos & Sorties' WHERE category = 'Resto & Loisirs'
@@ -134,6 +146,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       txRes,
       budgetsRes,
       goalsRes,
+      feedbackRes,
     ] = await Promise.all([
       pool.query("SELECT * FROM app_settings LIMIT 1"),
       pool.query("SELECT * FROM accounts ORDER BY sort_order ASC, name ASC, id ASC"),
@@ -150,6 +163,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       ),
       pool.query("SELECT * FROM category_budgets ORDER BY monthly_limit DESC, category ASC"),
       pool.query("SELECT * FROM savings_goals ORDER BY created_at ASC, title ASC"),
+      pool.query("SELECT * FROM user_feedback ORDER BY created_at DESC LIMIT 50"),
     ]);
 
     const rawSettings = settingsRes.rows[0];
@@ -342,6 +356,19 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       notes: g.notes || "",
     }));
 
+    const feedbackItems: UserFeedbackItem[] = feedbackRes.rows.map((f) => ({
+      id: f.id,
+      kind: f.kind,
+      title: f.title,
+      description: f.description || "",
+      page_context: f.page_context || "",
+      status: f.status || "open",
+      admin_reply: f.admin_reply || "",
+      user_email: f.user_email || "",
+      created_at:
+        f.created_at instanceof Date ? f.created_at.toISOString() : String(f.created_at || ""),
+    }));
+
     return {
       storageMode: "postgres",
       user,
@@ -352,6 +379,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       transactions,
       categoryBudgets,
       savingsGoals,
+      feedbackItems,
     };
   } catch {
     return getMemoryStore();

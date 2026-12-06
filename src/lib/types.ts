@@ -131,6 +131,21 @@ export interface SavingsGoal {
   notes: string;
 }
 
+export type FeedbackKind = "bug" | "suggestion" | "coherence" | "question";
+export type FeedbackStatus = "open" | "in_progress" | "resolved";
+
+export interface UserFeedbackItem {
+  id: string;
+  kind: FeedbackKind;
+  title: string;
+  description: string;
+  page_context: string;
+  status: FeedbackStatus;
+  admin_reply: string;
+  user_email: string;
+  created_at: string;
+}
+
 export interface BootstrapPayload {
   storageMode: "postgres" | "memory";
   storageNote?: string;
@@ -142,6 +157,7 @@ export interface BootstrapPayload {
   transactions: Transaction[];
   categoryBudgets: CategoryBudget[];
   savingsGoals: SavingsGoal[];
+  feedbackItems: UserFeedbackItem[];
 }
 
 export interface MonthlySummary {

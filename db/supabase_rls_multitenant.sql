@@ -10,6 +10,7 @@ ALTER TABLE commitment_phases ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES a
 ALTER TABLE transactions ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE category_budgets ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE savings_goals ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
 
 -- 2. Contraintes d'unicité par utilisateur (évite les collisions entre comptes distincts)
 ALTER TABLE category_budgets DROP CONSTRAINT IF EXISTS category_budgets_category_key;
@@ -23,6 +24,7 @@ CREATE INDEX IF NOT EXISTS idx_commitments_user_id ON commitments(user_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);
 CREATE INDEX IF NOT EXISTS idx_category_budgets_user_id ON category_budgets(user_id);
 CREATE INDEX IF NOT EXISTS idx_savings_goals_user_id ON savings_goals(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_feedback_user_id ON user_feedback(user_id);
 
 -- 4. Activation stricte du Row Level Security (ENABLE + FORCE) sur TOUTES les tables
 ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
@@ -41,6 +43,8 @@ ALTER TABLE category_budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE category_budgets FORCE ROW LEVEL SECURITY;
 ALTER TABLE savings_goals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE savings_goals FORCE ROW LEVEL SECURITY;
+ALTER TABLE user_feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_feedback FORCE ROW LEVEL SECURITY;
 
 -- 5. Politiques d'étanchéité totale (InitPlan optimisé avec (select auth.uid()))
 CREATE POLICY "users_own_settings" ON app_settings
@@ -65,4 +69,7 @@ CREATE POLICY "users_own_category_budgets" ON category_budgets
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
 CREATE POLICY "users_own_savings_goals" ON savings_goals
+  FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
+
+CREATE POLICY "users_own_feedback" ON user_feedback
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);

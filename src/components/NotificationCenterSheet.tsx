@@ -12,6 +12,7 @@ import {
   Sparkles,
   PiggyBank,
   ReceiptText,
+  MessageSquarePlus,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import {
@@ -26,7 +27,7 @@ import type { BootstrapPayload } from "@/lib/types";
 export interface SmartNotificationItem {
   id: string;
   priority: "urgent" | "soon" | "info";
-  kind: "repatriate" | "commitment" | "bill_due" | "savings";
+  kind: "repatriate" | "commitment" | "bill_due" | "savings" | "feedback";
   title: string;
   message: string;
   amount?: number;
@@ -38,6 +39,7 @@ export interface SmartNotificationItem {
     notes: string;
   };
   navigateTab?: "overview" | "bills" | "accounts" | "commitments";
+  openFeedbackTab?: boolean;
 }
 
 export function buildSmartNotifications(data: BootstrapPayload): SmartNotificationItem[] {
@@ -146,6 +148,31 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
     });
   }
 
+  // 4. Retours utilisateurs ouverts (bugs, cohérence UI, suggestions)
+  const openFeedbacks = (data.feedbackItems ?? []).filter((f) => f.status !== "resolved");
+  for (const fb of openFeedbacks.slice(0, 5)) {
+    const kindLabel =
+      fb.kind === "bug"
+        ? "Bug"
+        : fb.kind === "coherence"
+          ? "Cohérence UI"
+          : fb.kind === "suggestion"
+            ? "Idée"
+            : "Question";
+    items.unshift({
+      id: `notif-fb-${fb.id}`,
+      priority: fb.kind === "bug" ? "urgent" : "soon",
+      kind: "feedback",
+      title: `Retour (${kindLabel}) · ${fb.title}`,
+      message:
+        fb.description ||
+        `Nouveau message envoyé${fb.user_email ? ` par ${fb.user_email}` : ""}${fb.page_context ? ` depuis ${fb.page_context}` : ""}.`,
+      dueLabel: fb.status === "in_progress" ? "En cours" : "Nouveau",
+      actionLabel: "Ouvrir & copier le retour",
+      openFeedbackTab: true,
+    });
+  }
+
   return items;
 }
 
@@ -165,6 +192,7 @@ interface NotificationCenterSheetProps {
     notes: string;
   }) => Promise<void>;
   onNavigateTab: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
+  onOpenFeedback?: () => void;
 }
 
 export function NotificationCenterSheet({
@@ -177,6 +205,7 @@ export function NotificationCenterSheet({
   onResetDismissed,
   onRepatriate,
   onNavigateTab,
+  onOpenFeedback,
 }: NotificationCenterSheetProps) {
   const [pushState, setPushState] = useState<"unknown" | "unsupported" | "default" | "granted" | "denied">("unknown");
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
@@ -333,7 +362,9 @@ export function NotificationCenterSheet({
                       ? ReceiptText
                       : notif.kind === "savings"
                         ? PiggyBank
-                        : Bell;
+                        : notif.kind === "feedback"
+                          ? MessageSquarePlus
+                          : Bell;
 
               return (
                 <div
@@ -402,6 +433,18 @@ export function NotificationCenterSheet({
                     >
                       <ArrowDownLeft className="h-3.5 w-3.5" />
                       {busyId === notif.id ? "Rapatriement..." : notif.actionLabel}
+                    </button>
+                  ) : notif.openFeedbackTab && onOpenFeedback ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenFeedback();
+                        onClose();
+                      }}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98]"
+                    >
+                      <MessageSquarePlus className="h-3.5 w-3.5" />
+                      {notif.actionLabel ?? "Consulter le retour"}
                     </button>
                   ) : notif.navigateTab ? (
                     <button
