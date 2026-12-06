@@ -53,6 +53,7 @@ interface AnkoraAppProps {
 export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [data, setData] = useState<BootstrapPayload>(initialData);
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [accountsSubView, setAccountsSubView] = useState<"accounts" | "history">("accounts");
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
@@ -352,6 +353,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   setProfileInitialTab("app");
                   setProfileOpen(true);
                 }}
+                onOpenMonthlyHistory={() => {
+                  setAccountsSubView("history");
+                  setActiveTab("accounts");
+                }}
                 onSaveBudget={async (payload) => {
                   if (payload.id) {
                     await mutate("/api/budgets", "PATCH", payload);
@@ -455,6 +460,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "accounts" && (
               <AccountsAndExpensesTab
                 data={data}
+                initialSubView={accountsSubView}
                 onOpenQuickExpense={() => setQuickOpen(true)}
                 onCreateAccount={async (payload) => {
                   await mutate("/api/accounts", "POST", payload);

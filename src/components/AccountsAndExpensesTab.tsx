@@ -21,6 +21,7 @@ import {
   CARD_NETWORK_OPTIONS,
   CARD_TIER_OPTIONS,
 } from "./BankCardVisual";
+import { MonthlyExpensesHistoryView } from "./MonthlyExpensesHistoryView";
 import {
   computeMonthlySummary,
   formatEur,
@@ -53,6 +54,7 @@ export interface CsvImportResultMeta {
 
 interface AccountsAndExpensesTabProps {
   data: BootstrapPayload;
+  initialSubView?: "accounts" | "history";
   onOpenQuickExpense: () => void;
   onCreateAccount: (payload: {
     name: string;
@@ -183,6 +185,7 @@ function parseBelgianAmount(raw: string): number | null {
 
 export function AccountsAndExpensesTab({
   data,
+  initialSubView = "accounts",
   onOpenQuickExpense,
   onCreateAccount,
   onUpdateAccount,
@@ -194,7 +197,12 @@ export function AccountsAndExpensesTab({
   onContributeGoal,
   onDeleteGoal,
 }: AccountsAndExpensesTabProps) {
+  const [subView, setSubView] = useState<"accounts" | "history">(initialSubView);
   const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>("all");
+
+  useEffect(() => {
+    setSubView(initialSubView);
+  }, [initialSubView]);
   const [selectedKindFilter, setSelectedKindFilter] = useState<"all" | TransactionKind>("all");
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>("all");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
@@ -635,7 +643,38 @@ export function AccountsAndExpensesTab({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* En-tête Patrimoine total + 2 boutons parfaitement symétriques (50/50, même hauteur) */}
+      {/* Apple Segmented Control : Comptes & Projets / Historique par mois */}
+      <div className="apple-segmented grid grid-cols-2 text-[12.5px] font-semibold sm:text-[13px]">
+        <button
+          type="button"
+          onClick={() => setSubView("accounts")}
+          className={`rounded-[12px] py-2 transition ${
+            subView === "accounts" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+          }`}
+        >
+          Comptes & Projets
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView("history")}
+          className={`rounded-[12px] py-2 transition ${
+            subView === "history" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+          }`}
+        >
+          Historique par mois
+        </button>
+      </div>
+
+      {subView === "history" ? (
+        <MonthlyExpensesHistoryView
+          data={data}
+          onOpenQuickExpense={onOpenQuickExpense}
+          onEditTransaction={openEditTx}
+          onDeleteTransaction={onDeleteTransaction}
+        />
+      ) : (
+        <>
+          {/* En-tête Patrimoine total + 2 boutons parfaitement symétriques (50/50, même hauteur) */}
       <section className="apple-card space-y-3.5 p-4 sm:p-5">
         <div className="flex items-baseline justify-between gap-2">
           <div>
@@ -1114,6 +1153,8 @@ export function AccountsAndExpensesTab({
           </div>
         )}
       </section>
+        </>
+      )}
 
       {/* BottomSheet Modifier une opération */}
       <BottomSheet

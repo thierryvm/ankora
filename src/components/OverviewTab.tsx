@@ -48,6 +48,7 @@ interface OverviewTabProps {
   onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
   onOpenQuickExpense: () => void;
   onOpenSavingsSettings?: () => void;
+  onOpenMonthlyHistory?: () => void;
   onSaveBudget?: (payload: {
     id?: string;
     category: string;
@@ -127,6 +128,7 @@ export function OverviewTab({
   onUndoTransfer,
   onOpenQuickExpense,
   onOpenSavingsSettings,
+  onOpenMonthlyHistory,
   onSaveBudget,
   onDeleteBudget,
   onNavigate,
@@ -682,10 +684,12 @@ export function OverviewTab({
               <h2 className="text-[16px] font-semibold tracking-tight">Dernières opérations</h2>
               <button
                 type="button"
-                onClick={() => onNavigate("accounts")}
+                onClick={() =>
+                  onOpenMonthlyHistory ? onOpenMonthlyHistory() : onNavigate("accounts")
+                }
                 className="text-[13px] font-semibold text-[var(--brand-strong)]"
               >
-                Tout voir
+                Historique par mois →
               </button>
             </div>
 
