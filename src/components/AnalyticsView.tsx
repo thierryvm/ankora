@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { CategoryIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import {
   computeMonthlySummary,
@@ -706,8 +707,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-white/[0.05] text-[14px]">
-                        {meta.emoji}
+                      <span
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px]"
+                        style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
+                      >
+                        <CategoryIcon category={b.category} className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
@@ -918,7 +922,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               onChange={setBudgetCat}
               options={SMART_CATEGORIES.map((c) => ({
                 value: c.id,
-                label: `${c.emoji} ${c.id}`,
+                label: c.id,
               }))}
             />
           </div>

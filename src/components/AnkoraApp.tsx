@@ -207,10 +207,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
   return (
     <div className="ankora-ambient min-h-dvh text-[var(--text-primary)]">
-      {/* Layout adaptatif : mobile-first centré + barre latérale verre dépoli sur grand écran */}
-      <div className="mx-auto flex min-h-dvh max-w-6xl">
-        {/* Sidebar Desktop macOS Sequoia (lg+) */}
-        <aside className="apple-glass hidden w-68 shrink-0 flex-col justify-between border-r p-5 lg:flex">
+      {/* Layout adaptatif : mobile-first + vrai cockpit grand écran sur desktop */}
+      <div className="flex min-h-dvh w-full">
+        {/* Sidebar Desktop épurée (lg+) */}
+        <aside className="apple-glass sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r p-5 lg:flex">
           <div>
             <button
               type="button"
@@ -259,29 +259,6 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             >
               <Plus className="h-4 w-4 stroke-[2.5]" /> Nouvelle opération
             </button>
-
-            <button
-              type="button"
-              onClick={() => setNotifOpen(true)}
-              className="mt-2.5 flex w-full items-center justify-between rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-            >
-              <span className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[var(--brand-strong)]" /> Notifications
-              </span>
-              {unreadNotifCount > 0 && (
-                <span className="rounded-full bg-[var(--brand)] px-2 py-0.5 text-[10.5px] font-bold text-slate-950">
-                  {unreadNotifCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-            >
-              <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" /> Guide interactif
-            </button>
           </div>
 
           <button
@@ -306,8 +283,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         {/* Contenu principal mobile-first */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Header Apple translucide respectant strictement la Safe Area iOS (encoche / Dynamic Island) */}
-          <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6">
-            <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+          <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6 lg:px-8">
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -377,8 +354,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             </div>
           </header>
 
-          {/* Zone scrollable avec transition fluide entre onglets */}
-          <main key={activeTab} className="animate-tab mx-auto w-full max-w-2xl flex-1 px-4 pb-32 pt-4 sm:px-6 lg:pb-12">
+          {/* Zone scrollable adaptative mobile -> desktop */}
+          <main key={activeTab} className="animate-tab mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-4 sm:px-6 lg:px-8 lg:pb-12 lg:pt-6">
             {activeTab === "overview" && (
               <OverviewTab
                 data={data}

@@ -11,6 +11,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { CategoryIcon, GOAL_ICON_OPTIONS, GoalIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
@@ -125,7 +126,6 @@ const ROLE_LABELS: Record<AccountRole, string> = {
   other: "Autre compte",
 };
 
-const GOAL_ICONS = ["🛡️", "✈️", "🚗", "🏠", "🎓", "💻", "🎁", "🎯"];
 const GOAL_COLORS = ["#5eead4", "#7aa2f7", "#d4a853", "#a78bfa", "#e07a7a"];
 
 /** Parse une ligne CSV en respectant les guillemets RFC-4180 (ex: "DELHAIZE, BRUXELLES"). */
@@ -240,7 +240,7 @@ export function AccountsAndExpensesTab({
   const [goalTargetStr, setGoalTargetStr] = useState("1000");
   const [goalCurrentStr, setGoalCurrentStr] = useState("0");
   const [goalDate, setGoalDate] = useState("");
-  const [goalIcon, setGoalIcon] = useState("🎯");
+  const [goalIcon, setGoalIcon] = useState("target");
   const [goalColor, setGoalColor] = useState("#5eead4");
   const [goalNotes, setGoalNotes] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
@@ -369,7 +369,7 @@ export function AccountsAndExpensesTab({
     setGoalTargetStr("1000");
     setGoalCurrentStr("0");
     setGoalDate("");
-    setGoalIcon("🎯");
+    setGoalIcon("target");
     setGoalColor("#5eead4");
     setGoalNotes("");
     setGoalSheetOpen(true);
@@ -382,7 +382,7 @@ export function AccountsAndExpensesTab({
     setGoalTargetStr(String(g.target_amount));
     setGoalCurrentStr(String(g.current_amount));
     setGoalDate(g.target_date ?? "");
-    setGoalIcon(g.icon || "🎯");
+    setGoalIcon(g.icon || "target");
     setGoalColor(g.color || "#5eead4");
     setGoalNotes(g.notes || "");
     setGoalSheetOpen(true);
@@ -731,7 +731,7 @@ export function AccountsAndExpensesTab({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-white/[0.05] text-[18px]">
-                        {g.icon}
+                        <GoalIcon icon={g.icon} className="h-4.5 w-4.5" />
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-[13.5px] font-semibold">{g.title}</p>
@@ -832,10 +832,10 @@ export function AccountsAndExpensesTab({
               return (
                 <div key={tx.id} className="flex items-center gap-3 py-2.5">
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-[16px]"
-                    style={{ backgroundColor: `${cat.color}22` }}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px]"
+                    style={{ backgroundColor: `${cat.color}22`, color: cat.color }}
                   >
-                    {cat.emoji}
+                    <CategoryIcon category={tx.category} className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-semibold">{tx.title}</p>
@@ -956,10 +956,10 @@ export function AccountsAndExpensesTab({
                 value={txCategory}
                 onChange={setTxCategory}
                 options={[
-                  ...SMART_CATEGORIES.map((c) => ({ value: c.id, label: `${c.emoji} ${c.id}` })),
-                  { value: "Revenus", label: "💰 Revenus" },
-                  { value: "Virement interne", label: "↔️ Virement interne" },
-                  { value: "Provisions & Épargne", label: "🏦 Provisions & Épargne" },
+                  ...SMART_CATEGORIES.map((c) => ({ value: c.id, label: c.id })),
+                  { value: "Revenus", label: "Revenus" },
+                  { value: "Virement interne", label: "Virement interne" },
+                  { value: "Provisions & Épargne", label: "Provisions & Épargne" },
                 ]}
               />
             </div>
@@ -1062,18 +1062,19 @@ export function AccountsAndExpensesTab({
               Icône & couleur
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {GOAL_ICONS.map((ic) => (
+              {GOAL_ICON_OPTIONS.map((ic) => (
                 <button
-                  key={ic}
+                  key={ic.id}
                   type="button"
-                  onClick={() => setGoalIcon(ic)}
-                  className={`flex h-9 w-9 items-center justify-center rounded-[11px] border text-[17px] transition ${
-                    goalIcon === ic
-                      ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                  title={ic.label}
+                  onClick={() => setGoalIcon(ic.id)}
+                  className={`flex h-9 w-9 items-center justify-center rounded-[11px] border transition ${
+                    goalIcon === ic.id
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
                   }`}
                 >
-                  {ic}
+                  <GoalIcon icon={ic.id} className="h-4 w-4" />
                 </button>
               ))}
             </div>
