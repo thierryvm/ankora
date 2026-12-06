@@ -126,7 +126,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
       "Confidentialité & Cookies : zéro traceur publicitaire, chiffrement AES-256-GCM des IBAN et export RGPD JSON.",
       "Profil → Retours : signalez un bug, une incohérence d'interface ou proposez une idée en toute confidentialité.",
     ],
-    tip: "Passkey (Face ID / empreinte / QR code) et double authentification (2FA) sont prêts pour la mise en ligne Supabase.",
+    tip: "La clé d'accès (Face ID / Touch ID) et la double authentification (2FA) arrivent bientôt pour renforcer encore la sécurité de votre espace.",
     accent: "#a855f7",
   },
 ];
