@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -141,6 +141,28 @@ export function LandingAndAuth({
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [vvBox, setVvBox] = useState<{ top: number; height: number } | null>(null);
+
+  // Sur iOS Safari / PWA, le clavier ne réduit pas toujours le viewport fixe :
+  // on cale la modale directement sur window.visualViewport pour qu'elle reste 100 % visible au-dessus du clavier.
+  useEffect(() => {
+    if (!authModal || typeof window === "undefined") {
+      setVvBox(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      setVvBox({ top: Math.max(0, Math.round(vv.offsetTop)), height: Math.round(vv.height) });
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+    };
+  }, [authModal]);
 
   // Simulateur interactif avancé (saisie clavier directe + curseur + boutons -/+)
   const [simIncome, setSimIncome] = useState(2600);
@@ -911,14 +933,19 @@ export function LandingAndAuth({
         </div>
       </footer>
 
-      {/* MODALE CONNEXION / INSCRIPTION — Apple Liquid Glass (ancrée en haut sur mobile pour rester au-dessus du clavier iOS) */}
+      {/* MODALE CONNEXION / INSCRIPTION — calée sur visualViewport (toujours au-dessus du clavier iOS) */}
       {authModal && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 px-3 pb-12 pt-[max(52px,calc(env(safe-area-inset-top,0px)+24px))] backdrop-blur-md sm:items-center sm:p-4"
+          style={
+            vvBox
+              ? { top: `${vvBox.top}px`, height: `${vvBox.height}px` }
+              : undefined
+          }
+          className="fixed inset-x-0 top-0 z-50 flex h-dvh items-start justify-center overflow-y-auto bg-black/80 px-3 pb-6 pt-4 backdrop-blur-md sm:inset-0 sm:h-auto sm:items-center sm:p-4"
           onClick={() => setAuthModal(null)}
         >
           <div
-            className="apple-sheet animate-sheet w-full max-w-md rounded-[28px] p-5 sm:p-6"
+            className="apple-sheet animate-sheet my-auto w-full max-w-md rounded-[26px] p-4 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -945,7 +972,7 @@ export function LandingAndAuth({
               </button>
             </div>
 
-            <div className="apple-segmented mt-4 grid grid-cols-2 text-[12.5px] font-semibold">
+            <div className="apple-segmented mt-3 grid grid-cols-2 text-[12.5px] font-semibold sm:mt-4">
               <button
                 type="button"
                 onClick={() => openAuth("login")}
@@ -968,7 +995,7 @@ export function LandingAndAuth({
               </button>
             </div>
 
-            <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3.5">
+            <form onSubmit={handleAuthSubmit} className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3.5">
               {authModal === "register" && (
                 <div className="space-y-1">
                   <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
