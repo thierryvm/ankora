@@ -112,6 +112,25 @@ export interface UserProfile {
   };
 }
 
+export interface CategoryBudget {
+  id: string;
+  category: string;
+  monthly_limit: number;
+  color: string;
+  active: boolean;
+}
+
+export interface SavingsGoal {
+  id: string;
+  title: string;
+  target_amount: number;
+  current_amount: number;
+  target_date: string | null;
+  icon: string;
+  color: string;
+  notes: string;
+}
+
 export interface BootstrapPayload {
   storageMode: "postgres" | "memory";
   storageNote?: string;
@@ -121,6 +140,8 @@ export interface BootstrapPayload {
   recurringItems: RecurringItem[];
   commitments: Commitment[];
   transactions: Transaction[];
+  categoryBudgets: CategoryBudget[];
+  savingsGoals: SavingsGoal[];
 }
 
 export interface MonthlySummary {

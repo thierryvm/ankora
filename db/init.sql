@@ -121,6 +121,29 @@ CREATE TABLE IF NOT EXISTS transactions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 7. Enveloppes mensuelles par catégorie variable (Courses, Loisirs, Carburant…)
+CREATE TABLE IF NOT EXISTS category_budgets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category TEXT UNIQUE NOT NULL,
+  monthly_limit NUMERIC(12, 2) NOT NULL CHECK (monthly_limit > 0),
+  color TEXT NOT NULL DEFAULT '#2dd4bf',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. Projets d'épargne / Cagnottes (Fonds d'urgence, Vacances, Auto…)
+CREATE TABLE IF NOT EXISTS savings_goals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  target_amount NUMERIC(12, 2) NOT NULL CHECK (target_amount > 0),
+  current_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00 CHECK (current_amount >= 0),
+  target_date DATE,
+  icon TEXT NOT NULL DEFAULT '🎯',
+  color TEXT NOT NULL DEFAULT '#2dd4bf',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_recurring_kind ON recurring_items(kind);
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(occurred_on DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_tax ON transactions(tax_year, tax_category);

@@ -17,7 +17,10 @@ import {
 import { formatEur } from "@/lib/budget";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
-import { AccountsAndExpensesTab } from "./AccountsAndExpensesTab";
+import {
+  AccountsAndExpensesTab,
+  type CsvImportResultMeta,
+} from "./AccountsAndExpensesTab";
 import {
   CommitmentsAndTaxesTab,
   type UndoInstallmentMeta,
@@ -139,7 +142,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       });
       if (res.ok) {
         const next = (await res.json()) as BootstrapPayload & {
-          lastActionMeta?: UndoPaidMeta | UndoInstallmentMeta | TransferResultMeta;
+          lastActionMeta?:
+            | UndoPaidMeta
+            | UndoInstallmentMeta
+            | TransferResultMeta
+            | CsvImportResultMeta;
         };
         if (next && next.settings) {
           setData(next);
@@ -345,6 +352,16 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   setProfileInitialTab("app");
                   setProfileOpen(true);
                 }}
+                onSaveBudget={async (payload) => {
+                  if (payload.id) {
+                    await mutate("/api/budgets", "PATCH", payload);
+                  } else {
+                    await mutate("/api/budgets", "POST", payload);
+                  }
+                }}
+                onDeleteBudget={async (id) => {
+                  await mutate(`/api/budgets?id=${encodeURIComponent(id)}`, "DELETE");
+                }}
                 onNavigate={setActiveTab}
                 onExecuteTransfer={async (payload) => {
                   const res = await mutate("/api/transactions", "POST", {
@@ -448,15 +465,36 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onDeleteAccount={async (id) => {
                   await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
+                onUpdateTransaction={async (payload) => {
+                  await mutate("/api/transactions", "PATCH", payload);
+                }}
                 onDeleteTransaction={async (id) => {
                   await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
                 onBulkImportCsv={async (accountId, items) => {
-                  await mutate("/api/transactions", "POST", {
+                  const res = await mutate("/api/transactions", "POST", {
                     bulk: true,
                     account_id: accountId,
                     items,
                   });
+                  return (res.meta as CsvImportResultMeta | null) ?? null;
+                }}
+                onSaveGoal={async (payload) => {
+                  if (payload.id) {
+                    await mutate("/api/goals", "PATCH", { action: "update", ...payload });
+                  } else {
+                    await mutate("/api/goals", "POST", payload);
+                  }
+                }}
+                onContributeGoal={async (id, delta) => {
+                  await mutate("/api/goals", "PATCH", {
+                    id,
+                    action: "contribute",
+                    delta,
+                  });
+                }}
+                onDeleteGoal={async (id) => {
+                  await mutate(`/api/goals?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
               />
             )}

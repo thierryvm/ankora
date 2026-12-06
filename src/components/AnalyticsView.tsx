@@ -9,12 +9,26 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
+  SlidersHorizontal,
+  Plus,
+  Pencil,
+  Trash2,
 } from "lucide-react";
+import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
 import { computeMonthlySummary, formatEur, getLocalYearMonth, round2 } from "@/lib/budget";
-import type { BootstrapPayload } from "@/lib/types";
+import { SMART_CATEGORIES, getCategoryMeta } from "@/lib/smart-categories";
+import type { BootstrapPayload, CategoryBudget } from "@/lib/types";
 
 interface AnalyticsViewProps {
   data: BootstrapPayload;
+  onSaveBudget?: (payload: {
+    id?: string;
+    category: string;
+    monthly_limit: number;
+    color: string;
+  }) => Promise<void>;
+  onDeleteBudget?: (id: string) => Promise<void>;
 }
 
 /** Génère un chemin SVG fluide (Catmull-Rom → cubic Bézier) pour un rendu moderne façon Apple Stocks/Health. */
@@ -36,8 +50,62 @@ function buildSmoothSplinePath(pts: { x: number; y: number }[]): string {
   return d;
 }
 
-export function AnalyticsView({ data }: AnalyticsViewProps) {
+export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsViewProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [budgetSheetOpen, setBudgetSheetOpen] = useState(false);
+  const [editingBudget, setEditingBudget] = useState<CategoryBudget | null>(null);
+  const [budgetCat, setBudgetCat] = useState("Courses");
+  const [budgetLimitStr, setBudgetLimitStr] = useState("350");
+  const [budgetColor, setBudgetColor] = useState("#5eead4");
+  const [savingBudget, setSavingBudget] = useState(false);
+  const [confirmDeleteBudgetId, setConfirmDeleteBudgetId] = useState<string | null>(null);
+
+  const currentYm = useMemo(() => getLocalYearMonth(), []);
+
+  // Dépenses réelles du mois par catégorie (pour les enveloppes variables)
+  const monthlySpentByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tx of data.transactions) {
+      if (tx.kind !== "expense") continue;
+      if (!tx.occurred_on.startsWith(currentYm)) continue;
+      map.set(tx.category, round2((map.get(tx.category) ?? 0) + tx.amount));
+    }
+    return map;
+  }, [data.transactions, currentYm]);
+
+  const openNewBudget = () => {
+    setEditingBudget(null);
+    setBudgetCat("Courses");
+    setBudgetLimitStr("250");
+    setBudgetColor("#5eead4");
+    setBudgetSheetOpen(true);
+  };
+
+  const openEditBudget = (b: CategoryBudget) => {
+    setEditingBudget(b);
+    setBudgetCat(b.category);
+    setBudgetLimitStr(String(b.monthly_limit));
+    setBudgetColor(b.color || "#5eead4");
+    setBudgetSheetOpen(true);
+  };
+
+  const handleSaveBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const limit = Number(budgetLimitStr.replace(",", "."));
+    if (!onSaveBudget || !budgetCat.trim() || !Number.isFinite(limit) || limit <= 0) return;
+    setSavingBudget(true);
+    try {
+      await onSaveBudget({
+        id: editingBudget?.id,
+        category: budgetCat.trim(),
+        monthly_limit: limit,
+        color: budgetColor,
+      });
+      setBudgetSheetOpen(false);
+    } finally {
+      setSavingBudget(false);
+    }
+  };
 
   const summary = useMemo(
     () =>
@@ -593,7 +661,126 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
         </div>
       </section>
 
-      {/* 3. Répartition 50 / 30 / 20 — barres sobres et harmonisées */}
+      {/* 3. Enveloppes mensuelles par catégorie variable */}
+      <section className="apple-card p-5">
+        <div className="mb-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-[var(--text-secondary)]" />
+            <div>
+              <h3 className="text-[14.5px] font-semibold">Enveloppes mensuelles variables</h3>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Suivi de vos dépenses du mois face à vos repères
+              </p>
+            </div>
+          </div>
+          {onSaveBudget && (
+            <button
+              type="button"
+              onClick={openNewBudget}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-95"
+            >
+              <Plus className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Enveloppe
+            </button>
+          )}
+        </div>
+
+        {(data.categoryBudgets ?? []).length === 0 ? (
+          <p className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-4 py-5 text-center text-[12.5px] text-[var(--text-muted)]">
+            Aucune enveloppe configurée. Ajoutez un repère mensuel (Courses, Loisirs, Carburant…).
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {(data.categoryBudgets ?? []).map((b) => {
+              const spent = monthlySpentByCategory.get(b.category) ?? 0;
+              const pct = b.monthly_limit > 0 ? Math.round((spent / b.monthly_limit) * 100) : 0;
+              const remaining = round2(b.monthly_limit - spent);
+              const meta = getCategoryMeta(b.category);
+              const barColor =
+                pct > 100 ? palette.softCoral : pct >= 85 ? palette.warmSand : b.color || palette.sage;
+
+              return (
+                <div
+                  key={b.id}
+                  className="rounded-[15px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/55 p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-white/[0.05] text-[14px]">
+                        {meta.emoji}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                          {b.category}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                          {remaining >= 0
+                            ? `Il reste ${formatEur(remaining)} ce mois`
+                            : `Dépassé de ${formatEur(Math.abs(remaining))}`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-[12.5px] font-semibold tabular-nums">
+                        <span style={{ color: barColor }}>{formatEur(spent)}</span>
+                        <span className="text-[var(--text-muted)]"> / {formatEur(b.monthly_limit)}</span>
+                      </span>
+                      {onSaveBudget && (
+                        <button
+                          type="button"
+                          onClick={() => openEditBudget(b)}
+                          aria-label={`Modifier l'enveloppe ${b.category}`}
+                          className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {onDeleteBudget &&
+                        (confirmDeleteBudgetId === b.id ? (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onDeleteBudget(b.id);
+                              setConfirmDeleteBudgetId(null);
+                            }}
+                            className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10px] font-bold text-white"
+                          >
+                            Confirmer ?
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmDeleteBudgetId(b.id);
+                              setTimeout(() => setConfirmDeleteBudgetId(null), 4000);
+                            }}
+                            aria-label={`Supprimer l'enveloppe ${b.category}`}
+                            className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--red)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div
+                      style={{
+                        width: `${Math.max(0, Math.min(100, pct))}%`,
+                        backgroundColor: barColor,
+                        opacity: 0.85,
+                      }}
+                      className="h-full rounded-full transition-all duration-500"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Répartition 50 / 30 / 20 — barres sobres et harmonisées */}
       <section className="apple-card p-5">
         <div className="mb-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -702,7 +889,7 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
               <div
                 style={{
-                  width: `${Math.round((summary.totalCommitmentsRemaining / liquidVsDebtMax) * 100)}%`,
+                  width: `${Math.max(0, Math.min(100, Math.round((summary.totalCommitmentsRemaining / liquidVsDebtMax) * 100)))}%`,
                   backgroundColor: palette.warmSand,
                   opacity: 0.8,
                 }}
@@ -712,6 +899,72 @@ export function AnalyticsView({ data }: AnalyticsViewProps) {
           </div>
         </div>
       </section>
+
+      {/* BottomSheet Ajout / Édition d'une enveloppe variable */}
+      <BottomSheet
+        open={budgetSheetOpen}
+        onClose={() => setBudgetSheetOpen(false)}
+        title={editingBudget ? "Modifier l'enveloppe" : "Nouvelle enveloppe mensuelle"}
+        subtitle="Fixez un repère mensuel pour maîtriser une catégorie variable"
+      >
+        <form onSubmit={handleSaveBudget} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              Catégorie suivie
+            </label>
+            <AppleSelect
+              value={budgetCat}
+              onChange={setBudgetCat}
+              options={SMART_CATEGORIES.map((c) => ({
+                value: c.id,
+                label: `${c.emoji} ${c.id}`,
+              }))}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              Plafond mensuel conseillé (€)
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              required
+              value={budgetLimitStr}
+              onChange={(e) => setBudgetLimitStr(e.target.value)}
+              placeholder="Ex. 350"
+              className="apple-input w-full px-3.5 py-2.5 text-[16px] font-bold tabular-nums"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              Teinte sobre
+            </label>
+            <div className="flex gap-2">
+              {["#5eead4", "#7aa2f7", "#d4a853", "#a78bfa", "#e07a7a"].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setBudgetColor(hex)}
+                  style={{ backgroundColor: hex }}
+                  className={`h-8 w-8 rounded-full border-2 transition ${
+                    budgetColor === hex ? "scale-110 border-white" : "border-transparent opacity-70"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingBudget}
+            className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
+          >
+            {savingBudget ? "Enregistrement..." : "Enregistrer l'enveloppe"}
+          </button>
+        </form>
+      </BottomSheet>
     </div>
   );
 }
