@@ -85,8 +85,12 @@ export interface TaxCategoryMeta {
   label: string;
   shortLabel: string;
   ceiling?: number;
+  ceilingExtended?: number;
   hint: string;
   taxOnWebCode: string;
+  copyCode: string;
+  ficheRef: string;
+  benefitRate?: number;
 }
 
 export function getAlimonyDeductibleRate(year: number): number {
@@ -96,6 +100,114 @@ export function getAlimonyDeductibleRate(year: number): number {
   return 0.5;
 }
 
+export function getEmployeeFlatExpenseCap(year: number): number {
+  if (year <= 2024) return 5750;
+  if (year === 2025) return 5930;
+  return 6070;
+}
+
+/**
+ * Estime de façon prudente et indicative l'avantage fiscal belge pour une rubrique donnée
+ * (hors additionnels communaux — ne remplace pas Tax-Calc / SPF Finances).
+ */
+export function estimateTaxCategoryBenefit(
+  code: string,
+  total: number,
+  year: number
+): { estimatedSaving: number; note: string | null; warning: string | null } {
+  if (total <= 0) return { estimatedSaving: 0, note: null, warning: null };
+
+  switch (code) {
+    case "pension_alimentaire": {
+      const rate = getAlimonyDeductibleRate(year);
+      const deductibleBase = round2(total * rate);
+      return {
+        estimatedSaving: 0,
+        note: `Base déductible ${year} (${Math.round(rate * 100)} % SPF) : ${formatEur(deductibleBase)} (réduit votre revenu imposable à votre taux marginal)`,
+        warning: null,
+      };
+    }
+    case "epargne_pension": {
+      if (total <= 1050) {
+        return {
+          estimatedSaving: round2(total * 0.3),
+          note: `Réduction estimée 30 % : ${formatEur(round2(total * 0.3))}`,
+          warning: null,
+        };
+      }
+      if (total > 1050 && total <= 1260) {
+        const at25 = round2(total * 0.25);
+        return {
+          estimatedSaving: at25,
+          note: `Réduction estimée 25 % : ${formatEur(at25)}`,
+          warning:
+            "Zone piège fiscal (1 051 € à 1 260 €) : à 25 %, l'avantage est inférieur au plafond de 1 050 € à 30 % (315 €). Restez à 1 050 € ou dépassez 1 260 €.",
+        };
+      }
+      const capped = Math.min(total, 1350);
+      return {
+        estimatedSaving: round2(capped * 0.25),
+        note: `Plafond majoré 25 % (max 1 350 €) : ${formatEur(round2(capped * 0.25))}`,
+        warning: null,
+      };
+    }
+    case "epargne_long_terme": {
+      const capped = Math.min(total, 2450);
+      return {
+        estimatedSaving: round2(capped * 0.3),
+        note: `Réduction estimée 30 % (plafond max 2 450 €) : ${formatEur(round2(capped * 0.3))}`,
+        warning: null,
+      };
+    }
+    case "dividendes_exoneres": {
+      const capped = Math.min(total, 833);
+      return {
+        estimatedSaving: round2(capped * 0.3),
+        note: `Précompte mobilier récupérable (30 % sur max 833 €) : ${formatEur(round2(capped * 0.3))}`,
+        warning: null,
+      };
+    }
+    case "garde_enfants": {
+      return {
+        estimatedSaving: round2(total * 0.45),
+        note: `Réduction estimée 45 % (dans la limite du plafond journalier SPF) : ${formatEur(round2(total * 0.45))}`,
+        warning: null,
+      };
+    }
+    case "dons": {
+      if (total < 40) {
+        return {
+          estimatedSaving: 0,
+          note: null,
+          warning: "Seuil minimum de 40 € par institution agréée sur l'année requis pour ouvrir droit à la réduction.",
+        };
+      }
+      return {
+        estimatedSaving: round2(total * 0.3),
+        note: `Réduction estimée 30 % (réforme fédérale) : ${formatEur(round2(total * 0.3))}`,
+        warning: null,
+      };
+    }
+    case "frais_pro": {
+      const flatCap = getEmployeeFlatExpenseCap(year);
+      if (total <= flatCap) {
+        return {
+          estimatedSaving: 0,
+          note: `Inférieur au forfait légal salarié (${formatEur(flatCap)} en ${year})`,
+          warning: `Conseil comptable : le forfait automatique (${formatEur(flatCap)}) reste plus avantageux que vos frais réels saisis. Ne remplissez pas le code 1258 sauf dépassement prouvé.`,
+        };
+      }
+      return {
+        estimatedSaving: 0,
+        note: `Supérieur au forfait salarié (${formatEur(flatCap)}) : les frais réels deviennent intéressants (+${formatEur(round2(total - flatCap))}).`,
+        warning: null,
+      };
+    }
+    default:
+      return { estimatedSaving: 0, note: null, warning: null };
+  }
+}
+
 export const TAX_CATEGORIES: TaxCategoryMeta[] = [
   {
     code: "pension_alimentaire",
@@ -103,57 +215,99 @@ export const TAX_CATEGORIES: TaxCategoryMeta[] = [
     shortLabel: "Pension alimentaire",
     hint: "Réforme fiscale Belgique : 70 % en 2025 · 60 % en 2026 · 50 % dès 2027 (bénéficiaire dans l'EEE/Suisse). Déclarez 100 % des sommes versées, le SPF applique le taux automatiquement.",
     taxOnWebCode: "Cadre VIII — 1390 / 2390",
+    copyCode: "1390",
+    ficheRef: "Preuves de paiement + jugement/convention",
   },
   {
     code: "epargne_pension",
-    label: "Épargne-pension",
+    label: "Épargne-pension (3e pilier)",
     shortLabel: "Épargne-pension",
     ceiling: 1050,
-    hint: "Plafond 30 % jusqu'à 1 050 € (ou 25 % jusqu'à 1 350 €). Fiche 281.60.",
+    ceilingExtended: 1350,
+    benefitRate: 0.3,
+    hint: "30 % jusqu'à 1 050 € (max 315 €) ou 25 % jusqu'à 1 350 € (max 337,50 €). Évitez la zone 1 051–1 260 €.",
     taxOnWebCode: "Cadre X — 1361 / 2361",
+    copyCode: "1361",
+    ficheRef: "Fiche 281.60",
   },
   {
-    code: "titres_services",
-    label: "Titres-services",
-    shortLabel: "Titres-services",
-    ceiling: 1720,
-    hint: "Attestation fiscale annuelle (Pluxee / Sodexo) selon la région.",
-    taxOnWebCode: "Cadre X — Titres-services",
+    code: "epargne_long_terme",
+    label: "Assurance-vie / Épargne à long terme",
+    shortLabel: "Assurance-vie",
+    ceiling: 2450,
+    benefitRate: 0.3,
+    hint: "Assurance-vie individuelle (Branche 21/23) cumulable avec l'épargne-pension. 30 % jusqu'à 2 450 € (max 6 % du revenu net + 183,60 €).",
+    taxOnWebCode: "Cadre IX — 1353 / 2353",
+    copyCode: "1353",
+    ficheRef: "Fiche 281.61",
+  },
+  {
+    code: "dividendes_exoneres",
+    label: "Dividendes (récup. précompte mobilier)",
+    shortLabel: "Dividendes",
+    ceiling: 833,
+    benefitRate: 0.3,
+    hint: "Actions ordinaires (hors fonds/SICAV) : récupérez 30 % de précompte retenu jusqu'à 833 € de dividendes (max 249,90 € remboursés). Encodez le précompte retenu au code 1437.",
+    taxOnWebCode: "Cadre VII — 1437 / 2437",
+    copyCode: "1437",
+    ficheRef: "Relevés banque / courtier",
+  },
+  {
+    code: "garde_enfants",
+    label: "Frais de garde d'enfants (< 14 ans)",
+    shortLabel: "Garde enfants",
+    benefitRate: 0.45,
+    hint: "Crèche, garderie scolaire, stages reconnus : réduction de 45 % plafonnée par jour et par enfant (~16,90–17,30 €/jour).",
+    taxOnWebCode: "Cadre X — 1384 / 2384",
+    copyCode: "1384",
+    ficheRef: "Fiche 281.86",
   },
   {
     code: "dons",
-    label: "Dons déductibles",
+    label: "Dons à des institutions agréées",
     shortLabel: "Dons",
-    hint: "À partir de 40 € par institution agréée sur l'année.",
-    taxOnWebCode: "Cadre X — 1394",
+    benefitRate: 0.3,
+    hint: "À partir de 40 € par an par institution agréée (ONG, fondations, associations reconnues). Réduction de 30 %.",
+    taxOnWebCode: "Cadre X — 1394 / 2394",
+    copyCode: "1394",
+    ficheRef: "Attestation fiscale don",
+  },
+  {
+    code: "titres_services",
+    label: "Titres-services (Wallonie / Bruxelles)",
+    shortLabel: "Titres-services",
+    ceiling: 1500,
+    hint: "Wallonie : 0,90 €/titre (max 150 titres/an) · Bruxelles : selon barème régional · Supprimé en Flandre depuis le 01/01/2025.",
+    taxOnWebCode: "Cadre X — 3366 / 4366",
+    copyCode: "3366",
+    ficheRef: "Attestation Pluxee / Sodexo",
   },
   {
     code: "frais_pro",
     label: "Frais professionnels réels",
     shortLabel: "Frais pro",
-    hint: "Matériel, bureau, déplacements, formations (à comparer au forfait légal).",
+    hint: "Matériel, bureau, trajets, formations : uniquement intéressant si supérieur au forfait légal salarié (5 930 € en 2025 · 6 070 € en 2026).",
     taxOnWebCode: "Cadre IV — 1258 / 2258",
-  },
-  {
-    code: "garde_enfants",
-    label: "Frais de garde d'enfants",
-    shortLabel: "Garde enfants",
-    hint: "Attestation officielle de l'accueil extra-scolaire ou crèche.",
-    taxOnWebCode: "Cadre X — 1384",
+    copyCode: "1258",
+    ficheRef: "Factures & justificatifs pro",
   },
   {
     code: "hypotheque",
     label: "Crédit hypothécaire & logement",
     shortLabel: "Hypothèque",
-    hint: "Attestation 281.61 annuelle de votre organisme de crédit.",
+    hint: "Chèque Habitat / Bonus logement / Intérêts selon région et date de conclusion du crédit.",
     taxOnWebCode: "Cadre IX — Habitation",
+    copyCode: "3370",
+    ficheRef: "Fiche 281.60 / 281.61",
   },
   {
     code: "impots_versements",
     label: "Versements & plan SPF Finances",
     shortLabel: "SPF Finances",
-    hint: "Suivi des paiements effectués vers le SPF (plan d'apurement ou versements anticipés).",
+    hint: "Suivi de trésorerie des paiements vers le SPF (plan d'apurement ou versements anticipés — non déductible).",
     taxOnWebCode: "Suivi paiements SPF",
+    copyCode: "SPF",
+    ficheRef: "Extraits bancaires / MyMinfin",
   },
 ];
 

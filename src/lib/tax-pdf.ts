@@ -7,6 +7,7 @@ export interface TaxPdfCategorySummary {
   code: string;
   label: string;
   taxOnWebCode: string;
+  ficheRef?: string;
   total: number;
   count: number;
   deductibleNote?: string | null;
@@ -24,6 +25,7 @@ export interface TaxPdfEntry {
 export interface TaxPdfPayload {
   year: number;
   grandTotal: number;
+  estimatedSaving?: number;
   userName?: string;
   categories: TaxPdfCategorySummary[];
   entries: TaxPdfEntry[];
@@ -144,33 +146,49 @@ export function buildTaxSummaryPdf(payload: TaxPdfPayload): Uint8Array {
         `BT /F1 9 Tf ${MARGIN_X} ${PAGE_H - 86} Td ${toWinAnsiPdfString(subMeta)} Tj ET`
       );
 
-      // Cartouche KPI total
+      // Cartouche KPI total + économie directe estimée
       y = PAGE_H - 134;
       current.push("0.945 0.985 0.98 rg");
-      current.push(`${MARGIN_X} ${y - 46} ${CONTENT_W} 46 re f`);
+      current.push(`${MARGIN_X} ${y - 52} ${CONTENT_W} 52 re f`);
       current.push("0.078 0.722 0.651 RG 0.8 w");
-      current.push(`${MARGIN_X} ${y - 46} ${CONTENT_W} 46 re S`);
+      current.push(`${MARGIN_X} ${y - 52} ${CONTENT_W} 52 re S`);
 
       current.push("0.06 0.45 0.42 rg");
       current.push(
-        `BT /F2 9 Tf ${MARGIN_X + 14} ${y - 18} Td ${toWinAnsiPdfString(
-          `TOTAL SUIVI POUR LES REVENUS ${payload.year}`
+        `BT /F2 8.5 Tf ${MARGIN_X + 14} ${y - 17} Td ${toWinAnsiPdfString(
+          `TOTAL SUIVI POUR LES REVENUS ${payload.year} (${payload.entries.length} PIÈCES)`
         )} Tj ET`
       );
       current.push("0.07 0.09 0.14 rg");
       current.push(
-        `BT /F2 17 Tf ${MARGIN_X + 14} ${y - 38} Td ${toWinAnsiPdfString(
+        `BT /F2 17 Tf ${MARGIN_X + 14} ${y - 39} Td ${toWinAnsiPdfString(
           fmtAmount(payload.grandTotal)
         )} Tj ET`
       );
-      current.push("0.35 0.4 0.48 rg");
-      current.push(
-        `BT /F1 9.5 Tf ${MARGIN_X + 260} ${y - 30} Td ${toWinAnsiPdfString(
-          `${payload.entries.length} pièce(s) comptabilisée(s) sur ${payload.year}`
-        )} Tj ET`
-      );
 
-      y -= 70;
+      if (payload.estimatedSaving && payload.estimatedSaving > 0) {
+        current.push("0.06 0.48 0.32 rg");
+        current.push(
+          `BT /F2 8.5 Tf ${MARGIN_X + 275} ${y - 17} Td ${toWinAnsiPdfString(
+            "RÉDUCTION DIRECTE ESTIMÉE (INDICATIVE)"
+          )} Tj ET`
+        );
+        current.push("0.05 0.42 0.28 rg");
+        current.push(
+          `BT /F2 15 Tf ${MARGIN_X + 275} ${y - 38} Td ${toWinAnsiPdfString(
+            `~ ${fmtAmount(payload.estimatedSaving)}`
+          )} Tj ET`
+        );
+      } else {
+        current.push("0.35 0.4 0.48 rg");
+        current.push(
+          `BT /F1 8.5 Tf ${MARGIN_X + 275} ${y - 30} Td ${toWinAnsiPdfString(
+            "Feuille de recopie prête pour MyMinfin / Tax-on-web"
+          )} Tj ET`
+        );
+      }
+
+      y -= 74;
     } else {
       // En-tête compact sur les pages suivantes
       current.push("0.055 0.075 0.11 rg");
@@ -239,7 +257,7 @@ export function buildTaxSummaryPdf(payload: TaxPdfPayload): Uint8Array {
     if (cat.deductibleNote) {
       current.push("0.05 0.5 0.45 rg");
       current.push(
-        `BT /F1 8 Tf ${MARGIN_X + 12} ${y - 25} Td ${toWinAnsiPdfString(cat.deductibleNote)} Tj ET`
+        `BT /F1 8 Tf ${MARGIN_X + 12} ${y - 25} Td ${toWinAnsiPdfString(truncateText(cat.deductibleNote, 94))} Tj ET`
       );
     }
 
@@ -314,6 +332,34 @@ export function buildTaxSummaryPdf(payload: TaxPdfPayload): Uint8Array {
 
       y -= 19;
     }
+  }
+
+  // SECTION 3 : Check-list comptable avant validation sur MyMinfin (Tax-on-web)
+  y -= 20;
+  ensureSpace(92);
+  current.push("0.96 0.975 0.985 rg");
+  current.push(`${MARGIN_X} ${y - 80} ${CONTENT_W} 80 re f`);
+  current.push("0.82 0.87 0.92 RG 0.6 w");
+  current.push(`${MARGIN_X} ${y - 80} ${CONTENT_W} 80 re S`);
+  current.push("0.07 0.09 0.14 rg");
+  current.push(
+    `BT /F2 9.5 Tf ${MARGIN_X + 12} ${y - 16} Td ${toWinAnsiPdfString(
+      "3. Check-list comptable avant validation sur MyMinfin (Tax-on-web)"
+    )} Tj ET`
+  );
+  current.push("0.28 0.34 0.42 rg");
+  const checklistLines = [
+    "• Vérifiez vos fiches officielles sur MyMinfin : 281.10 (salaires), 281.60 (épargne-pension/crédit), 281.61 (assurance-vie), 281.86 (garde).",
+    "• Calendrier SPF Belgique : fin avril (Proposition simplifiée) · mi-juillet (limite Tax-on-web) · mi-octobre/novembre (mandataire).",
+    "• Simulez toujours le calcul final via Tax-Calc sur MyMinfin avant de signer avec Itsme ou votre carte eID.",
+    "• Rappel réformes : assurance protection juridique, borne de recharge domicile et titres-services Flandre ne sont plus déductibles.",
+  ];
+  let cy = y - 31;
+  for (const line of checklistLines) {
+    current.push(
+      `BT /F1 7.8 Tf ${MARGIN_X + 12} ${cy} Td ${toWinAnsiPdfString(line)} Tj ET`
+    );
+    cy -= 13;
   }
 
   pages.push(current);
