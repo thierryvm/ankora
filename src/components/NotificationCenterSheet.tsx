@@ -36,6 +36,7 @@ export interface SmartNotificationItem {
   repatriatePayload?: {
     title: string;
     amount: number;
+    provisionId?: string | null;
     notes: string;
   };
   navigateTab?: "overview" | "bills" | "accounts" | "commitments";
@@ -78,6 +79,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
         repatriatePayload: {
           title: `Rapatriement provision · ${a.title}`,
           amount: a.amount,
+          provisionId: a.id.startsWith("due-") ? a.id.slice(4) : null,
           notes: `Préparation échéance du ${formatShortDate(a.dueDate)}`,
         },
       });
@@ -202,6 +204,7 @@ interface NotificationCenterSheetProps {
     amount: number;
     fromAccountId: string | null;
     toAccountId: string | null;
+    provisionId?: string | null;
     notes: string;
   }) => Promise<void>;
   onNavigateTab: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
@@ -435,6 +438,7 @@ export function NotificationCenterSheet({
                             amount: notif.repatriatePayload!.amount,
                             fromAccountId: savingsAcc?.id ?? null,
                             toAccountId: mainAcc?.id ?? null,
+                            provisionId: notif.repatriatePayload!.provisionId ?? null,
                             notes: notif.repatriatePayload!.notes,
                           });
                           onDismiss(notif.id);

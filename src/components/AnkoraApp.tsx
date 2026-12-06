@@ -727,6 +727,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             category: "Virement interne",
             is_provision_transfer: false,
             fund_all_provisions: false,
+            repatriate_provision_id: payload.provisionId ?? null,
             notes: payload.notes,
           });
           if (res.ok) {

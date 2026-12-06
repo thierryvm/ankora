@@ -860,13 +860,26 @@ export function OverviewTab({
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                      Reste à vivre pour vos courses, sorties et dépenses courantes
+                      Budget vie courante du mois complet (courses, carburant, sorties) — optionnel,
+                      à virer en début de mois si vous payez le quotidien via{" "}
+                      {dailyAccount?.name ?? "Revolut"}.
                     </p>
                   </div>
                   <p className="display-figure shrink-0 text-[20px] font-bold text-[var(--blue)]">
                     {formatEur(summary.recommendedTransferToDaily)}
                   </p>
                 </div>
+
+                {livePosition.mainFreeAfterBills < summary.recommendedTransferToDaily && (
+                  <p className="mt-2.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2 text-[11.5px] leading-snug text-[var(--text-secondary)] tabular-nums">
+                    Repère aujourd&apos;hui : il reste{" "}
+                    <strong className="text-[var(--text-primary)]">
+                      {formatEur(livePosition.mainFreeAfterBills)}
+                    </strong>{" "}
+                    libres sur {mainAccount?.name ?? "Principal"} (après vos factures encore à
+                    passer), car le mois est déjà entamé.
+                  </p>
+                )}
 
                 {activeTransferMetaByKey.daily ? (
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--blue)]">
