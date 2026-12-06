@@ -8,7 +8,13 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
-import { hashSessionToken } from "@/lib/crypto";
+import { decryptSensitiveField, hashSessionToken } from "@/lib/crypto";
+import {
+  consumeBackupCode,
+  create2faChallengeToken,
+  verify2faChallengeToken,
+  verifyTotpCode,
+} from "@/lib/totp";
 import {
   ensureFeatureTables,
   getAuthenticatedUser,
@@ -22,8 +28,11 @@ import {
 
 // Protection anti-brute-force (fenêtre glissante 15 min, max 12 essais par IP)
 const authAttempts = new Map<string, number[]>();
+const challengeFailures = new Map<string, number>();
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_AUTH_ATTEMPTS = 12;
+const MAX_CHALLENGE_FAILURES = 5;
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 function isRateLimited(request: Request): boolean {
   const ip =
@@ -65,6 +74,12 @@ const LoginSchema = z.object({
   password: z.string().min(1),
 });
 
+const Verify2faSchema = z.object({
+  action: z.literal("verify_2fa"),
+  challengeToken: z.string().min(10),
+  code: z.string().min(6, "Saisissez votre code à 6 chiffres ou code de secours").max(32),
+});
+
 const LogoutSchema = z.object({
   action: z.literal("logout"),
 });
@@ -73,8 +88,6 @@ const UpdateProfileSchema = z.object({
   action: z.literal("update_profile"),
   display_name: z.string().min(1).max(60).optional(),
   email: z.string().email().optional(),
-  passkey_enabled: z.boolean().optional(),
-  mfa_enabled: z.boolean().optional(),
   enabled_modules: z
     .object({
       taxes: z.boolean(),
@@ -228,7 +241,7 @@ export async function POST(request: Request) {
         await ensureFeatureTables();
         const pool = getPool();
         const uRes = await pool.query(
-          "SELECT id, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
+          "SELECT id, password_hash, mfa_enabled, totp_secret_encrypted FROM users WHERE LOWER(email) = $1 LIMIT 1",
           [email]
         );
         let userRow = uRes.rows[0];
@@ -257,15 +270,37 @@ export async function POST(request: Request) {
               );
               const migratedId = inserted.rows[0].id as string;
               await seedNewUserWorkspace(migratedId);
-              userRow = { id: migratedId, password_hash: migratedHash };
+              userRow = {
+                id: migratedId,
+                password_hash: migratedHash,
+                mfa_enabled: false,
+                totp_secret_encrypted: null,
+              };
             }
             passwordValid = true;
           }
         }
 
         if (!passwordValid || !userRow) {
-          return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
+          return NextResponse.json(
+            { error: "Identifiants incorrects." },
+            { status: 401, headers: NO_STORE_HEADERS }
+          );
         }
+
+        // Si la double authentification 2FA (TOTP) est active, NE PAS émettre de session tant que le code n'est pas validé
+        if (Boolean(userRow.mfa_enabled) && Boolean(userRow.totp_secret_encrypted)) {
+          const challengeToken = create2faChallengeToken(String(userRow.id), email);
+          return NextResponse.json(
+            {
+              requires2fa: true,
+              challengeToken,
+              email,
+            },
+            { headers: NO_STORE_HEADERS }
+          );
+        }
+
         loggedUserId = userRow.id as string;
         await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
         await pool.query(
@@ -281,7 +316,120 @@ export async function POST(request: Request) {
       }
 
       const data = await loadBootstrapData(loggedUserId);
-      const res = NextResponse.json(data);
+      const res = NextResponse.json(data, { headers: NO_STORE_HEADERS });
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        expires,
+      });
+      return res;
+    }
+
+    if (raw.action === "verify_2fa") {
+      if (isRateLimited(request)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+          { status: 429, headers: NO_STORE_HEADERS }
+        );
+      }
+      const body = Verify2faSchema.parse(raw);
+      const challenge = verify2faChallengeToken(body.challengeToken);
+      if (!challenge) {
+        return NextResponse.json(
+          {
+            error:
+              "Votre session de vérification a expiré (5 min). Reconnectez-vous avec votre mot de passe.",
+          },
+          { status: 401, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const priorFails = challengeFailures.get(challenge.jti) ?? 0;
+      if (priorFails >= MAX_CHALLENGE_FAILURES) {
+        return NextResponse.json(
+          {
+            error:
+              "Nombre maximal d'essais atteint pour ce défi. Reconnectez-vous avec votre mot de passe.",
+          },
+          { status: 429, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      if (!(await isDatabaseReady())) {
+        return NextResponse.json(
+          { error: "Base de données temporairement indisponible." },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      await ensureFeatureTables();
+      const pool = getPool();
+      const uRes = await pool.query(
+        `SELECT id, mfa_enabled, totp_secret_encrypted, totp_last_used_step, totp_backup_codes
+         FROM users WHERE id = $1 LIMIT 1`,
+        [challenge.uid]
+      );
+      const userRow = uRes.rows[0];
+      if (!userRow || !userRow.mfa_enabled || !userRow.totp_secret_encrypted) {
+        return NextResponse.json(
+          { error: "Vérification 2FA impossible pour ce compte." },
+          { status: 401, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const secret = decryptSensitiveField(userRow.totp_secret_encrypted as string);
+      const lastStep =
+        userRow.totp_last_used_step !== null && userRow.totp_last_used_step !== undefined
+          ? Number(userRow.totp_last_used_step)
+          : null;
+      const storedBackups: string[] = Array.isArray(userRow.totp_backup_codes)
+        ? userRow.totp_backup_codes
+        : [];
+
+      let usedBackupCode = false;
+      const totpCheck = secret ? verifyTotpCode(secret, body.code, lastStep) : { ok: false as const };
+      if (totpCheck.ok) {
+        await pool.query("UPDATE users SET totp_last_used_step = $1 WHERE id = $2", [
+          totpCheck.step,
+          challenge.uid,
+        ]);
+      } else {
+        const backupCheck = consumeBackupCode(body.code, storedBackups);
+        if (!backupCheck.ok) {
+          challengeFailures.set(challenge.jti, priorFails + 1);
+          return NextResponse.json(
+            {
+              error:
+                "Code invalide ou déjà utilisé. Saisissez le code à 6 chiffres actuel de votre application ou un code de secours.",
+            },
+            { status: 401, headers: NO_STORE_HEADERS }
+          );
+        }
+        usedBackupCode = true;
+        await pool.query("UPDATE users SET totp_backup_codes = $1::jsonb WHERE id = $2", [
+          JSON.stringify(backupCheck.remainingHashes),
+          challenge.uid,
+        ]);
+      }
+
+      challengeFailures.delete(challenge.jti);
+      const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
+      const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
+
+      await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
+      await pool.query(
+        `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
+        [tokenHash, challenge.uid, expires]
+      );
+
+      const data = await loadBootstrapData(challenge.uid);
+      const res = NextResponse.json(
+        { ...(data ?? {}), usedBackupCode },
+        { headers: NO_STORE_HEADERS }
+      );
       res.cookies.set(SESSION_COOKIE_NAME, token, {
         httpOnly: true,
         sameSite: "lax",
@@ -304,15 +452,11 @@ export async function POST(request: Request) {
           `UPDATE users
            SET display_name = COALESCE($1, display_name),
                email = COALESCE($2, email),
-               passkey_enabled = COALESCE($3, passkey_enabled),
-               mfa_enabled = COALESCE($4, mfa_enabled),
-               enabled_modules = COALESCE($5::jsonb, enabled_modules)
-           WHERE id = $6`,
+               enabled_modules = COALESCE($3::jsonb, enabled_modules)
+           WHERE id = $4`,
           [
             body.display_name ?? null,
             body.email ? body.email.trim().toLowerCase() : null,
-            body.passkey_enabled ?? null,
-            body.mfa_enabled ?? null,
             body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
             currentUser.id,
           ]
@@ -323,8 +467,6 @@ export async function POST(request: Request) {
         if (store.user) {
           if (body.display_name !== undefined) store.user.display_name = body.display_name;
           if (body.email !== undefined) store.user.email = body.email;
-          if (body.passkey_enabled !== undefined) store.user.passkey_enabled = body.passkey_enabled;
-          if (body.mfa_enabled !== undefined) store.user.mfa_enabled = body.mfa_enabled;
           if (body.enabled_modules !== undefined) store.user.enabled_modules = body.enabled_modules;
         }
         return NextResponse.json(await loadBootstrapData());
