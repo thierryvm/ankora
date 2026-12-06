@@ -14,6 +14,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { CategoryIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { BankLogo } from "./BankLogos";
@@ -430,7 +431,7 @@ export function QuickExpenseSheet({
                           : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                       }`}
                     >
-                      <span>{m.emoji}</span>
+                      <CategoryIcon category={m.category} className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
                       <span>{m.name}</span>
                       {m.country && (
                         <span className="text-[9px] font-bold opacity-55">{m.country}</span>
@@ -447,7 +448,7 @@ export function QuickExpenseSheet({
               <Sparkles className="h-3.5 w-3.5" />
               {learnedFromHistory
                 ? `Appris de vos habitudes : ${learnedFromHistory}`
-                : `Catégorie détectée : ${detected!.emoji} ${detected!.label}`}
+                : `Catégorie détectée : ${detected!.label}`}
             </div>
           )}
         </div>
@@ -587,7 +588,7 @@ export function QuickExpenseSheet({
                         : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
                     }`}
                   >
-                    <span className="text-[15px]">{cat.emoji}</span>
+                    <CategoryIcon category={cat.id} className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
                     <span className="truncate">{cat.id}</span>
                   </button>
                 );

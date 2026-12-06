@@ -284,12 +284,13 @@ export async function seedNewUserWorkspace(userId: string): Promise<void> {
  * Ne renvoie JAMAIS un autre utilisateur en cas d'absence ou d'expiration de session.
  */
 export async function getAuthenticatedUser(): Promise<UserProfile | null> {
+  const token = await getSessionCookie();
+  if (!token) return null;
+
   if (!(await isDatabaseReady())) {
     return getMemoryStore().user;
   }
   await ensureFeatureTables();
-  const token = await getSessionCookie();
-  if (!token) return null;
 
   const hashedToken = hashSessionToken(token);
   const sessRes = await getPool().query(

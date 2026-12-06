@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -14,6 +15,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { CategoryIcon } from "./CategoryIcon";
 import {
   classifyTransactionOrigin,
   computeMonthlySummary,
@@ -545,7 +547,9 @@ export function MonthlyExpensesHistoryView({
                 >
                   <div className="flex items-center justify-between gap-2 text-[12.5px]">
                     <span className="flex items-center gap-2 font-medium">
-                      <span>{meta.emoji}</span>
+                      <span style={{ color: meta.color }}>
+                        <CategoryIcon category={catName} className="h-3.5 w-3.5" />
+                      </span>
                       <span>{catName}</span>
                     </span>
                     <span className="font-semibold tabular-nums">
@@ -718,13 +722,18 @@ export function MonthlyExpensesHistoryView({
                       return (
                         <div key={tx.id} className="flex items-start gap-3 py-3">
                           <span
-                            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] text-[17px]"
+                            className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px]"
                             style={{
                               backgroundColor:
                                 tx.kind === "transfer" ? "var(--blue-soft)" : `${cat.color}22`,
+                              color: tx.kind === "transfer" ? "var(--blue)" : cat.color,
                             }}
                           >
-                            {tx.kind === "transfer" ? "↔️" : cat.emoji}
+                            {tx.kind === "transfer" ? (
+                              <ArrowRightLeft className="h-4.5 w-4.5" />
+                            ) : (
+                              <CategoryIcon category={tx.category} className="h-4.5 w-4.5" />
+                            )}
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">

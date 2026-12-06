@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
 import { BankLogo } from "./BankLogos";
@@ -1281,22 +1282,23 @@ export function ProfileSheet({
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {(
                   [
-                    { id: "bug", label: "🐛 Bug" },
-                    { id: "suggestion", label: "✨ Idée" },
-                    { id: "coherence", label: "🎨 Cohérence" },
-                    { id: "question", label: "❓ Question" },
+                    { id: "bug", label: "Bug" },
+                    { id: "suggestion", label: "Idée" },
+                    { id: "coherence", label: "Cohérence" },
+                    { id: "question", label: "Question" },
                   ] as const
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setFbKind(item.id)}
-                    className={`rounded-[11px] border py-2 text-[11.5px] font-semibold transition active:scale-95 ${
+                    className={`flex items-center justify-center gap-1.5 rounded-[11px] border py-2 text-[11.5px] font-semibold transition active:scale-95 ${
                       fbKind === item.id
                         ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                         : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
                     }`}
                   >
+                    <FeedbackKindIcon kind={item.id} className="h-3.5 w-3.5" />
                     {item.label}
                   </button>
                 ))}
@@ -1390,14 +1392,6 @@ export function ProfileSheet({
               ) : (
                 <div className="space-y-2.5">
                   {(data.feedbackItems ?? []).map((fb) => {
-                    const kindEmoji =
-                      fb.kind === "bug"
-                        ? "🐛"
-                        : fb.kind === "coherence"
-                          ? "🎨"
-                          : fb.kind === "suggestion"
-                            ? "✨"
-                            : "❓";
                     const statusLabel =
                       fb.status === "resolved"
                         ? "Résolu"
@@ -1419,7 +1413,9 @@ export function ProfileSheet({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span>{kindEmoji}</span>
+                              <span className="text-[var(--brand-strong)]">
+                                <FeedbackKindIcon kind={fb.kind} className="h-3.5 w-3.5" />
+                              </span>
                               <p className="text-[13px] font-semibold text-[var(--text-primary)]">
                                 {fb.title}
                               </p>

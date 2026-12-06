@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { IncomePresetIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleDayOfMonthPicker } from "./AppleStepperPicker";
@@ -92,15 +93,15 @@ const MONTH_FR = [
 ];
 
 const BELGIAN_INCOME_PRESETS = [
-  { label: "Salaire net", emoji: "💼", category: "Salaire" },
-  { label: "Solidaris (Mutuelle)", emoji: "🏥", category: "Mutuelle / Indemnités" },
-  { label: "Ethias", emoji: "🛡️", category: "Assurance / Indemnités" },
-  { label: "Mutualité Chrétienne", emoji: "🏥", category: "Mutuelle / Indemnités" },
-  { label: "Partenamut", emoji: "🏥", category: "Mutuelle / Indemnités" },
-  { label: "Allocations familiales", emoji: "👨‍👩‍👧", category: "Allocations" },
-  { label: "ONEM / Allocations", emoji: "📋", category: "Allocations" },
-  { label: "Pension", emoji: "🏦", category: "Pension" },
-  { label: "Revenu complémentaire", emoji: "✨", category: "Complément" },
+  { label: "Salaire net", iconKind: "salary", category: "Salaire" },
+  { label: "Solidaris (Mutuelle)", iconKind: "health", category: "Mutuelle / Indemnités" },
+  { label: "Ethias", iconKind: "insurance", category: "Assurance / Indemnités" },
+  { label: "Mutualité Chrétienne", iconKind: "health", category: "Mutuelle / Indemnités" },
+  { label: "Partenamut", iconKind: "health", category: "Mutuelle / Indemnités" },
+  { label: "Allocations familiales", iconKind: "family", category: "Allocations" },
+  { label: "ONEM / Allocations", iconKind: "allowance", category: "Allocations" },
+  { label: "Pension", iconKind: "pension", category: "Pension" },
+  { label: "Revenu complémentaire", iconKind: "other", category: "Complément" },
 ];
 
 export function BillsAndSmoothingTab({
@@ -970,7 +971,7 @@ export function BillsAndSmoothingTab({
                             : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
                         }`}
                       >
-                        <span>{preset.emoji}</span>
+                        <IncomePresetIcon kind={preset.iconKind} className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
                         <span>{preset.label}</span>
                       </button>
                     );

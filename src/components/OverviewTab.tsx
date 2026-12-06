@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
+  ArrowRightLeft,
   ArrowDownLeft,
   BellRing,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AnalyticsView } from "./AnalyticsView";
+import { CategoryIcon, GoalIcon } from "./CategoryIcon";
 import {
   computeAnnualProjection,
   computeGoalMonthlyPace,
@@ -763,7 +765,7 @@ export function OverviewTab({
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {/* Flux 1 : Principal -> Épargne */}
               <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -879,8 +881,9 @@ export function OverviewTab({
                         key={goal.id}
                         className="flex items-center justify-between text-[var(--text-secondary)]"
                       >
-                        <span className="truncate pr-2">
-                          {goal.icon} {goal.title}
+                        <span className="flex items-center gap-1.5 truncate pr-2">
+                          <GoalIcon icon={goal.icon} className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
+                          <span className="truncate">{goal.title}</span>
                         </span>
                         <strong className="shrink-0 text-[var(--brand-strong)]">
                           {formatEur(pace.monthlyNeeded ?? 0)}
@@ -1029,8 +1032,15 @@ export function OverviewTab({
                   const acc = data.accounts.find((a) => a.id === tx.account_id);
                   return (
                     <div key={tx.id} className="flex items-center gap-3 py-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[17px]">
-                        {tx.kind === "transfer" ? "↔️" : cat.emoji}
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                        style={{ color: tx.kind === "transfer" ? "var(--blue)" : cat.color }}
+                      >
+                        {tx.kind === "transfer" ? (
+                          <ArrowRightLeft className="h-4.5 w-4.5" />
+                        ) : (
+                          <CategoryIcon category={tx.category} className="h-4.5 w-4.5" />
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
@@ -1249,7 +1259,7 @@ export function OverviewTab({
                     </div>
                     <div className="flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-2.5">
                       <span className="font-semibold">
-                        Reste à vivre ({dailyAccount?.name ?? "Revolut"})
+                        Budget vie courante du mois
                       </span>
                       <span className="display-figure text-[22px] font-bold text-[var(--blue)]">
                         {formatEur(selectedAnnualMonth.remainingForDaily)}
@@ -1258,14 +1268,66 @@ export function OverviewTab({
                   </div>
                 </div>
 
+                {/* Virements réellement enregistrés sur vos relevés pour ce mois */}
+                {(() => {
+                  const realMonthTransfers = data.transactions.filter(
+                    (t) =>
+                      t.kind === "transfer" &&
+                      t.occurred_on.startsWith(selectedAnnualMonth.yearMonth)
+                  );
+                  return (
+                    <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
+                      <p className="mb-2.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                        Virements réellement effectués ce mois-ci
+                      </p>
+                      {realMonthTransfers.length === 0 ? (
+                        <p className="rounded-[12px] bg-[var(--bg-control)] px-3 py-2.5 text-[12.5px] text-[var(--text-secondary)]">
+                          Aucun virement interne enregistré sur vos extraits pour ce mois.
+                        </p>
+                      ) : (
+                        <div className="space-y-2 text-[13px] tabular-nums">
+                          {realMonthTransfers.map((tr) => {
+                            const fromA = data.accounts.find((a) => a.id === tr.account_id);
+                            const toA = data.accounts.find((a) => a.id === tr.to_account_id);
+                            return (
+                              <div
+                                key={tr.id}
+                                className="flex items-center justify-between gap-2 rounded-[12px] bg-[var(--bg-control)] px-3 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-medium">
+                                    {fromA?.name ?? "Source"} → {toA?.name ?? "Destination"}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--text-muted)]">
+                                    {formatShortDate(tr.occurred_on)} · {tr.title}
+                                  </p>
+                                </div>
+                                <strong className="shrink-0 text-[var(--green)]">
+                                  {formatEur(tr.amount)}
+                                </strong>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Plan indicatif (projection théorique — non exécuté tant que vous ne le validez pas) */}
                 <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
-                  <p className="mb-2.5 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    Mouvements entre comptes ce mois-ci
+                  <p className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Plan de répartition conseillé (indicatif)
                   </p>
-                  <div className="space-y-2.5 text-[13px] tabular-nums">
+                  <p className="mb-2.5 text-[11px] text-[var(--text-muted)]">
+                    Montants théoriques du budget mensuel — aucun virement n&apos;est considéré
+                    comme fait tant qu&apos;il n&apos;apparaît pas sur vos relevés.
+                  </p>
+                  <div className="space-y-2 text-[13px] tabular-nums">
                     <div className="flex items-center justify-between rounded-[12px] bg-[var(--bg-control)] px-3 py-2.5">
                       <span>
-                        {mainAccount?.name ?? "Principal"} → {savingsAccount?.name ?? "Épargne"}
+                        {mainAccount?.name ?? "Principal"} → {savingsAccount?.name ?? "Épargne"}{" "}
+                        <span className="text-[11px] text-[var(--text-muted)]">(conseillé)</span>
                       </span>
                       <strong className="text-[var(--green)]">
                         {formatEur(selectedAnnualMonth.transferToSavings)}
@@ -1273,7 +1335,11 @@ export function OverviewTab({
                     </div>
                     <div className="flex items-center justify-between rounded-[12px] bg-[var(--bg-control)] px-3 py-2.5">
                       <span>
-                        {mainAccount?.name ?? "Principal"} → {dailyAccount?.name ?? "Revolut"}
+                        Budget vie courante{" "}
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          (à garder sur {mainAccount?.name ?? "Principal"} ou virer vers{" "}
+                          {dailyAccount?.name ?? "Revolut"})
+                        </span>
                       </span>
                       <strong className="text-[var(--blue)]">
                         {formatEur(selectedAnnualMonth.remainingForDaily)}
