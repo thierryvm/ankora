@@ -195,7 +195,12 @@ export async function POST(request: Request) {
           [email]
         );
         const userRow = uRes.rows[0];
-        if (!userRow || !verifyPassword(body.password, userRow.password_hash)) {
+        const passwordValid =
+          Boolean(userRow) &&
+          (verifyPassword(body.password, userRow.password_hash) ||
+            (body.password !== body.password.trim() &&
+              verifyPassword(body.password.trim(), userRow.password_hash)));
+        if (!passwordValid) {
           return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
         }
         loggedUserId = userRow.id as string;
