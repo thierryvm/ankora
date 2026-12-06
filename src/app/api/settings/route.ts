@@ -3,7 +3,6 @@ import { z } from "zod";
 import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
 
 const SettingsPatchSchema = z.object({
-  app_name: z.string().min(1).max(40).optional(),
   theme: z.enum(["dark", "light"]).optional(),
   savings_target_mode: z.enum(["smart", "fixed", "percent"]).optional(),
   savings_target_amount: z.number().min(0).max(1_000_000).optional(),
@@ -30,7 +29,7 @@ export async function PATCH(request: Request) {
            VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [
             auth.user.id,
-            body.app_name ?? "Ankora",
+            "Ankora",
             body.theme ?? "dark",
             body.savings_target_mode ?? "smart",
             body.savings_target_amount ?? 250,
@@ -41,16 +40,15 @@ export async function PATCH(request: Request) {
       } else {
         await pool.query(
           `UPDATE app_settings
-           SET app_name = COALESCE($1, app_name),
-               theme = COALESCE($2, theme),
-               savings_target_mode = COALESCE($3, savings_target_mode),
-               savings_target_amount = COALESCE($4, savings_target_amount),
-               savings_target_percent = COALESCE($5, savings_target_percent),
-               living_floor_amount = COALESCE($6, living_floor_amount),
+           SET app_name = 'Ankora',
+               theme = COALESCE($1, theme),
+               savings_target_mode = COALESCE($2, savings_target_mode),
+               savings_target_amount = COALESCE($3, savings_target_amount),
+               savings_target_percent = COALESCE($4, savings_target_percent),
+               living_floor_amount = COALESCE($5, living_floor_amount),
                updated_at = NOW()
-           WHERE id = $7 AND user_id = $8`,
+           WHERE id = $6 AND user_id = $7`,
           [
-            body.app_name ?? null,
             body.theme ?? null,
             body.savings_target_mode ?? null,
             body.savings_target_amount ?? null,
@@ -63,7 +61,7 @@ export async function PATCH(request: Request) {
       }
     } else {
       const store = getMemoryStore();
-      store.settings = { ...store.settings, ...body };
+      store.settings = { ...store.settings, ...body, app_name: "Ankora" };
     }
 
     return NextResponse.json(await loadBootstrapData(auth.user.id));
