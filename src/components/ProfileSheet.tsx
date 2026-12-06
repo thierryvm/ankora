@@ -1054,11 +1054,13 @@ export function ProfileSheet({
                 <div>
                   <p className="font-semibold text-[var(--text-primary)]">
                     Stockage :{" "}
-                    {data.storageMode === "postgres" ? "PostgreSQL Docker actif" : "Mode mémoire"}
+                    {data.storageMode === "postgres"
+                      ? "Synchronisé · Espace chiffré UE"
+                      : "Session temporaire"}
                   </p>
                   <p className="mt-0.5">
-                    Prêt pour Supabase : remplacez simplement <code>DATABASE_URL</code> lors de la
-                    mise en ligne.
+                    Vos comptes, factures et opérations sont sauvegardés automatiquement dans votre
+                    espace privé en Union européenne.
                   </p>
                 </div>
               </div>
@@ -1085,11 +1087,11 @@ export function ProfileSheet({
                     <p className="flex items-center gap-1.5 text-[14px] font-semibold">
                       Clé d&apos;accès (Passkey)
                       <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
-                        Supabase
+                        Bientôt
                       </span>
                     </p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Préférence prête pour Face ID / Touch ID en production
+                      Connexion biométrique Face ID / Touch ID
                     </p>
                   </div>
                 </div>
@@ -1109,11 +1111,11 @@ export function ProfileSheet({
                     <p className="flex items-center gap-1.5 text-[14px] font-semibold">
                       Double authentification (2FA)
                       <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
-                        Supabase
+                        Bientôt
                       </span>
                     </p>
                     <p className="text-[12px] text-[var(--text-secondary)]">
-                      Préférence prête pour l&apos;activation TOTP en production
+                      Validation supplémentaire par application d&apos;authentification
                     </p>
                   </div>
                 </div>
@@ -1271,7 +1273,7 @@ export function ProfileSheet({
                 <div>
                   <p className="text-[14px] font-semibold">Signaler un bug ou proposer une idée</p>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    Stocké en base (PostgreSQL / Supabase) + alerte dans la cloche
+                    Transmis directement à l&apos;équipe Ankora avec suivi dans la cloche
                   </p>
                 </div>
               </div>
