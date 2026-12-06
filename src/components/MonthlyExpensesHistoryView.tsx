@@ -15,13 +15,17 @@ import {
   TrendingUp,
 } from "lucide-react";
 import {
+  classifyTransactionOrigin,
+  computeMonthlySummary,
   formatEur,
   formatShortDate,
   getLocalYearMonth,
+  isDailyLivingExpense,
   round2,
+  type TransactionOrigin,
 } from "@/lib/budget";
 import { getCategoryMeta } from "@/lib/smart-categories";
-import type { BootstrapPayload, Transaction, TransactionKind } from "@/lib/types";
+import type { BootstrapPayload, Transaction } from "@/lib/types";
 
 interface MonthlyExpensesHistoryViewProps {
   data: BootstrapPayload;
@@ -32,7 +36,7 @@ interface MonthlyExpensesHistoryViewProps {
 
 function shiftYearMonth(ym: string, deltaMonths: number): string {
   const [y, m] = ym.split("-").map(Number);
-  const d = new Date(y, (m - 1) + deltaMonths, 1);
+  const d = new Date(y, m - 1 + deltaMonths, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
@@ -60,6 +64,14 @@ function csvSafeCell(val: string | number | null | undefined): string {
   return `"${escaped.replace(/"/g, '""')}"`;
 }
 
+const ORIGIN_BADGES: Record<TransactionOrigin, { label: string; color: string }> = {
+  daily_expense: { label: "Vie courante", color: "#5eead4" },
+  fixed_bill: { label: "Facture", color: "#94a3b8" },
+  commitment: { label: "SPF / Crédit", color: "#d4a853" },
+  income: { label: "Rentrée", color: "#5eead4" },
+  transfer: { label: "Virement", color: "#7aa2f7" },
+};
+
 export function MonthlyExpensesHistoryView({
   data,
   onOpenQuickExpense,
@@ -69,86 +81,105 @@ export function MonthlyExpensesHistoryView({
   const currentYm = useMemo(() => getLocalYearMonth(), []);
   const [selectedYm, setSelectedYm] = useState<string>(currentYm);
   const [showAllMonths, setShowAllMonths] = useState(false);
-  const [selectedKind, setSelectedKind] = useState<"all" | TransactionKind>("all");
+  // Par défaut : UNIQUEMENT les dépenses de vie courante (sans factures fixes, ni SPF, ni rentrées, ni virements)
+  const [scope, setScope] = useState<"daily_only" | "bank_journal">("daily_only");
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // Fenêtre des 6 derniers mois centrée sur le mois courant (ou incluant le mois sélectionné)
+  const summary = useMemo(
+    () =>
+      computeMonthlySummary(
+        data.settings,
+        data.accounts,
+        data.recurringItems,
+        data.commitments
+      ),
+    [data]
+  );
+
+  // Classement propre de toutes les transactions (une seule passe mémoïsée)
+  const classifiedTx = useMemo(
+    () =>
+      data.transactions.map((tx) => ({
+        tx,
+        origin: classifyTransactionOrigin(tx, data.recurringItems, data.commitments),
+      })),
+    [data.transactions, data.recurringItems, data.commitments]
+  );
+
+  // Dépenses courantes pures uniquement (pour l'histogramme & les bilans)
+  const dailyExpensesOnly = useMemo(
+    () => classifiedTx.filter((item) => item.origin === "daily_expense").map((i) => i.tx),
+    [classifiedTx]
+  );
+
+  // Fenêtre des 6 derniers mois des dépenses de vie courante réalisées
   const sixMonthSeries = useMemo(() => {
     const anchor = selectedYm > currentYm ? selectedYm : currentYm;
     const months: {
       ym: string;
       shortLabel: string;
-      yearShort: string;
       expenses: number;
-      incomes: number;
       count: number;
     }[] = [];
 
     for (let offset = -5; offset <= 0; offset++) {
       const ym = shiftYearMonth(anchor, offset);
       let expenses = 0;
-      let incomes = 0;
       let count = 0;
-      for (const tx of data.transactions) {
+      for (const tx of dailyExpensesOnly) {
         if (!tx.occurred_on.startsWith(ym)) continue;
+        expenses = round2(expenses + tx.amount);
         count += 1;
-        if (tx.kind === "expense") expenses = round2(expenses + tx.amount);
-        else if (tx.kind === "income") incomes = round2(incomes + tx.amount);
       }
       months.push({
         ym,
         shortLabel: formatMonthShort(ym),
-        yearShort: ym.slice(2, 4),
         expenses,
-        incomes,
         count,
       });
     }
     return months;
-  }, [data.transactions, currentYm, selectedYm]);
+  }, [dailyExpensesOnly, currentYm, selectedYm]);
 
   const maxBarExpense = useMemo(
-    () => Math.max(100, ...sixMonthSeries.map((m) => m.expenses)),
-    [sixMonthSeries]
+    () => Math.max(100, summary.recommendedTransferToDaily, ...sixMonthSeries.map((m) => m.expenses)),
+    [sixMonthSeries, summary.recommendedTransferToDaily]
   );
 
-  // Totaux du mois sélectionné + comparaison avec le mois précédent
+  // Bilan des dépenses de vie courante du mois face au Reste à vivre
   const monthStats = useMemo(() => {
     const prevYm = shiftYearMonth(selectedYm, -1);
-    let expenses = 0;
-    let incomes = 0;
-    let transfers = 0;
-    let prevExpenses = 0;
+    let spent = 0;
+    let count = 0;
+    let prevSpent = 0;
 
-    for (const tx of data.transactions) {
-      const matchCurrent = showAllMonths || tx.occurred_on.startsWith(selectedYm);
-      if (matchCurrent) {
-        if (tx.kind === "expense") expenses = round2(expenses + tx.amount);
-        else if (tx.kind === "income") incomes = round2(incomes + tx.amount);
-        else if (tx.kind === "transfer") transfers = round2(transfers + tx.amount);
+    for (const tx of dailyExpensesOnly) {
+      if (showAllMonths || tx.occurred_on.startsWith(selectedYm)) {
+        spent = round2(spent + tx.amount);
+        count += 1;
       }
-      if (!showAllMonths && tx.occurred_on.startsWith(prevYm) && tx.kind === "expense") {
-        prevExpenses = round2(prevExpenses + tx.amount);
+      if (!showAllMonths && tx.occurred_on.startsWith(prevYm)) {
+        prevSpent = round2(prevSpent + tx.amount);
       }
     }
 
-    const net = round2(incomes - expenses);
-    const deltaVsPrev = prevExpenses > 0 ? round2(expenses - prevExpenses) : null;
+    const livingBudget = summary.recommendedTransferToDaily;
+    const remainingBudget = round2(livingBudget - spent);
+    const usedPct = livingBudget > 0 ? Math.round((spent / livingBudget) * 100) : 0;
     const deltaPct =
-      prevExpenses > 0 ? Math.round(((expenses - prevExpenses) / prevExpenses) * 100) : null;
+      prevSpent > 0 ? Math.round(((spent - prevSpent) / prevSpent) * 100) : null;
 
-    return { expenses, incomes, transfers, net, prevExpenses, deltaVsPrev, deltaPct };
-  }, [data.transactions, selectedYm, showAllMonths]);
+    return { spent, count, livingBudget, remainingBudget, usedPct, prevSpent, deltaPct };
+  }, [dailyExpensesOnly, selectedYm, showAllMonths, summary.recommendedTransferToDaily]);
 
-  // Répartition par catégorie pour la période affichée
+  // Répartition par catégorie des dépenses courantes de la période
   const categoryBreakdown = useMemo(() => {
     const map = new Map<string, number>();
     let total = 0;
-    for (const tx of data.transactions) {
-      if (tx.kind !== "expense") continue;
+    for (const tx of dailyExpensesOnly) {
       if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) continue;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) continue;
       map.set(tx.category, round2((map.get(tx.category) ?? 0) + tx.amount));
@@ -158,14 +189,14 @@ export function MonthlyExpensesHistoryView({
       total,
       entries: Array.from(map.entries()).sort((a, b) => b[1] - a[1]),
     };
-  }, [data.transactions, selectedYm, showAllMonths, selectedAccountId]);
+  }, [dailyExpensesOnly, selectedYm, showAllMonths, selectedAccountId]);
 
-  // Opérations filtrées
-  const filteredTx = useMemo(() => {
+  // Liste filtrée selon le périmètre choisi (Vie courante par défaut, ou Journal bancaire complet)
+  const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return data.transactions.filter((tx) => {
+    return classifiedTx.filter(({ tx, origin }) => {
+      if (scope === "daily_only" && origin !== "daily_expense") return false;
       if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) return false;
-      if (selectedKind !== "all" && tx.kind !== selectedKind) return false;
       if (selectedAccountId !== "all") {
         if (tx.account_id !== selectedAccountId && tx.to_account_id !== selectedAccountId) {
           return false;
@@ -179,39 +210,45 @@ export function MonthlyExpensesHistoryView({
       return true;
     });
   }, [
-    data.transactions,
+    classifiedTx,
+    scope,
     selectedYm,
     showAllMonths,
-    selectedKind,
     selectedAccountId,
     selectedCategory,
     searchQuery,
   ]);
 
+  const hiddenNonDailyCount = useMemo(() => {
+    if (scope !== "daily_only") return 0;
+    return classifiedTx.filter(({ tx, origin }) => {
+      if (origin === "daily_expense") return false;
+      if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) return false;
+      return true;
+    }).length;
+  }, [classifiedTx, scope, selectedYm, showAllMonths]);
+
   // Groupement par date
   const groupedByDate = useMemo(() => {
-    const map = new Map<string, Transaction[]>();
-    for (const tx of filteredTx) {
-      const key = tx.occurred_on || "Sans date";
+    const map = new Map<string, { tx: Transaction; origin: TransactionOrigin }[]>();
+    for (const item of filteredItems) {
+      const key = item.tx.occurred_on || "Sans date";
       const list = map.get(key) ?? [];
-      list.push(tx);
+      list.push(item);
       map.set(key, list);
     }
     return Array.from(map.entries());
-  }, [filteredTx]);
+  }, [filteredItems]);
 
   const handleExportMonthCsv = () => {
-    const headers = ["Date", "Libellé", "Type", "Montant (€)", "Compte", "Catégorie", "Notes"];
-    const rows = filteredTx.map((tx) => {
+    const headers = ["Date", "Libellé", "Nature", "Montant (€)", "Compte", "Catégorie", "Notes"];
+    const rows = filteredItems.map(({ tx, origin }) => {
       const acc = data.accounts.find((a) => a.id === tx.account_id)?.name ?? "";
-      const signedAmt =
-        tx.kind === "expense" ? -tx.amount : tx.amount;
+      const signedAmt = tx.kind === "expense" ? -tx.amount : tx.amount;
       return [
         csvSafeCell(tx.occurred_on),
         csvSafeCell(tx.title),
-        csvSafeCell(
-          tx.kind === "expense" ? "Dépense" : tx.kind === "income" ? "Rentrée" : "Virement"
-        ),
+        csvSafeCell(ORIGIN_BADGES[origin].label),
         csvSafeCell(signedAmt.toFixed(2).replace(".", ",")),
         csvSafeCell(acc),
         csvSafeCell(tx.category),
@@ -224,7 +261,7 @@ export function MonthlyExpensesHistoryView({
     const a = document.createElement("a");
     a.href = url;
     a.download = showAllMonths
-      ? "Ankora_Historique_Complet.csv"
+      ? "Ankora_Depenses_Historique.csv"
       : `Ankora_Depenses_${selectedYm}.csv`;
     a.click();
     URL.revokeObjectURL(url);
@@ -232,7 +269,7 @@ export function MonthlyExpensesHistoryView({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* 1. Navigateur de mois + Histogramme 6 mois des dépenses réalisées */}
+      {/* 1. Navigateur de mois + Histogramme 6 mois (UNIQUEMENT dépenses de vie courante) */}
       <section className="apple-hero p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -249,10 +286,10 @@ export function MonthlyExpensesHistoryView({
             </button>
             <div className="min-w-[148px] text-center">
               <p className="text-[16px] font-bold tracking-tight">
-                {showAllMonths ? "Tout l'historique" : formatMonthLong(selectedYm)}
+                {showAllMonths ? "Toutes les dépenses" : formatMonthLong(selectedYm)}
               </p>
               <p className="text-[11px] text-[var(--text-muted)]">
-                {filteredTx.length} opération{filteredTx.length > 1 ? "s" : ""}
+                Vie courante uniquement (hors factures & SPF)
               </p>
             </div>
             <button
@@ -292,14 +329,14 @@ export function MonthlyExpensesHistoryView({
           </div>
         </div>
 
-        {/* 3 Tuiles Bilan du mois */}
+        {/* 3 Tuiles Bilan Dépenses courantes vs Reste à vivre */}
         <div className="mt-4 grid grid-cols-3 gap-2.5 tabular-nums">
           <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Dépenses</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Dépensé</p>
             <p className="display-figure mt-1 text-[18px] font-bold text-[var(--text-primary)]">
-              {formatEur(monthStats.expenses)}
+              {formatEur(monthStats.spent)}
             </p>
-            {!showAllMonths && monthStats.deltaPct !== null && (
+            {!showAllMonths && monthStats.deltaPct !== null ? (
               <p
                 className={`mt-0.5 inline-flex items-center gap-0.5 text-[10.5px] font-medium ${
                   monthStats.deltaPct <= 0 ? "text-[#5eead4]" : "text-[#e07a7a]"
@@ -312,38 +349,74 @@ export function MonthlyExpensesHistoryView({
                 )}
                 {monthStats.deltaPct > 0 ? `+${monthStats.deltaPct}%` : `${monthStats.deltaPct}%`} vs préc.
               </p>
+            ) : (
+              <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                {monthStats.count} achat{monthStats.count > 1 ? "s" : ""}
+              </p>
             )}
           </div>
 
           <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Rentrées</p>
-            <p className="display-figure mt-1 text-[18px] font-bold text-[#5eead4]">
-              {formatEur(monthStats.incomes)}
+            <p className="text-[11px] text-[var(--text-secondary)]">Budget / mois</p>
+            <p className="display-figure mt-1 text-[18px] font-bold text-[#7aa2f7]">
+              {formatEur(monthStats.livingBudget)}
             </p>
-            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">Encaissées</p>
+            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">Reste à vivre</p>
           </div>
 
           <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Bilan net</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              {showAllMonths ? "Moy. / mois" : "Disponible"}
+            </p>
             <p
               className="display-figure mt-1 text-[18px] font-bold"
-              style={{ color: monthStats.net >= 0 ? "#5eead4" : "#d4a853" }}
+              style={{
+                color: showAllMonths
+                  ? "#5eead4"
+                  : monthStats.remainingBudget >= 0
+                    ? "#5eead4"
+                    : "#e07a7a",
+              }}
             >
-              {monthStats.net >= 0 ? "+" : ""}
-              {formatEur(monthStats.net)}
+              {showAllMonths
+                ? formatEur(round2(monthStats.spent / Math.max(1, sixMonthSeries.filter((m) => m.count > 0).length)))
+                : formatEur(monthStats.remainingBudget)}
             </p>
-            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
-              Virements : {formatEur(monthStats.transfers)}
-            </p>
+            {!showAllMonths && (
+              <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                {monthStats.usedPct} % consommé
+              </p>
+            )}
           </div>
         </div>
+
+        {/* Jauge de consommation du Reste à vivre sur le mois sélectionné */}
+        {!showAllMonths && monthStats.livingBudget > 0 && (
+          <div className="mt-3 space-y-1">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div
+                style={{
+                  width: `${Math.max(0, Math.min(100, monthStats.usedPct))}%`,
+                  backgroundColor:
+                    monthStats.usedPct > 100
+                      ? "#e07a7a"
+                      : monthStats.usedPct >= 80
+                        ? "#d4a853"
+                        : "#5eead4",
+                  opacity: 0.85,
+                }}
+                className="h-full rounded-full transition-all duration-500"
+              />
+            </div>
+          </div>
+        )}
 
         {/* Histogramme cliquable sur 6 mois */}
         <div className="mt-4 border-t border-[var(--border-subtle)] pt-4">
           <div className="mb-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span className="flex items-center gap-1.5 font-medium">
               <CalendarDays className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
-              Dépenses réalisées (6 derniers mois)
+              Dépenses de vie courante (6 derniers mois)
             </span>
             <span>Touchez un mois</span>
           </div>
@@ -392,16 +465,16 @@ export function MonthlyExpensesHistoryView({
         </div>
       </section>
 
-      {/* 2. Répartition des dépenses par catégorie pour la période */}
+      {/* 2. Répartition des dépenses courantes par catégorie */}
       {categoryBreakdown.entries.length > 0 && (
         <section className="apple-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-[14.5px] font-semibold">
-                Catégories · {showAllMonths ? "Tout" : formatMonthLong(selectedYm)}
+                Postes de dépenses · {showAllMonths ? "Tout" : formatMonthLong(selectedYm)}
               </h3>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Touchez une catégorie pour filtrer la liste
+                Touchez un poste pour filtrer les achats ci-dessous
               </p>
             </div>
             {selectedCategory && (
@@ -459,20 +532,23 @@ export function MonthlyExpensesHistoryView({
         </section>
       )}
 
-      {/* 3. Journal complet des opérations du mois */}
+      {/* 3. Journal des dépenses du mois */}
       <section className="apple-card p-5">
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-[15.5px] font-semibold tracking-tight">
-              Détail des opérations
+              {scope === "daily_only" ? "Dépenses réalisées" : "Journal bancaire complet"}
             </h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {filteredTx.length} ligne{filteredTx.length > 1 ? "s" : ""}
+              {filteredItems.length} ligne{filteredItems.length > 1 ? "s" : ""}
               {selectedCategory ? ` · ${selectedCategory}` : ""}
+              {scope === "daily_only" && hiddenNonDailyCount > 0
+                ? ` · ${hiddenNonDailyCount} écriture${hiddenNonDailyCount > 1 ? "s" : ""} (factures/SPF/virements) gérées ailleurs`
+                : ""}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
-            {filteredTx.length > 0 && (
+            {filteredItems.length > 0 && (
               <button
                 type="button"
                 onClick={handleExportMonthCsv}
@@ -486,7 +562,7 @@ export function MonthlyExpensesHistoryView({
               onClick={onOpenQuickExpense}
               className="apple-btn-primary inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12px] font-semibold"
             >
-              <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Encoder
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Dépense
             </button>
           </div>
         </div>
@@ -513,31 +589,35 @@ export function MonthlyExpensesHistoryView({
           )}
         </div>
 
-        {/* Filtres Type & Compte */}
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: "all", label: "Tout" },
-              { id: "expense", label: "Dépenses" },
-              { id: "income", label: "Rentrées" },
-              { id: "transfer", label: "Virements" },
-            ] as const
-          ).map((opt) => (
+        {/* Périmètre clair : Dépenses courantes uniquement vs Journal bancaire complet */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1.5">
             <button
-              key={opt.id}
               type="button"
-              onClick={() => setSelectedKind(opt.id)}
+              onClick={() => setScope("daily_only")}
               className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
-                selectedKind === opt.id
+                scope === "daily_only"
                   ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
                   : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
               }`}
             >
-              {opt.label}
+              Dépenses courantes
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setScope("bank_journal")}
+              className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
+                scope === "bank_journal"
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+              }`}
+            >
+              Tout le journal bancaire
+            </button>
+          </div>
         </div>
 
+        {/* Filtre par compte */}
         <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           <button
             type="button"
@@ -570,17 +650,20 @@ export function MonthlyExpensesHistoryView({
         {groupedByDate.length === 0 ? (
           <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/40 px-4 py-8 text-center">
             <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-              Aucune opération sur {showAllMonths ? "cette recherche" : formatMonthLong(selectedYm)}
+              Aucune dépense de vie courante sur{" "}
+              {showAllMonths ? "cette recherche" : formatMonthLong(selectedYm)}
             </p>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-              Changez de mois ci-dessus, importez un relevé CSV ou encodez une nouvelle dépense.
+              Vos factures fixes restent dans l&apos;onglet Factures et vos mensualités SPF dans SPF &amp; Impôts.
             </p>
           </div>
         ) : (
           <div className="space-y-4">
             {groupedByDate.map(([dateKey, items]) => {
               const dayExpenseTotal = round2(
-                items.filter((t) => t.kind === "expense").reduce((s, t) => s + t.amount, 0)
+                items
+                  .filter(({ tx }) => tx.kind === "expense")
+                  .reduce((s, { tx }) => s + tx.amount, 0)
               );
               return (
                 <div key={dateKey} className="space-y-1.5">
@@ -591,10 +674,11 @@ export function MonthlyExpensesHistoryView({
                     )}
                   </div>
                   <div className="divide-y divide-[var(--border-subtle)] rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5">
-                    {items.map((tx) => {
+                    {items.map(({ tx, origin }) => {
                       const cat = getCategoryMeta(tx.category);
                       const fromAcc = data.accounts.find((a) => a.id === tx.account_id);
                       const toAcc = data.accounts.find((a) => a.id === tx.to_account_id);
+                      const badge = ORIGIN_BADGES[origin];
                       return (
                         <div key={tx.id} className="flex items-start gap-3 py-3">
                           <span
@@ -623,6 +707,17 @@ export function MonthlyExpensesHistoryView({
                                 </span>
                               )}
                               <span>{tx.category}</span>
+                              {scope === "bank_journal" && origin !== "daily_expense" && (
+                                <span
+                                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                  style={{
+                                    backgroundColor: `${badge.color}22`,
+                                    color: badge.color,
+                                  }}
+                                >
+                                  {badge.label}
+                                </span>
+                              )}
                             </div>
                             {tx.notes && (
                               <p className="mt-1 inline-block rounded-[10px] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">

@@ -25,6 +25,7 @@ import {
   formatEur,
   formatShortDate,
   FREQUENCY_LABELS,
+  isDailyLivingExpense,
 } from "@/lib/budget";
 import { getCategoryMeta } from "@/lib/smart-categories";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
@@ -172,7 +173,13 @@ export function OverviewTab({
     summary.monthlyIncome > 0
       ? Math.round((summary.totalCommittedOutflows / summary.monthlyIncome) * 100)
       : 0;
-  const recentExpenses = data.transactions.slice(0, 5);
+  const recentExpenses = useMemo(
+    () =>
+      data.transactions
+        .filter((tx) => isDailyLivingExpense(tx, data.recurringItems, data.commitments))
+        .slice(0, 5),
+    [data.transactions, data.recurringItems, data.commitments]
+  );
 
   const annualTotalFreeSavings = useMemo(
     () => annualProjection.reduce((s, m) => s + m.freeSavings, 0),
@@ -678,10 +685,15 @@ export function OverviewTab({
             </div>
           </section>
 
-          {/* Dernières opérations */}
+          {/* Dernières dépenses courantes (sans factures fixes, ni SPF, ni virements) */}
           <section className="apple-card p-5">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[16px] font-semibold tracking-tight">Dernières opérations</h2>
+              <div>
+                <h2 className="text-[16px] font-semibold tracking-tight">Dernières dépenses</h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Vie courante (hors factures &amp; SPF)
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() =>
@@ -689,13 +701,13 @@ export function OverviewTab({
                 }
                 className="text-[13px] font-semibold text-[var(--brand-strong)]"
               >
-                Historique par mois →
+                Dépenses par mois →
               </button>
             </div>
 
             {recentExpenses.length === 0 ? (
               <p className="py-5 text-center text-[13px] text-[var(--text-muted)]">
-                Aucune opération encodée pour le moment.
+                Aucune dépense courante encodée pour le moment.
               </p>
             ) : (
               <div className="divide-y divide-[var(--border-subtle)]">

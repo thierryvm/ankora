@@ -4,13 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Upload,
-  Trash2,
-  Search,
   ShieldCheck,
   Pencil,
   Target,
-  X,
   CheckCircle2,
+  ArrowRight,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
@@ -27,6 +25,7 @@ import {
   formatEur,
   formatShortDate,
   getLocalIsoDate,
+  isDailyLivingExpense,
   round2,
   TAX_CATEGORIES,
 } from "@/lib/budget";
@@ -198,19 +197,13 @@ export function AccountsAndExpensesTab({
   onDeleteGoal,
 }: AccountsAndExpensesTabProps) {
   const [subView, setSubView] = useState<"accounts" | "history">(initialSubView);
-  const [selectedAccountFilter, setSelectedAccountFilter] = useState<string>("all");
 
   useEffect(() => {
     setSubView(initialSubView);
   }, [initialSubView]);
-  const [selectedKindFilter, setSelectedKindFilter] = useState<"all" | TransactionKind>("all");
-  const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>("all");
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
-  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
   const [csvSheetOpen, setCsvSheetOpen] = useState(false);
 
   // Formulaire compte
@@ -283,79 +276,14 @@ export function AccountsAndExpensesTab({
     [data]
   );
 
-  // Mois disponibles pour filtrage rapide
-  const availableMonths = useMemo(() => {
-    const set = new Set<string>();
-    for (const tx of data.transactions) {
-      if (tx.occurred_on && tx.occurred_on.length >= 7) {
-        set.add(tx.occurred_on.slice(0, 7));
-      }
-    }
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [data.transactions]);
-
-  const filteredTx = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return data.transactions.filter((tx) => {
-      if (selectedAccountFilter !== "all") {
-        if (tx.account_id !== selectedAccountFilter && tx.to_account_id !== selectedAccountFilter) {
-          return false;
-        }
-      }
-      if (selectedKindFilter !== "all" && tx.kind !== selectedKindFilter) {
-        return false;
-      }
-      if (selectedMonthFilter !== "all" && !tx.occurred_on.startsWith(selectedMonthFilter)) {
-        return false;
-      }
-      if (selectedCategoryFilter && tx.category !== selectedCategoryFilter) {
-        return false;
-      }
-      if (q) {
-        const hay = `${tx.title} ${tx.category} ${tx.notes}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [
-    data.transactions,
-    selectedAccountFilter,
-    selectedKindFilter,
-    selectedMonthFilter,
-    selectedCategoryFilter,
-    searchQuery,
-  ]);
-
-  // Groupement des mouvements par date (style Apple Wallet / Revolut)
-  const groupedTxByDate = useMemo(() => {
-    const groups = new Map<string, typeof filteredTx>();
-    for (const tx of filteredTx) {
-      const key = tx.occurred_on || "Sans date";
-      const list = groups.get(key) ?? [];
-      list.push(tx);
-      groups.set(key, list);
-    }
-    return Array.from(groups.entries());
-  }, [filteredTx]);
-
-  // Synthèse par catégorie intelligente (toutes les dépenses du compte sélectionné)
-  const categoryBreakdown = useMemo(() => {
-    const map = new Map<string, number>();
-    let total = 0;
-    for (const tx of data.transactions) {
-      if (tx.kind !== "expense") continue;
-      if (selectedAccountFilter !== "all" && tx.account_id !== selectedAccountFilter) continue;
-      if (selectedMonthFilter !== "all" && !tx.occurred_on.startsWith(selectedMonthFilter)) continue;
-      map.set(tx.category, (map.get(tx.category) ?? 0) + tx.amount);
-      total += tx.amount;
-    }
-    return {
-      total,
-      entries: Array.from(map.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 6),
-    };
-  }, [data.transactions, selectedAccountFilter, selectedMonthFilter]);
+  // 3 dernières dépenses courantes pour l'aperçu rapide sur Comptes & Projets
+  const recentDailyExpenses = useMemo(
+    () =>
+      data.transactions
+        .filter((tx) => isDailyLivingExpense(tx, data.recurringItems, data.commitments))
+        .slice(0, 3),
+    [data.transactions, data.recurringItems, data.commitments]
+  );
 
   const goals = data.savingsGoals ?? [];
   const totalAllocatedGoals = useMemo(
@@ -633,17 +561,9 @@ export function AccountsAndExpensesTab({
   const savingsTotal = Math.max(1, summary.savingsAccountBalance);
   const provPct = Math.min(100, Math.round((summary.totalProvisionedReserve / savingsTotal) * 100));
 
-  const formatMonthOption = (ym: string) => {
-    const [y, m] = ym.split("-").map(Number);
-    if (!y || !m) return ym;
-    return new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric" }).format(
-      new Date(y, m - 1, 1)
-    );
-  };
-
   return (
     <div className="space-y-4 pb-6">
-      {/* Apple Segmented Control : Comptes & Projets / Historique par mois */}
+      {/* Apple Segmented Control : Comptes & Projets / Dépenses par mois */}
       <div className="apple-segmented grid grid-cols-2 text-[12.5px] font-semibold sm:text-[13px]">
         <button
           type="button"
@@ -661,7 +581,7 @@ export function AccountsAndExpensesTab({
             subView === "history" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
         >
-          Historique par mois
+          Dépenses par mois
         </button>
       </div>
 
@@ -849,307 +769,53 @@ export function AccountsAndExpensesTab({
         )}
       </section>
 
-      {/* Répartition par catégories intelligentes — Cartes tactiles Apple Liquid Glass */}
-      {categoryBreakdown.entries.length > 0 && (
-        <section className="apple-card p-5">
-          <div className="mb-3.5 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-[15px] font-semibold tracking-tight">Dépenses par catégorie</h3>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                Touchez une carte pour filtrer les mouvements en dessous
-              </p>
-            </div>
-            <div className="text-right">
-              <span className="display-figure text-[17px] font-bold">
-                {formatEur(categoryBreakdown.total)}
-              </span>
-              {selectedCategoryFilter && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategoryFilter(null)}
-                  className="block text-[11px] font-semibold text-[var(--brand-strong)]"
-                >
-                  Réinitialiser filtre
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {categoryBreakdown.entries.map(([catName, total]) => {
-              const meta = getCategoryMeta(catName);
-              const pct = Math.max(
-                2,
-                Math.round((total / Math.max(1, categoryBreakdown.total)) * 100)
-              );
-              const active = selectedCategoryFilter === catName;
-              return (
-                <button
-                  key={catName}
-                  type="button"
-                  onClick={() =>
-                    setSelectedCategoryFilter((prev) => (prev === catName ? null : catName))
-                  }
-                  className={`rounded-[18px] border p-3 text-left transition active:scale-[0.97] ${
-                    active
-                      ? "border-[var(--brand)] bg-[var(--brand-soft)] shadow-md"
-                      : "border-[var(--border-subtle)] bg-[var(--bg-control)] hover:border-[var(--border-strong)]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="flex h-8 w-8 items-center justify-center rounded-[11px] text-[15px]"
-                      style={{ backgroundColor: `${meta.color}22` }}
-                    >
-                      {meta.emoji}
-                    </span>
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums"
-                      style={{
-                        backgroundColor: `${meta.color}20`,
-                        color: meta.color,
-                      }}
-                    >
-                      {pct} %
-                    </span>
-                  </div>
-                  <p className="mt-2.5 truncate text-[12px] font-medium text-[var(--text-secondary)]">
-                    {catName}
-                  </p>
-                  <p className="display-figure mt-0.5 text-[16px] font-bold text-[var(--text-primary)]">
-                    {formatEur(total)}
-                  </p>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/15">
-                    <div
-                      style={{ width: `${pct}%`, backgroundColor: meta.color }}
-                      className="h-full rounded-full"
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Journal des dépenses & mouvements — Filtres complets + Édition directe */}
+      {/* Aperçu rapide des 3 dernières dépenses courantes + accès direct Dépenses par mois */}
       <section className="apple-card p-5">
-        <div className="mb-3.5 flex items-center justify-between gap-2">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-[16px] font-semibold tracking-tight">Dépenses & mouvements</h3>
+            <h3 className="text-[15px] font-semibold tracking-tight">Dernières dépenses courantes</h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {filteredTx.length} opération{filteredTx.length > 1 ? "s" : ""} affichée
-              {filteredTx.length > 1 ? "s" : ""}
-              {selectedCategoryFilter ? ` · ${selectedCategoryFilter}` : ""}
+              Hors factures fixes, mensualités SPF et virements internes
             </p>
           </div>
           <button
             type="button"
-            onClick={onOpenQuickExpense}
-            className="apple-btn-primary flex items-center gap-1 rounded-full px-3.5 py-2 text-[12px] font-semibold"
+            onClick={() => setSubView("history")}
+            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand-strong)]"
           >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> Encoder
+            Dépenses par mois <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Recherche + bouton effacer */}
-        <div className="relative mb-3">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            placeholder="Rechercher un magasin, une catégorie ou une note..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="apple-input w-full py-2.5 pl-10 pr-9 text-[14px]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="Effacer la recherche"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Filtre Type + Mois */}
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1 overflow-x-auto no-scrollbar">
-            {(
-              [
-                { id: "all", label: "Tout" },
-                { id: "expense", label: "Dépenses" },
-                { id: "income", label: "Rentrées" },
-                { id: "transfer", label: "Virements" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSelectedKindFilter(opt.id)}
-                className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
-                  selectedKindFilter === opt.id
-                    ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {availableMonths.length > 0 && (
-            <select
-              value={selectedMonthFilter}
-              onChange={(e) => setSelectedMonthFilter(e.target.value)}
-              aria-label="Filtrer par mois"
-              className="apple-input rounded-full px-3 py-1 text-[11.5px] font-semibold capitalize"
-            >
-              <option value="all">Tous les mois</option>
-              {availableMonths.map((ym) => (
-                <option key={ym} value={ym}>
-                  {formatMonthOption(ym)}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        {/* Filtre par compte */}
-        <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setSelectedAccountFilter("all")}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-              selectedAccountFilter === "all"
-                ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
-            }`}
-          >
-            Tous les comptes
-          </button>
-          {data.accounts.map((acc) => (
-            <button
-              key={acc.id}
-              type="button"
-              onClick={() => setSelectedAccountFilter(acc.id)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
-                selectedAccountFilter === acc.id
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: acc.color }} />
-              {acc.name}
-            </button>
-          ))}
-        </div>
-
-        {groupedTxByDate.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-[var(--text-muted)]">
-            Aucune opération trouvée pour ce filtre.
+        {recentDailyExpenses.length === 0 ? (
+          <p className="py-4 text-center text-[12.5px] text-[var(--text-muted)]">
+            Aucune dépense de vie courante encodée récemment.
           </p>
         ) : (
-          <div className="space-y-4">
-            {groupedTxByDate.map(([dateKey, items]) => (
-              <div key={dateKey} className="space-y-1.5">
-                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {formatShortDate(dateKey)}
-                </p>
-                <div className="divide-y divide-[var(--border-subtle)] rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5">
-                  {items.map((tx) => {
-                    const cat = getCategoryMeta(tx.category);
-                    const fromAcc = data.accounts.find((a) => a.id === tx.account_id);
-                    const toAcc = data.accounts.find((a) => a.id === tx.to_account_id);
-                    return (
-                      <div key={tx.id} className="flex items-start gap-3 py-3">
-                        <span
-                          className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] text-[17px]"
-                          style={{
-                            backgroundColor:
-                              tx.kind === "transfer" ? "var(--blue-soft)" : `${cat.color}22`,
-                          }}
-                        >
-                          {tx.kind === "transfer" ? "↔️" : cat.emoji}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                            {tx.title}
-                          </p>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                            {fromAcc && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-card)] px-2 py-0.5 font-medium">
-                                <span
-                                  className="h-1.5 w-1.5 rounded-full"
-                                  style={{ backgroundColor: fromAcc.color }}
-                                />
-                                {tx.kind === "transfer"
-                                  ? `${fromAcc.name} → ${toAcc?.name ?? "?"}`
-                                  : fromAcc.name}
-                              </span>
-                            )}
-                            <span>{tx.category}</span>
-                          </div>
-                          {tx.notes && (
-                            <p className="mt-1.5 inline-block rounded-[10px] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]">
-                              {tx.notes}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <span
-                            className={`mr-0.5 text-[14.5px] font-bold tabular-nums ${
-                              tx.kind === "income"
-                                ? "text-[var(--green)]"
-                                : tx.kind === "transfer"
-                                  ? "text-[var(--blue)]"
-                                  : "text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
-                            {formatEur(tx.amount)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => openEditTx(tx)}
-                            aria-label="Modifier cette opération"
-                            className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--brand-strong)]"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          {confirmDeleteTxId === tx.id ? (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onDeleteTransaction(tx.id);
-                                setConfirmDeleteTxId(null);
-                              }}
-                              className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10px] font-bold text-white"
-                            >
-                              Confirmer ?
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setConfirmDeleteTxId(tx.id);
-                                setTimeout(() => setConfirmDeleteTxId(null), 4000);
-                              }}
-                              aria-label="Supprimer cette opération"
-                              className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--red)]"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+          <div className="divide-y divide-[var(--border-subtle)] rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5">
+            {recentDailyExpenses.map((tx) => {
+              const cat = getCategoryMeta(tx.category);
+              const acc = data.accounts.find((a) => a.id === tx.account_id);
+              return (
+                <div key={tx.id} className="flex items-center gap-3 py-2.5">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] text-[16px]"
+                    style={{ backgroundColor: `${cat.color}22` }}
+                  >
+                    {cat.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-semibold">{tx.title}</p>
+                    <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                      {acc?.name ?? "Compte"} · {formatShortDate(tx.occurred_on)} · {tx.category}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[14px] font-bold tabular-nums">
+                    −{formatEur(tx.amount)}
+                  </span>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
