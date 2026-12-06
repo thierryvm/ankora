@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ankora2-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ankora
+      POSTGRES_PASSWORD: ankora_local_dev
+      POSTGRES_DB: ankora
+    ports:
+      - "5440:5432"
+    volumes:
+      - ankora2_pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ankora -d ankora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ankora2_pgdata:

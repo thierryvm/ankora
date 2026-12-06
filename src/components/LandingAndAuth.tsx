@@ -1,0 +1,1105 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Anchor,
+  ArrowDown,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Lock,
+  LogIn,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  UserPlus,
+  Wallet,
+  X,
+  AlertTriangle,
+  Globe,
+  Ban,
+} from "lucide-react";
+import { LANDING_FAQ_ITEMS } from "@/lib/seo";
+import { LandingPhonePreview } from "./LandingPhonePreview";
+import { LandingBentoShowcase } from "./LandingBentoShowcase";
+
+interface LandingAndAuthProps {
+  isAuthenticated?: boolean;
+  defaultOpenAuth?: "login" | "register" | null;
+}
+
+const SIM_PRESETS = [
+  { id: "solo", label: "Solo · 2 100 €", income: 2100, fixed: 1200, annual: 600 },
+  { id: "standard", label: "Standard · 2 600 €", income: 2600, fixed: 1450, annual: 720 },
+  { id: "confort", label: "Confort · 3 200 €", income: 3200, fixed: 1650, annual: 960 },
+  { id: "couple", label: "Couple · 4 400 €", income: 4400, fixed: 2250, annual: 1320 },
+];
+
+function fmtEur(n: number): string {
+  return new Intl.NumberFormat("fr-BE", {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: 0,
+  }).format(n);
+}
+
+function InteractiveDonut({
+  segments,
+  centerTop,
+  centerBig,
+  centerSub,
+  activeSeg,
+  onHoverSeg,
+}: {
+  segments: { id: string; value: number; color: string; label: string }[];
+  centerTop: string;
+  centerBig: string;
+  centerSub: string;
+  activeSeg: string | null;
+  onHoverSeg: (id: string | null) => void;
+}) {
+  const total = Math.max(
+    1,
+    segments.reduce((s, seg) => s + Math.max(0, seg.value), 0)
+  );
+  const r = 62;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  return (
+    <div className="relative mx-auto flex h-48 w-48 items-center justify-center sm:h-52 sm:w-52">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(circle,rgba(20,184,166,0.2)_0%,transparent_70%)] blur-xl"
+      />
+      <svg viewBox="0 0 160 160" className="relative h-full w-full -rotate-90 drop-shadow-2xl">
+        <circle
+          cx="80"
+          cy="80"
+          r={r}
+          fill="none"
+          stroke="rgba(255,255,255,0.07)"
+          strokeWidth="14"
+        />
+        {segments.map((seg) => {
+          const ratio = Math.max(0, seg.value) / total;
+          const dash = Math.max(0, ratio * circ - 4);
+          const strokeDashoffset = -offset;
+          offset += ratio * circ;
+          if (dash <= 0.5) return null;
+          const isHighlighted = activeSeg === seg.id;
+          const isDimmed = activeSeg !== null && activeSeg !== seg.id;
+          return (
+            <circle
+              key={seg.id}
+              cx="80"
+              cy="80"
+              r={r}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={isHighlighted ? "17" : "14"}
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circ}`}
+              strokeDashoffset={strokeDashoffset}
+              opacity={isDimmed ? 0.32 : 1}
+              onMouseEnter={() => onHoverSeg(seg.id)}
+              onMouseLeave={() => onHoverSeg(null)}
+              className="cursor-pointer transition-all duration-300 ease-out"
+            />
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          {centerTop}
+        </span>
+        <span className="display-figure mt-0.5 text-[28px] font-bold leading-none text-white">
+          {centerBig}
+        </span>
+        <span className="mt-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-sky-300 tabular-nums">
+          {centerSub}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function LandingAndAuth({
+  isAuthenticated = false,
+  defaultOpenAuth = null,
+}: LandingAndAuthProps) {
+  const [authModal, setAuthModal] = useState<"login" | "register" | null>(defaultOpenAuth);
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  // Simulateur interactif avancé (saisie clavier directe + curseur + boutons -/+)
+  const [simIncome, setSimIncome] = useState(2600);
+  const [simFixed, setSimFixed] = useState(1450);
+  const [simAnnual, setSimAnnual] = useState(720);
+  const [activeSeg, setActiveSeg] = useState<string | null>(null);
+
+  const simCalc = useMemo(() => {
+    const income = Math.max(500, simIncome);
+    const fixed = Math.max(0, Math.min(income, simFixed));
+    const smoothed = Math.round(Math.max(0, simAnnual) / 12);
+    const afterCommitted = Math.max(0, income - fixed - smoothed);
+    // Logique fidèle au moteur Épargne intelligente Ankora V2 (20 % plafonné au plancher 600 €)
+    const freeSavings =
+      afterCommitted <= 600
+        ? 0
+        : Math.max(0, Math.floor(Math.min(afterCommitted * 0.2, afterCommitted - 600) / 5) * 5);
+    const living = Math.max(0, afterCommitted - freeSavings);
+    const perDay = Math.round(living / 30);
+    const transferToSavings = smoothed + freeSavings;
+    const pctFixed = Math.round((fixed / income) * 100);
+    const pctSmooth = Math.round((smoothed / income) * 100);
+    const pctSave = Math.round((freeSavings / income) * 100);
+    const pctLiving = Math.max(0, 100 - pctFixed - pctSmooth - pctSave);
+    return {
+      income,
+      fixed,
+      smoothed,
+      freeSavings,
+      living,
+      perDay,
+      transferToSavings,
+      pctFixed,
+      pctSmooth,
+      pctSave,
+      pctLiving,
+    };
+  }, [simIncome, simFixed, simAnnual]);
+
+  const segments = useMemo(
+    () => [
+      { id: "fixed", label: "Factures fixes", value: simCalc.fixed, color: "#94a3b8" },
+      { id: "smooth", label: "Lissage annuel", value: simCalc.smoothed, color: "#14b8a6" },
+      { id: "save", label: "Épargne libre", value: simCalc.freeSavings, color: "#30d158" },
+      { id: "living", label: "Vie courante", value: simCalc.living, color: "#38bdf8" },
+    ],
+    [simCalc]
+  );
+
+  const highlightedSegment = segments.find((s) => s.id === activeSeg);
+
+  const parseNumericInput = (raw: string, min: number, max: number): number => {
+    const digits = raw.replace(/[^\d]/g, "");
+    if (!digits) return min;
+    const parsed = Number.parseInt(digits, 10);
+    if (!Number.isFinite(parsed)) return min;
+    return Math.min(max, Math.max(0, parsed));
+  };
+
+  // Vérifications en temps réel du mot de passe
+  const hasEdgeSpace = password.length > 0 && password !== password.trim();
+  const cleanPwd = password.trim();
+  const ruleLen = cleanPwd.length >= 8;
+  const ruleUpper = /[A-Z]/.test(cleanPwd);
+  const ruleDigit = /[0-9]/.test(cleanPwd);
+  const registerPasswordOk = ruleLen && ruleUpper && ruleDigit;
+
+  const openAuth = (mode: "login" | "register") => {
+    setAuthError(null);
+    setAuthModal(mode);
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authModal) return;
+    if (authModal === "register" && !registerPasswordOk) {
+      setAuthError("Le mot de passe doit contenir au moins 8 caractères, 1 majuscule et 1 chiffre.");
+      return;
+    }
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const payload =
+        authModal === "register"
+          ? { action: "register", email: email.trim(), display_name: displayName.trim(), password: cleanPwd }
+          : { action: "login", email: email.trim(), password: cleanPwd };
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(json.error || "Impossible de se connecter.");
+        return;
+      }
+      window.location.href = "/";
+    } catch {
+      setAuthError("Erreur réseau. Vérifiez votre connexion.");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  return (
+    <div className="ankora-ambient relative min-h-dvh overflow-x-clip text-[var(--text-primary)]">
+      {/* Grille architecturale ultra-discrète façon Linear / Mercury en haut de page */}
+      <div
+        aria-hidden="true"
+        className="ankora-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[760px]"
+      />
+
+      {/* BARRE DE NAVIGATION FLOTTANTE — Safe Area iOS respectée */}
+      <header className="safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#07090e]/80 pb-3 backdrop-blur-2xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <a href="#top" className="group flex items-center gap-2.5">
+            <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px] transition group-hover:scale-105">
+              <Anchor className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[17px] font-bold leading-none tracking-tight text-white">
+                  Ankora
+                </span>
+                <span className="rounded-full border border-teal-400/30 bg-teal-500/12 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-teal-300">
+                  Belgique
+                </span>
+              </div>
+              <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                Budget · Lissage · Impôts
+              </span>
+            </div>
+          </a>
+
+          <nav
+            aria-label="Navigation principale"
+            className="hidden items-center gap-6 text-[13px] font-medium text-[var(--text-secondary)] md:flex"
+          >
+            <a href="#en-pratique" className="transition hover:text-white">
+              En pratique
+            </a>
+            <a href="#simulateur" className="transition hover:text-white">
+              Simulateur
+            </a>
+            <a href="#securite" className="transition hover:text-white">
+              Sécurité
+            </a>
+            <a href="#faq" className="transition hover:text-white">
+              FAQ
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            {isAuthenticated ? (
+              <Link
+                href="/"
+                className="apple-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold"
+              >
+                Ouvrir mon espace <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openAuth("login")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:border-teal-400/50 hover:bg-white/[0.09] active:scale-95"
+                >
+                  <LogIn className="h-3.5 w-3.5 text-teal-300" />
+                  Se connecter
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuth("register")}
+                  className="apple-btn-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold sm:inline-flex"
+                >
+                  Créer mon compte <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main
+        id="top"
+        className="relative mx-auto max-w-6xl space-y-20 px-4 pb-24 pt-10 sm:space-y-24 sm:px-6 sm:pt-14"
+      >
+        {/* ============================================================
+            SECTION 1 : HERO CINÉMATIQUE + IPHONE INTERACTIF VIVANT
+           ============================================================ */}
+        <section className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-8">
+          {/* Colonne éditoriale gauche */}
+          <div className="space-y-6 lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/10 px-3.5 py-1.5 text-[12px] font-semibold text-teal-200 shadow-sm">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-300" />
+              </span>
+              Le relevé bancaire, corrigé · Pensé pour la Belgique
+            </div>
+
+            <h1 className="text-[36px] font-extrabold leading-[1.06] tracking-[-0.03em] text-white sm:text-[52px] lg:text-[56px]">
+              Ta banque montre le passé.{" "}
+              <span className="ankora-title-gradient block sm:inline">
+                Ankora révèle ce qui est déjà engagé.
+              </span>
+            </h1>
+
+            <p className="max-w-xl text-[15.5px] leading-relaxed text-slate-300 sm:text-[17px]">
+              Factures qui tombent le 15, taxes annuelles lissées, plan SPF Finances : Ankora
+              soustrait d&apos;avance tout ce qui est déjà promis pour afficher ton{" "}
+              <strong className="font-semibold text-white">vrai disponible du jour</strong>, compte
+              par compte.
+            </p>
+
+            {/* Boutons d'action */}
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {isAuthenticated ? (
+                <Link
+                  href="/"
+                  className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-[14.5px] font-semibold"
+                >
+                  Accéder à mon espace Ankora <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openAuth("register")}
+                    className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-[14.5px] font-semibold"
+                  >
+                    Créer mon espace gratuit <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <a
+                    href="#simulateur"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-5 py-3.5 text-[14px] font-semibold text-white transition hover:border-teal-400/50 hover:bg-white/[0.09]"
+                  >
+                    Tester le simulateur <ArrowDown className="h-4 w-4 text-teal-300" />
+                  </a>
+                </>
+              )}
+            </div>
+
+            {/* Bandeau de confiance ultra-propre */}
+            <div className="grid grid-cols-1 gap-2.5 pt-2 sm:grid-cols-3">
+              {[
+                {
+                  icon: Sparkles,
+                  title: "100 % gratuit",
+                  sub: "0 pub · 0 revente",
+                  color: "text-teal-300",
+                },
+                {
+                  icon: ShieldCheck,
+                  title: "Sans connexion banque",
+                  sub: "Aucun mot de passe requis",
+                  color: "text-emerald-300",
+                },
+                {
+                  icon: Lock,
+                  title: "Privé & chiffré UE",
+                  sub: "IBAN AES-256 · RGPD",
+                  color: "text-sky-300",
+                },
+              ].map((badge) => (
+                <div
+                  key={badge.title}
+                  className="flex items-center gap-2.5 rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5"
+                >
+                  <badge.icon className={`h-4 w-4 shrink-0 ${badge.color}`} />
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold text-white">{badge.title}</p>
+                    <p className="truncate text-[10.5px] text-slate-400">{badge.sub}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Colonne droite : iPhone 16 Pro vivant */}
+          <div className="lg:col-span-5">
+            <LandingPhonePreview />
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 2 : LE DÉCLIC VISUEL (BANQUE CLASSIQUE VS ANKORA)
+           ============================================================ */}
+        <section aria-label="Comparaison banque classique et Ankora">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Avant : App bancaire classique */}
+            <div className="rounded-[26px] border border-white/10 bg-[#101218]/90 p-6">
+              <div className="flex items-center justify-between">
+                <span className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[11px] font-semibold text-slate-400">
+                  App bancaire classique · Le 6 du mois
+                </span>
+                <span className="text-[11px] font-medium text-rose-400">Solde trompeur</span>
+              </div>
+              <div className="mt-5 flex items-baseline gap-3">
+                <span className="display-figure text-[38px] font-bold text-slate-400 line-through decoration-rose-400/70 decoration-2">
+                  1 240 €
+                </span>
+                <span className="text-[13px] text-slate-500">affichés sur le compte</span>
+              </div>
+              <p className="mt-3 text-[13.5px] leading-relaxed text-slate-400">
+                Tu vois un beau chiffre et tu penses être large — jusqu&apos;à ce que
+                l&apos;assurance, le décompte d&apos;eau et la taxe auto tombent la même semaine.
+              </p>
+            </div>
+
+            {/* Après : Ankora */}
+            <div className="relative overflow-hidden rounded-[26px] border border-teal-400/35 bg-[linear-gradient(155deg,rgba(20,184,166,0.16)_0%,rgba(13,17,24,0.96)_60%,rgba(10,132,255,0.12)_100%)] p-6 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-teal-500/15 px-3 py-1 text-[11px] font-semibold text-teal-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Ankora · Au même instant
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-300">Clarté immédiate</span>
+              </div>
+              <div className="mt-5 flex items-baseline gap-3">
+                <span className="display-figure text-[38px] font-bold text-white">751 €</span>
+                <span className="text-[13px] font-medium text-teal-200">
+                  vraiment libres aujourd&apos;hui
+                </span>
+              </div>
+              <p className="mt-3 text-[13.5px] leading-relaxed text-slate-200">
+                Tes <strong className="text-white">280 €</strong> de fixes à passer,{" "}
+                <strong className="text-white">59 €</strong> de lissage annuel et{" "}
+                <strong className="text-white">150 €</strong> d&apos;épargne sont déjà isolés. Ce
+                qui reste est 100 % à toi, sans culpabilité.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 3 : BENTO ASYMÉTRIQUE INTERACTIF (4 ARTEFACTS VIVANTS)
+           ============================================================ */}
+        <LandingBentoShowcase />
+
+        {/* ============================================================
+            SECTION 4 : SIMULATEUR VISUEL FLAGSHIP (SAISIE CLAVIER + CURSEURS)
+           ============================================================ */}
+        <section
+          id="simulateur"
+          className="relative overflow-hidden rounded-[32px] border border-white/12 bg-[linear-gradient(160deg,rgba(20,184,166,0.11)_0%,rgba(14,17,24,0.96)_42%,rgba(10,132,255,0.09)_100%)] p-6 shadow-2xl sm:p-10"
+        >
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+            <div className="max-w-2xl">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
+                Simulateur interactif · Sans compte requis
+              </p>
+              <h2 className="mt-1.5 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">
+                Calcule ton vrai reste à vivre en 10 secondes
+              </h2>
+              <p className="mt-1.5 text-[14px] text-slate-300">
+                Choisis un profil belge ou tape directement tes chiffres au clavier pour voir
+                comment Ankora répartit automatiquement ton mois sur tes 3 comptes.
+              </p>
+            </div>
+
+            {/* Profils rapides belges */}
+            <div className="flex flex-wrap gap-1.5">
+              {SIM_PRESETS.map((preset) => {
+                const isSelected =
+                  simIncome === preset.income &&
+                  simFixed === preset.fixed &&
+                  simAnnual === preset.annual;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setSimIncome(preset.income);
+                      setSimFixed(preset.fixed);
+                      setSimAnnual(preset.annual);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition active:scale-95 ${
+                      isSelected
+                        ? "bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/50"
+                        : "border border-white/12 bg-white/[0.04] text-slate-300 hover:border-teal-400/40 hover:text-white"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mt-7 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+            {/* Colonne gauche : 3 contrôles tactiles avec saisie directe au clavier + curseur + -/+ */}
+            <div className="flex flex-col justify-between space-y-3.5 lg:col-span-6">
+              {[
+                {
+                  id: "income",
+                  label: "Tes rentrées mensuelles nettes",
+                  hint: "Salaire, indemnités ou revenus cumulés",
+                  value: simIncome,
+                  step: 100,
+                  min: 500,
+                  max: 10000,
+                  setter: setSimIncome,
+                  color: "#30d158",
+                },
+                {
+                  id: "fixed",
+                  label: "Tes factures fixes du mois",
+                  hint: "Loyer, crédit, énergie, télécom, assurances",
+                  value: simFixed,
+                  step: 50,
+                  min: 0,
+                  max: 8000,
+                  setter: setSimFixed,
+                  color: "#94a3b8",
+                },
+                {
+                  id: "annual",
+                  label: "Tes grosses factures annuelles (total / an)",
+                  hint: "Taxe voiture, S.W.D.E, taxes communales… divisées par 12",
+                  value: simAnnual,
+                  step: 60,
+                  min: 0,
+                  max: 6000,
+                  setter: setSimAnnual,
+                  color: "#14b8a6",
+                },
+              ].map((ctrl) => (
+                <div
+                  key={ctrl.id}
+                  className="rounded-[22px] border border-white/10 bg-[#0c0f15]/85 p-4 transition hover:border-white/20"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor={`sim-${ctrl.id}`}
+                        className="flex items-center gap-2 text-[14px] font-semibold text-white"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: ctrl.color }}
+                        />
+                        {ctrl.label}
+                      </label>
+                      <p className="mt-0.5 text-[11.5px] text-slate-400">{ctrl.hint}</p>
+                    </div>
+
+                    {/* Contrôle - / Saisie clavier directe / + */}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`Diminuer ${ctrl.label}`}
+                        onClick={() => ctrl.setter((v) => Math.max(ctrl.min, v - ctrl.step))}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white transition hover:border-teal-400/60 active:scale-95"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+
+                      <div className="relative flex items-center">
+                        <input
+                          id={`sim-${ctrl.id}`}
+                          type="text"
+                          inputMode="numeric"
+                          aria-label={ctrl.label}
+                          value={ctrl.value}
+                          onChange={(e) =>
+                            ctrl.setter(parseNumericInput(e.target.value, ctrl.min, ctrl.max))
+                          }
+                          className="w-[88px] rounded-xl border border-white/15 bg-black/50 py-1.5 pl-2.5 pr-6 text-right text-[15px] font-bold tabular-nums text-white outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-teal-400/25"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 text-[13px] font-semibold text-slate-400">
+                          €
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`Augmenter ${ctrl.label}`}
+                        onClick={() => ctrl.setter((v) => Math.min(ctrl.max, v + ctrl.step))}
+                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white transition hover:border-teal-400/60 active:scale-95"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Curseur fin tactile */}
+                  <div className="mt-3.5">
+                    <input
+                      type="range"
+                      aria-label={`Ajuster ${ctrl.label}`}
+                      min={ctrl.min}
+                      max={ctrl.max}
+                      step={ctrl.step}
+                      value={Math.min(ctrl.max, Math.max(ctrl.min, ctrl.value))}
+                      onChange={(e) => ctrl.setter(Number(e.target.value))}
+                      className="ankora-range w-full"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Colonne droite : Donut lumineux + Routage 3 comptes Ankora */}
+            <div className="flex flex-col justify-between rounded-[24px] border border-white/12 bg-[#0a0d13]/90 p-5 lg:col-span-6">
+              <div>
+                <InteractiveDonut
+                  centerTop={highlightedSegment ? highlightedSegment.label : "Reste à vivre"}
+                  centerBig={fmtEur(highlightedSegment ? highlightedSegment.value : simCalc.living)}
+                  centerSub={
+                    highlightedSegment
+                      ? `${Math.round((highlightedSegment.value / simCalc.income) * 100)} % des revenus`
+                      : `${fmtEur(simCalc.perDay)} / jour`
+                  }
+                  segments={segments}
+                  activeSeg={activeSeg}
+                  onHoverSeg={setActiveSeg}
+                />
+
+                {/* Barre proportionnelle lisible avec légende interactive */}
+                <div className="mt-4">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-white/10">
+                    {segments.map((seg) => (
+                      <div
+                        key={seg.id}
+                        style={{
+                          width: `${(Math.max(0, seg.value) / simCalc.income) * 100}%`,
+                          backgroundColor: seg.color,
+                        }}
+                        className="transition-all duration-500"
+                      />
+                    ))}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px]">
+                    {segments.map((seg) => (
+                      <button
+                        key={seg.id}
+                        type="button"
+                        onMouseEnter={() => setActiveSeg(seg.id)}
+                        onMouseLeave={() => setActiveSeg(null)}
+                        onClick={() => setActiveSeg((cur) => (cur === seg.id ? null : seg.id))}
+                        className={`inline-flex items-center gap-1.5 transition ${
+                          activeSeg === seg.id ? "text-white font-semibold" : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        {seg.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Routage 3 comptes Ankora */}
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3 tabular-nums">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+                    <p className="text-[10.5px] font-medium text-slate-400">1. Principal (Fixes)</p>
+                    <p className="mt-0.5 text-[16px] font-bold text-slate-200">
+                      {fmtEur(simCalc.fixed)}
+                    </p>
+                    <p className="text-[10px] text-slate-500">{simCalc.pctFixed} % protégés</p>
+                  </div>
+
+                  <div className="rounded-2xl border border-teal-400/30 bg-teal-500/10 p-3">
+                    <p className="text-[10.5px] font-semibold text-teal-300">2. Épargne & Lissage</p>
+                    <p className="mt-0.5 text-[16px] font-bold text-white">
+                      {fmtEur(simCalc.transferToSavings)}
+                    </p>
+                    <p className="text-[10px] text-teal-200/80">
+                      {fmtEur(simCalc.smoothed)} liss. + {fmtEur(simCalc.freeSavings)} libre
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3">
+                    <p className="text-[10.5px] font-semibold text-sky-300">3. Vie courante</p>
+                    <p className="mt-0.5 text-[16px] font-bold text-white">
+                      {fmtEur(simCalc.living)}
+                    </p>
+                    <p className="text-[10px] text-sky-200/80">
+                      Soit {fmtEur(simCalc.perDay)}/jour libre
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-4 sm:flex-row">
+                <p className="text-[11.5px] text-slate-400">
+                  Plancher vie courante de <strong className="text-white">600 €</strong> protégé
+                  automatiquement.
+                </p>
+                {!isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => openAuth("register")}
+                    className="apple-btn-primary inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold"
+                  >
+                    Créer mon plan gratuit <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 5 : CONFIANCE, VIE PRIVÉE & INDÉPENDANCE
+           ============================================================ */}
+        <section id="securite" className="space-y-6">
+          <div className="max-w-2xl">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
+              Sécurité & Indépendance
+            </p>
+            <h2 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">
+              Ton argent reste privé. Point final.
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: Ban,
+                title: "0 connexion bancaire",
+                desc: "Tu ne donnes jamais tes identifiants bancaires. Zéro agrégateur tiers, zéro risque de fuite PSD2.",
+                accent: "text-teal-300 bg-teal-500/12 border-teal-400/25",
+              },
+              {
+                icon: Lock,
+                title: "Chiffrement AES-256",
+                desc: "Tes numéros IBAN sont chiffrés au repos, ta session est chiffrée et ton espace est 100 % isolé.",
+                accent: "text-emerald-300 bg-emerald-500/12 border-emerald-400/25",
+              },
+              {
+                icon: Globe,
+                title: "Hébergé en UE · RGPD",
+                desc: "Tes données restent en Europe. Export complet en 1 clic ou suppression définitive quand tu veux.",
+                accent: "text-sky-300 bg-sky-500/12 border-sky-400/25",
+              },
+              {
+                icon: Wallet,
+                title: "Gratuit, sans pub",
+                desc: "Aucun crédit vendu, aucune publicité, aucun conseil financier déguisé. Un outil calme et honnête.",
+                accent: "text-amber-300 bg-amber-500/12 border-amber-400/25",
+              },
+            ].map((item) => (
+              <div key={item.title} className="ankora-bento-card p-5">
+                <span
+                  className={`inline-flex h-10 w-10 items-center justify-center rounded-2xl border ${item.accent}`}
+                >
+                  <item.icon className="h-5 w-5" />
+                </span>
+                <h3 className="mt-4 text-[16px] font-bold text-white">{item.title}</h3>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 6 : FAQ ACCORDÉON (SYNCHRONISÉE AVEC JSON-LD SEO)
+           ============================================================ */}
+        <section id="faq" className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
+              Questions fréquentes
+            </p>
+            <h2 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[32px]">
+              Des réponses directes, sans petits caractères.
+            </h2>
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-slate-400">
+              Tout ce qu&apos;il faut savoir avant d&apos;ouvrir ton espace personnel Ankora.
+            </p>
+          </div>
+
+          <div className="space-y-2.5 lg:col-span-8">
+            {LANDING_FAQ_ITEMS.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={item.q}
+                  className={`overflow-hidden rounded-[20px] border transition ${
+                    isOpen
+                      ? "border-teal-400/35 bg-[#121620]"
+                      : "border-white/10 bg-[#0e1118]/80 hover:border-white/20"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left text-[15px] font-semibold text-white"
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                        isOpen ? "rotate-180 text-teal-300" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="border-t border-white/8 px-5 py-4 text-[13.5px] leading-relaxed text-slate-300">
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 7 : CTA FINAL CINÉMATIQUE
+           ============================================================ */}
+        <section className="relative overflow-hidden rounded-[32px] border border-teal-400/30 bg-[linear-gradient(145deg,rgba(20,184,166,0.2)_0%,rgba(12,16,24,0.96)_52%,rgba(10,132,255,0.16)_100%)] p-8 text-center shadow-2xl sm:p-14">
+          <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1 text-[11.5px] font-semibold text-teal-200">
+            <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur
+          </div>
+          <h2 className="mx-auto mt-4 max-w-2xl text-[28px] font-extrabold leading-tight tracking-tight text-white sm:text-[42px]">
+            Reprends le contrôle sur ce qui est{" "}
+            <span className="ankora-title-gradient">déjà engagé.</span>
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-[14.5px] leading-relaxed text-slate-300">
+            Ouvre ton espace privé en 30 secondes. Gratuit, chiffré, sans publicité et sans jamais
+            connecter tes identifiants bancaires.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {isAuthenticated ? (
+              <Link
+                href="/"
+                className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-[14.5px] font-semibold"
+              >
+                <Smartphone className="h-4 w-4" /> Retourner dans mon espace
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openAuth("register")}
+                  className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-[14.5px] font-semibold"
+                >
+                  <UserPlus className="h-4 w-4" /> Créer mon compte gratuit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAuth("login")}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-6 py-3.5 text-[14px] font-semibold text-white transition hover:border-teal-400/50 hover:bg-white/[0.1]"
+                >
+                  <LogIn className="h-4 w-4 text-teal-300" /> Se connecter
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      </main>
+
+      {/* PIED DE PAGE LÉGAL */}
+      <footer className="border-t border-white/[0.08] bg-[#07090e]/80 py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-[12px] text-[var(--text-muted)] sm:flex-row sm:px-6">
+          <div className="flex items-center gap-2">
+            <Anchor className="h-4 w-4 text-teal-400" />
+            <span>Ankora · Gestion budgétaire personnelle (Belgique / UE) · 2026</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/confidentialite" className="transition hover:text-white">
+              Confidentialité & RGPD
+            </Link>
+            <Link href="/cookies" className="transition hover:text-white">
+              Politique de cookies
+            </Link>
+            <a href="#faq" className="transition hover:text-white">
+              Questions fréquentes
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      {/* MODALE CONNEXION / INSCRIPTION — Apple Liquid Glass */}
+      {authModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-md sm:items-center"
+          onClick={() => setAuthModal(null)}
+        >
+          <div
+            className="apple-sheet animate-sheet w-full max-w-md rounded-[28px] p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="apple-btn-primary flex h-9 w-9 items-center justify-center rounded-[12px]">
+                  <Anchor className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <h3 className="text-[18px] font-bold tracking-tight">
+                    {authModal === "login" ? "Connexion à Ankora" : "Créer mon espace privé"}
+                  </h3>
+                  <p className="text-[11.5px] text-[var(--text-secondary)]">
+                    {authModal === "login"
+                      ? "Accédez à vos comptes et opérations isolés"
+                      : "Espace 100 % vierge et privé · 0 carte requise"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModal(null)}
+                aria-label="Fermer"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="apple-segmented mt-4 grid grid-cols-2 text-[12.5px] font-semibold">
+              <button
+                type="button"
+                onClick={() => openAuth("login")}
+                className={`rounded-[12px] py-2 transition ${
+                  authModal === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                }`}
+              >
+                Se connecter
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuth("register")}
+                className={`rounded-[12px] py-2 transition ${
+                  authModal === "register"
+                    ? "apple-segmented-active"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                Créer un compte
+              </button>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="mt-4 space-y-3.5">
+              {authModal === "register" && (
+                <div className="space-y-1">
+                  <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                    Prénom ou nom d&apos;affichage
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Ex. Marie, Lucas..."
+                    className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Adresse e-mail
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="vous@exemple.be"
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Mot de passe
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPwd ? "text" : "password"}
+                    required
+                    minLength={authModal === "register" ? 8 : 1}
+                    autoComplete={authModal === "login" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      authModal === "register"
+                        ? "Min. 8 car., 1 majuscule, 1 chiffre"
+                        : "Votre mot de passe"
+                    }
+                    className="apple-input w-full px-3.5 py-2.5 pr-10 text-[14px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd((v) => !v)}
+                    aria-label="Afficher ou masquer le mot de passe"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                {/* Alerte espace accidentel (copier-coller) */}
+                {hasEdgeSpace && (
+                  <p className="flex items-center gap-1.5 rounded-[10px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--gold)]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Espace détecté au début ou à la fin — il sera ignoré automatiquement.
+                  </p>
+                )}
+
+                {/* Règles de sécurité en temps réel lors de l'inscription */}
+                {authModal === "register" && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px]">
+                    {[
+                      { ok: ruleLen, label: "8+ caractères" },
+                      { ok: ruleUpper, label: "1 majuscule" },
+                      { ok: ruleDigit, label: "1 chiffre" },
+                    ].map((r) => (
+                      <span
+                        key={r.label}
+                        className={`inline-flex items-center gap-1 font-medium transition ${
+                          r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {r.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {authError && (
+                <p className="rounded-[12px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--red)]">
+                  {authError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={authLoading || (authModal === "register" && !registerPasswordOk)}
+                className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
+              >
+                {authLoading
+                  ? "Connexion en cours..."
+                  : authModal === "login"
+                    ? "Ouvrir mon espace Ankora"
+                    : "Créer mon espace privé"}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </form>
+
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-[var(--text-muted)]">
+              <Lock className="h-3 w-3 text-teal-400" />
+              <span>
+                Connexion chiffrée · Données privées ·{" "}
+                <Link href="/confidentialite" className="underline hover:text-white">
+                  RGPD
+                </Link>
+              </span>
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

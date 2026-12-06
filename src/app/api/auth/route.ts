@@ -1,0 +1,307 @@
+import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { z } from "zod";
+import {
+  createSessionToken,
+  getSessionCookie,
+  hashPassword,
+  SESSION_COOKIE_NAME,
+  verifyPassword,
+} from "@/lib/auth";
+import { hashSessionToken } from "@/lib/crypto";
+import {
+  ensureFeatureTables,
+  getAuthenticatedUser,
+  getMemoryStore,
+  getPool,
+  isAdminEmail,
+  isDatabaseReady,
+  loadBootstrapData,
+  seedNewUserWorkspace,
+} from "@/lib/db";
+
+// Protection anti-brute-force (fenêtre glissante 15 min, max 12 essais par IP)
+const authAttempts = new Map<string, number[]>();
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAX_AUTH_ATTEMPTS = 12;
+
+function isRateLimited(request: Request): boolean {
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "local";
+  const now = Date.now();
+  const recent = (authAttempts.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= MAX_AUTH_ATTEMPTS) {
+    authAttempts.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  authAttempts.set(ip, recent);
+  return false;
+}
+
+function isSecureRequest(request: Request): boolean {
+  const proto = request.headers.get("x-forwarded-proto") || "";
+  return proto === "https" || request.url.startsWith("https://");
+}
+
+const StrongPasswordSchema = z
+  .string()
+  .min(8, "8 caractères minimum")
+  .regex(/[A-Z]/, "Ajoutez au moins une lettre majuscule")
+  .regex(/[0-9]/, "Ajoutez au moins un chiffre");
+
+const RegisterSchema = z.object({
+  action: z.literal("register"),
+  email: z.string().email("Adresse e-mail invalide"),
+  display_name: z.string().min(1).max(60),
+  password: StrongPasswordSchema,
+});
+
+const LoginSchema = z.object({
+  action: z.literal("login"),
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+const LogoutSchema = z.object({
+  action: z.literal("logout"),
+});
+
+const UpdateProfileSchema = z.object({
+  action: z.literal("update_profile"),
+  display_name: z.string().min(1).max(60).optional(),
+  email: z.string().email().optional(),
+  passkey_enabled: z.boolean().optional(),
+  mfa_enabled: z.boolean().optional(),
+  enabled_modules: z
+    .object({
+      taxes: z.boolean(),
+      commitments: z.boolean(),
+      lissage: z.boolean(),
+      csvImport: z.boolean(),
+    })
+    .optional(),
+});
+
+const ChangePasswordSchema = z.object({
+  action: z.literal("change_password"),
+  current_password: z.string().min(1),
+  new_password: StrongPasswordSchema,
+});
+
+export async function POST(request: Request) {
+  try {
+    const raw = await request.json();
+
+    if (raw.action === "logout") {
+      LogoutSchema.parse(raw);
+      const token = await getSessionCookie();
+      if (token && (await isDatabaseReady())) {
+        await getPool().query("DELETE FROM user_sessions WHERE token = $1 OR token = $2", [
+          hashSessionToken(token),
+          token,
+        ]);
+      }
+      const res = NextResponse.json({ ok: true });
+      res.cookies.set(SESSION_COOKIE_NAME, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        maxAge: 0,
+      });
+      return res;
+    }
+
+    if (raw.action === "register") {
+      if (isRateLimited(request)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+          { status: 429 }
+        );
+      }
+      const body = RegisterSchema.parse(raw);
+      const email = body.email.trim().toLowerCase();
+      const pwHash = hashPassword(body.password);
+      const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
+      const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
+
+      let newUserId: string | undefined;
+      if (await isDatabaseReady()) {
+        await ensureFeatureTables();
+        const pool = getPool();
+        const existing = await pool.query("SELECT id FROM users WHERE LOWER(email) = $1", [email]);
+        if (existing.rows.length > 0) {
+          return NextResponse.json(
+            { error: "Un compte existe déjà avec cet e-mail." },
+            { status: 409 }
+          );
+        }
+        const inserted = await pool.query(
+          `INSERT INTO users (email, display_name, password_hash, is_admin)
+           VALUES ($1, $2, $3, $4) RETURNING id`,
+          [email, body.display_name.trim(), pwHash, isAdminEmail(email)]
+        );
+        newUserId = inserted.rows[0].id as string;
+
+        // Créer son propre espace vierge (0 donnée d'un autre compte)
+        await seedNewUserWorkspace(newUserId);
+
+        await pool.query(
+          `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
+          [tokenHash, newUserId, expires]
+        );
+      } else {
+        const store = getMemoryStore();
+        store.user = {
+          id: randomUUID(),
+          email,
+          display_name: body.display_name.trim(),
+          is_admin: isAdminEmail(email),
+          passkey_enabled: false,
+          mfa_enabled: false,
+          enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
+        };
+      }
+
+      const data = await loadBootstrapData(newUserId);
+      const res = NextResponse.json(data);
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        expires,
+      });
+      return res;
+    }
+
+    if (raw.action === "login") {
+      if (isRateLimited(request)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives de connexion. Réessayez dans quelques minutes." },
+          { status: 429 }
+        );
+      }
+      const body = LoginSchema.parse(raw);
+      const email = body.email.trim().toLowerCase();
+      const token = createSessionToken();
+      const tokenHash = hashSessionToken(token);
+      const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
+
+      let loggedUserId: string | undefined;
+      if (await isDatabaseReady()) {
+        await ensureFeatureTables();
+        const pool = getPool();
+        const uRes = await pool.query(
+          "SELECT id, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
+          [email]
+        );
+        const userRow = uRes.rows[0];
+        const passwordValid =
+          Boolean(userRow) &&
+          (verifyPassword(body.password, userRow.password_hash) ||
+            (body.password !== body.password.trim() &&
+              verifyPassword(body.password.trim(), userRow.password_hash)));
+        if (!passwordValid) {
+          return NextResponse.json({ error: "Identifiants incorrects." }, { status: 401 });
+        }
+        loggedUserId = userRow.id as string;
+        await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
+        await pool.query(
+          `INSERT INTO user_sessions (token, user_id, expires_at) VALUES ($1, $2, $3)`,
+          [tokenHash, loggedUserId, expires]
+        );
+      } else {
+        const store = getMemoryStore();
+        if (store.user) {
+          store.user.email = email;
+          store.user.is_admin = isAdminEmail(email);
+        }
+      }
+
+      const data = await loadBootstrapData(loggedUserId);
+      const res = NextResponse.json(data);
+      res.cookies.set(SESSION_COOKIE_NAME, token, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        expires,
+      });
+      return res;
+    }
+
+    if (raw.action === "update_profile") {
+      const body = UpdateProfileSchema.parse(raw);
+      if (await isDatabaseReady()) {
+        const currentUser = await getAuthenticatedUser();
+        if (!currentUser) {
+          return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+        }
+        const pool = getPool();
+        await pool.query(
+          `UPDATE users
+           SET display_name = COALESCE($1, display_name),
+               email = COALESCE($2, email),
+               passkey_enabled = COALESCE($3, passkey_enabled),
+               mfa_enabled = COALESCE($4, mfa_enabled),
+               enabled_modules = COALESCE($5::jsonb, enabled_modules)
+           WHERE id = $6`,
+          [
+            body.display_name ?? null,
+            body.email ? body.email.trim().toLowerCase() : null,
+            body.passkey_enabled ?? null,
+            body.mfa_enabled ?? null,
+            body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
+            currentUser.id,
+          ]
+        );
+        return NextResponse.json(await loadBootstrapData(currentUser.id));
+      } else {
+        const store = getMemoryStore();
+        if (store.user) {
+          if (body.display_name !== undefined) store.user.display_name = body.display_name;
+          if (body.email !== undefined) store.user.email = body.email;
+          if (body.passkey_enabled !== undefined) store.user.passkey_enabled = body.passkey_enabled;
+          if (body.mfa_enabled !== undefined) store.user.mfa_enabled = body.mfa_enabled;
+          if (body.enabled_modules !== undefined) store.user.enabled_modules = body.enabled_modules;
+        }
+        return NextResponse.json(await loadBootstrapData());
+      }
+    }
+
+    if (raw.action === "change_password") {
+      const body = ChangePasswordSchema.parse(raw);
+      if (await isDatabaseReady()) {
+        const currentUser = await getAuthenticatedUser();
+        if (!currentUser) {
+          return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+        }
+        const pool = getPool();
+        const uRes = await pool.query("SELECT password_hash FROM users WHERE id = $1", [
+          currentUser.id,
+        ]);
+        const row = uRes.rows[0];
+        if (!row || !verifyPassword(body.current_password, row.password_hash)) {
+          return NextResponse.json({ error: "Mot de passe actuel incorrect." }, { status: 401 });
+        }
+        await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+          hashPassword(body.new_password),
+          currentUser.id,
+        ]);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Erreur d'authentification" },
+      { status: 400 }
+    );
+  }
+}

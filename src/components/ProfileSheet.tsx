@@ -1,0 +1,1544 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  ShieldCheck,
+  Fingerprint,
+  KeyRound,
+  Moon,
+  Sun,
+  Database,
+  LogOut,
+  UserPlus,
+  LogIn,
+  Sliders,
+  CheckCircle2,
+  Wallet,
+  Plus,
+  Pencil,
+  Trash2,
+  PiggyBank,
+  HelpCircle,
+  Download,
+  FileText,
+  ChevronRight,
+  Sparkles,
+  Cookie,
+  Globe,
+  MessageSquarePlus,
+  Copy,
+  Send,
+} from "lucide-react";
+import Link from "next/link";
+import { BottomSheet } from "./BottomSheet";
+import { AppleSelect } from "./AppleSelect";
+import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
+import { BankLogo } from "./BankLogos";
+import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
+import {
+  computeMonthlySummary,
+  computeRecommendedSavings,
+  DEFAULT_LIVING_FLOOR,
+  formatEur,
+  getLocalIsoDate,
+  round2,
+} from "@/lib/budget";
+import type {
+  AccountRole,
+  BootstrapPayload,
+  CardNetwork,
+  CardTier,
+  FeedbackKind,
+  FeedbackStatus,
+  SavingsMode,
+  ThemeMode,
+  UserFeedbackItem,
+} from "@/lib/types";
+
+interface ProfileSheetProps {
+  open: boolean;
+  initialSubTab?: "profile" | "accounts" | "app" | "security" | "feedback";
+  currentScreenLabel?: string;
+  onClose: () => void;
+  onOpenGuide?: () => void;
+  data: BootstrapPayload;
+  onUpdateSettings: (patch: {
+    app_name?: string;
+    theme?: ThemeMode;
+    savings_target_mode?: SavingsMode;
+    savings_target_amount?: number;
+    savings_target_percent?: number;
+    living_floor_amount?: number;
+  }) => Promise<void>;
+  onUpdateProfile: (patch: {
+    display_name?: string;
+    email?: string;
+    passkey_enabled?: boolean;
+    mfa_enabled?: boolean;
+    enabled_modules?: {
+      taxes: boolean;
+      commitments: boolean;
+      lissage: boolean;
+      csvImport: boolean;
+    };
+  }) => Promise<void>;
+  onAuthAction: (payload: {
+    action: "register" | "login" | "logout";
+    email?: string;
+    display_name?: string;
+    password?: string;
+  }) => Promise<{ error?: string }>;
+  onCreateAccount: (payload: {
+    name: string;
+    role: AccountRole;
+    institution: string;
+    balance: number;
+    color: string;
+    card_network?: CardNetwork;
+    card_tier?: CardTier;
+    iban?: string;
+    card_last4?: string;
+  }) => Promise<void>;
+  onUpdateAccount: (payload: {
+    id: string;
+    name?: string;
+    role?: AccountRole;
+    institution?: string;
+    balance?: number;
+    color?: string;
+    card_network?: CardNetwork;
+    card_tier?: CardTier;
+    iban?: string;
+    card_last4?: string;
+  }) => Promise<void>;
+  onDeleteAccount: (id: string) => Promise<void>;
+  onCreateFeedback?: (payload: {
+    kind: FeedbackKind;
+    title: string;
+    description: string;
+    page_context: string;
+    user_email: string;
+  }) => Promise<void>;
+  onUpdateFeedback?: (payload: {
+    id: string;
+    status?: FeedbackStatus;
+    admin_reply?: string;
+  }) => Promise<void>;
+  onDeleteFeedback?: (id: string) => Promise<void>;
+}
+
+function AppleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-white/10 transition-colors duration-200 ${
+        checked ? "bg-[var(--brand)]" : "bg-[var(--bg-control-strong)]"
+      }`}
+    >
+      <span
+        className={`inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow-md transition-transform duration-200 ${
+          checked ? "translate-x-[22px]" : "translate-x-[3px]"
+        }`}
+      />
+    </button>
+  );
+}
+
+const ROLE_LABELS: Record<AccountRole, string> = {
+  main: "Principal (rentrées & factures)",
+  savings: "Épargne & provisions lissées",
+  daily: "Vie courante (Revolut)",
+  other: "Compte secondaire",
+};
+
+export function ProfileSheet({
+  open,
+  initialSubTab = "profile",
+  currentScreenLabel = "Accueil",
+  onClose,
+  onOpenGuide,
+  data,
+  onUpdateSettings,
+  onUpdateProfile,
+  onAuthAction,
+  onCreateAccount,
+  onUpdateAccount,
+  onDeleteAccount,
+  onCreateFeedback,
+  onUpdateFeedback,
+  onDeleteFeedback,
+}: ProfileSheetProps) {
+  const [subTab, setSubTab] = useState<"profile" | "accounts" | "app" | "security" | "feedback">(
+    initialSubTab
+  );
+
+  // Formulaire Retours & Support (Bugs, Cohérence UI, Suggestions)
+  const [fbKind, setFbKind] = useState<FeedbackKind>("bug");
+  const [fbTitle, setFbTitle] = useState("");
+  const [fbDesc, setFbDesc] = useState("");
+  const [fbContext, setFbContext] = useState(currentScreenLabel);
+  const [sendingFb, setSendingFb] = useState(false);
+  const [replyDraftById, setReplyDraftById] = useState<Record<string, string>>({});
+  const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
+
+  // Profil
+  const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
+  const [email, setEmail] = useState(data.user?.email ?? "thierry@ankora.be");
+
+  // Ajout / Édition rapide de compte depuis le profil
+  const [editingAccId, setEditingAccId] = useState<string | null>(null);
+  const [newAccName, setNewAccName] = useState("");
+  const [newAccRole, setNewAccRole] = useState<AccountRole>("other");
+  const [newAccBank, setNewAccBank] = useState("");
+  const [newAccBalance, setNewAccBalance] = useState("0");
+  const [newAccColor, setNewAccColor] = useState("#C8102E");
+  const [newAccNetwork, setNewAccNetwork] = useState<CardNetwork>("bancontact");
+  const [newAccTier, setNewAccTier] = useState<CardTier>("classic");
+  const [newAccIban, setNewAccIban] = useState("");
+  const [newAccLast4, setNewAccLast4] = useState("");
+
+  // App settings & simulateur d'épargne
+  const [appName, setAppName] = useState(data.settings.app_name);
+  const [savingsMode, setSavingsMode] = useState<SavingsMode>(
+    data.settings.savings_target_mode
+  );
+  const [savingsAmount, setSavingsAmount] = useState(data.settings.savings_target_amount);
+  const [savingsPercent, setSavingsPercent] = useState(data.settings.savings_target_percent);
+  const [livingFloor, setLivingFloor] = useState(
+    Number.isFinite(data.settings.living_floor_amount)
+      ? data.settings.living_floor_amount
+      : DEFAULT_LIVING_FLOOR
+  );
+
+  // Resynchroniser l'onglet actif et les valeurs quand la fenêtre s'ouvre ou que les données changent
+  useEffect(() => {
+    if (open) {
+      setSubTab(initialSubTab);
+      setFbContext(currentScreenLabel);
+      setDisplayName(data.user?.display_name ?? "Thierry");
+      setEmail(data.user?.email ?? "thierry@ankora.be");
+      setAppName(data.settings.app_name);
+      setSavingsMode(data.settings.savings_target_mode);
+      setSavingsAmount(data.settings.savings_target_amount);
+      setSavingsPercent(data.settings.savings_target_percent);
+      setLivingFloor(
+        Number.isFinite(data.settings.living_floor_amount)
+          ? data.settings.living_floor_amount
+          : DEFAULT_LIVING_FLOOR
+      );
+    }
+  }, [open, initialSubTab, data.user, data.settings]);
+
+  // Auth form
+  const [authMode, setAuthMode] = useState<"login" | "register">("register");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  const summary = useMemo(
+    () =>
+      computeMonthlySummary(
+        data.settings,
+        data.accounts,
+        data.recurringItems,
+        data.commitments
+      ),
+    [data]
+  );
+
+  // Simulation en direct de l'objectif d'épargne
+  const savingsPreview = useMemo(() => {
+    const maxSafe = Math.max(0, summary.availableAfterCommitted);
+    const effective = computeRecommendedSavings(
+      {
+        savings_target_mode: savingsMode,
+        savings_target_amount: savingsAmount,
+        savings_target_percent: savingsPercent,
+        living_floor_amount: livingFloor,
+      },
+      summary.monthlyIncome,
+      summary.availableAfterCommitted,
+      summary.proactiveBufferAmount
+    );
+    const planned =
+      savingsMode === "smart"
+        ? effective
+        : savingsMode === "percent"
+          ? round2((summary.monthlyIncome * savingsPercent) / 100)
+          : round2(savingsAmount);
+    const livingLeft = round2(Math.max(0, maxSafe - effective));
+    const rate = summary.monthlyIncome > 0 ? round2((effective / summary.monthlyIncome) * 100) : 0;
+    return {
+      maxSafe,
+      planned,
+      effective,
+      annualProjection: round2(effective * 12),
+      livingLeft,
+      rate,
+      exceedsBudget: savingsMode !== "smart" && planned > maxSafe,
+    };
+  }, [summary, savingsMode, savingsAmount, savingsPercent, livingFloor]);
+
+  const handleExportRgpdJson = () => {
+    const safeExport = {
+      exported_at: new Date().toISOString(),
+      app: data.settings.app_name,
+      user: data.user,
+      settings: data.settings,
+      accounts: data.accounts,
+      recurring_items: data.recurringItems,
+      commitments: data.commitments,
+      transactions: data.transactions,
+    };
+    const blob = new Blob([JSON.stringify(safeExport, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Ankora_Export_RGPD_${getLocalIsoDate()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashSaved("Export RGPD téléchargé (JSON)");
+  };
+
+  const formatFeedbackForAi = (items: UserFeedbackItem[]) => {
+    const kindLabels: Record<FeedbackKind, string> = {
+      bug: "Bug",
+      suggestion: "Suggestion",
+      coherence: "Cohérence UI",
+      question: "Question",
+    };
+    const statusLabels: Record<FeedbackStatus, string> = {
+      open: "Reçu",
+      in_progress: "En cours",
+      resolved: "Résolu",
+    };
+    return items
+      .map(
+        (f, i) =>
+          `### ${i + 1}. [${kindLabels[f.kind]}] ${f.title}\n` +
+          `- **Statut** : ${statusLabels[f.status]}\n` +
+          `- **Écran** : ${f.page_context || "Non précisé"}\n` +
+          `- **Auteur** : ${f.user_email || "Utilisateur"}\n` +
+          `- **Date** : ${f.created_at ? f.created_at.slice(0, 16).replace("T", " ") : "—"}\n` +
+          `- **Détail** : ${f.description || "(sans description)"}` +
+          (f.admin_reply ? `\n- **Réponse admin** : ${f.admin_reply}` : "")
+      )
+      .join("\n\n");
+  };
+
+  const handleCopyFeedback = async (items: UserFeedbackItem[]) => {
+    if (items.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(formatFeedbackForAi(items));
+      flashSaved(
+        items.length === 1
+          ? "Retour copié (prêt à coller dans le chat)"
+          : `${items.length} retours copiés en Markdown`
+      );
+    } catch {
+      flashSaved("Impossible d'accéder au presse-papiers");
+    }
+  };
+
+  const handleSubmitFeedback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateFeedback || !fbTitle.trim()) return;
+    setSendingFb(true);
+    try {
+      await onCreateFeedback({
+        kind: fbKind,
+        title: fbTitle.trim(),
+        description: fbDesc.trim(),
+        page_context: fbContext.trim() || currentScreenLabel,
+        user_email: data.user?.email ?? "",
+      });
+      setFbTitle("");
+      setFbDesc("");
+      flashSaved("Retour enregistré et notification ajoutée !");
+    } finally {
+      setSendingFb(false);
+    }
+  };
+
+  const initials = (data.user?.display_name ?? "AN")
+    .split(" ")
+    .map((s) => s[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  const flashSaved = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2200);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onUpdateProfile({ display_name: displayName.trim(), email: email.trim() });
+    flashSaved("Profil mis à jour");
+  };
+
+  const handleAddAccountFromProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const bal = Number(newAccBalance.replace(",", "."));
+    if (!newAccName.trim() || !Number.isFinite(bal)) return;
+    const cleanIban = newAccIban.replace(/\s+/g, "").toUpperCase();
+    const cleanLast4 = newAccLast4.replace(/\D/g, "").slice(-4);
+    if (editingAccId) {
+      await onUpdateAccount({
+        id: editingAccId,
+        name: newAccName.trim(),
+        role: newAccRole,
+        institution: newAccBank.trim(),
+        balance: bal,
+        color: newAccColor,
+        card_network: newAccNetwork,
+        card_tier: newAccTier,
+        iban: cleanIban,
+        card_last4: cleanLast4,
+      });
+      setEditingAccId(null);
+      flashSaved("Compte, carte et IBAN mis à jour");
+    } else {
+      await onCreateAccount({
+        name: newAccName.trim(),
+        role: newAccRole,
+        institution: newAccBank.trim(),
+        balance: bal,
+        color: newAccColor,
+        card_network: newAccNetwork,
+        card_tier: newAccTier,
+        iban: cleanIban,
+        card_last4: cleanLast4,
+      });
+      flashSaved("Compte ajouté à votre profil");
+    }
+    setNewAccName("");
+    setNewAccBank("");
+    setNewAccBalance("0");
+    setNewAccIban("");
+    setNewAccLast4("");
+  };
+
+  const handleSaveApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onUpdateSettings({
+      app_name: appName.trim() || "Ankora",
+      savings_target_mode: savingsMode,
+      savings_target_amount: savingsAmount,
+      savings_target_percent: savingsPercent,
+      living_floor_amount: livingFloor,
+    });
+    flashSaved("Préférences & stratégie d'épargne enregistrées");
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthMsg(null);
+    const res = await onAuthAction({
+      action: authMode,
+      email: authEmail,
+      display_name: authName || "Utilisateur",
+      password: authPassword,
+    });
+    if (res.error) {
+      setAuthError(res.error);
+    } else {
+      setAuthMsg(authMode === "register" ? "Compte créé et connecté !" : "Connexion réussie !");
+      setAuthPassword("");
+    }
+  };
+
+  const modules = data.user?.enabled_modules ?? {
+    taxes: true,
+    commitments: true,
+    lissage: true,
+    csvImport: true,
+  };
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Profil & Réglages"
+      subtitle="Compte, banques, objectif d'épargne et sécurité"
+    >
+      <div className="space-y-4">
+        {/* Carte identité Apple ID Liquid Glass */}
+        <div className="apple-hero flex items-center gap-3.5 p-4">
+          <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[17px] font-bold text-white shadow-lg shadow-teal-950/50">
+            {initials}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[17px] font-bold tracking-tight">
+              {data.user?.display_name ?? "Profil local"}
+            </p>
+            <p className="truncate text-[13px] text-[var(--text-secondary)]">
+              {data.user?.email ?? "Non connecté"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await onAuthAction({ action: "logout" });
+            }}
+            title="Se déconnecter de cet espace"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--red)] transition hover:brightness-110 active:scale-95"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Déconnexion
+          </button>
+        </div>
+
+        {/* Navigation interne haute lisibilité (5 onglets) */}
+        <div className="apple-segmented grid grid-cols-5 text-[10.5px] font-semibold sm:text-[11.5px]">
+          {(
+            [
+              { id: "profile", label: "Profil" },
+              { id: "accounts", label: "Comptes" },
+              { id: "app", label: "Épargne" },
+              { id: "security", label: "Sécurité" },
+              { id: "feedback", label: "Retours" },
+            ] as const
+          ).map((t) => {
+            const openFbCount = (data.feedbackItems ?? []).filter((f) => f.status !== "resolved").length;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSubTab(t.id)}
+                className={`relative rounded-[12px] py-2 transition ${
+                  subTab === t.id
+                    ? "apple-segmented-active"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {t.label}
+                {t.id === "feedback" && openFbCount > 0 && (
+                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[9.5px] font-bold text-slate-950">
+                    {openFbCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {savedNotice && (
+          <div className="animate-sheet flex items-center gap-2 rounded-[14px] border border-[var(--green)]/30 bg-[var(--green-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--green)]">
+            <CheckCircle2 className="h-4 w-4" /> {savedNotice}
+          </div>
+        )}
+
+        {subTab === "profile" && (
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="apple-card space-y-3 p-4">
+              <div className="space-y-1">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Prénom ou nom affiché
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Adresse e-mail
+                </label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+              </div>
+            </div>
+
+            {/* Apparence + Modules personnalisables */}
+            <div className="apple-card flex items-center justify-between px-4 py-3.5">
+              <div>
+                <p className="text-[14px] font-semibold">Apparence de l&apos;interface</p>
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {data.settings.theme === "dark" ? "Thème sombre Apple Glass" : "Thème clair Apple"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    theme: data.settings.theme === "dark" ? "light" : "dark",
+                  })
+                }
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)]"
+              >
+                {data.settings.theme === "dark" ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-[var(--gold)]" /> Mode clair
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Mode sombre
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="apple-card p-4">
+              <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold">
+                <Sliders className="h-4 w-4 text-[var(--brand-strong)]" />
+                Fonctionnalités actives
+              </div>
+              <div className="space-y-3 text-[13px]">
+                {(
+                  [
+                    { key: "lissage", label: "Lissage des factures annuelles" },
+                    { key: "commitments", label: "Engagements modulables (SPF)" },
+                    { key: "taxes", label: "Espace Impôts (Tax-on-web)" },
+                    { key: "csvImport", label: "Import de relevés CSV" },
+                  ] as const
+                ).map((m) => (
+                  <div key={m.key} className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-secondary)]">{m.label}</span>
+                    <AppleSwitch
+                      checked={modules[m.key]}
+                      label={m.label}
+                      onChange={async (next) => {
+                        await onUpdateProfile({
+                          enabled_modules: { ...modules, [m.key]: next },
+                        });
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
+            >
+              Enregistrer le profil
+            </button>
+          </form>
+        )}
+
+        {subTab === "accounts" && (
+          <div className="space-y-4">
+            <div className="apple-card p-4">
+              <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold">
+                <Wallet className="h-4 w-4 text-[var(--brand-strong)]" />
+                Mes comptes configurés ({data.accounts.length})
+              </div>
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {data.accounts.map((acc) => (
+                  <div key={acc.id} className="flex items-center justify-between gap-2 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <BankLogo
+                        institution={acc.institution}
+                        name={acc.name}
+                        role={acc.role}
+                        color={acc.color}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-semibold">{acc.name}</p>
+                        <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                          {ROLE_LABELS[acc.role]}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[13px] font-bold tabular-nums">
+                        {formatEur(acc.balance)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAccId(acc.id);
+                          setNewAccName(acc.name);
+                          setNewAccRole(acc.role);
+                          setNewAccBank(acc.institution);
+                          setNewAccBalance(String(acc.balance));
+                          setNewAccColor(acc.color);
+                          setNewAccNetwork(acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact"));
+                          setNewAccTier(acc.card_tier ?? "classic");
+                          setNewAccIban(acc.iban ?? "");
+                          setNewAccLast4(acc.card_last4 ?? "");
+                        }}
+                        aria-label="Modifier ce compte et son solde"
+                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAccount(acc.id)}
+                        aria-label="Supprimer ce compte"
+                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <form onSubmit={handleAddAccountFromProfile} className="apple-card space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold">
+                  {editingAccId ? `Modifier « ${newAccName || "ce compte"} »` : "Ajouter un compte bancaire"}
+                </p>
+                {editingAccId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAccId(null);
+                      setNewAccName("");
+                      setNewAccBank("");
+                      setNewAccBalance("0");
+                      setNewAccIban("");
+                      setNewAccLast4("");
+                    }}
+                    className="text-[11px] font-semibold text-[var(--text-secondary)] underline"
+                  >
+                    Annuler l&apos;édition
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Ex. Belfius Joint, Compte Projets..."
+                value={newAccName}
+                onChange={(e) => setNewAccName(e.target.value)}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+              <AppleSelect
+                value={newAccRole}
+                onChange={(v) => setNewAccRole(v as AccountRole)}
+                options={[
+                  { value: "main", label: "Compte principal", hint: "Rentrées & factures" },
+                  { value: "savings", label: "Compte épargne", hint: "Provisions lissées & épargne" },
+                  { value: "daily", label: "Vie courante (Revolut)", hint: "Reste à vivre" },
+                  { value: "other", label: "Autre compte", hint: "Réserve ou projets" },
+                ]}
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  placeholder="Banque (ex. Belfius)"
+                  value={newAccBank}
+                  onChange={(e) => setNewAccBank(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Solde (€)"
+                  value={newAccBalance}
+                  onChange={(e) => setNewAccBalance(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <AppleSelect
+                value={newAccNetwork}
+                onChange={(v) => setNewAccNetwork(v as CardNetwork)}
+                options={CARD_NETWORK_OPTIONS}
+              />
+              <div className="grid grid-cols-5 gap-1.5">
+                {CARD_TIER_OPTIONS.map((tier) => (
+                  <button
+                    key={tier.value}
+                    type="button"
+                    onClick={() => setNewAccTier(tier.value)}
+                    className={`flex flex-col items-center gap-1 rounded-[10px] border p-1.5 text-center transition ${
+                      newAccTier === tier.value
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                    }`}
+                  >
+                    <span
+                      className="h-4 w-full rounded-[5px] border border-white/20"
+                      style={{
+                        background:
+                          tier.value === "classic"
+                            ? `linear-gradient(135deg, ${newAccColor}, #0f172a)`
+                            : tier.swatch,
+                      }}
+                    />
+                    <span className="text-[9px] font-semibold leading-tight">{tier.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="IBAN (BE68 ...)"
+                  value={newAccIban}
+                  onChange={(e) => setNewAccIban(e.target.value.toUpperCase())}
+                  className="apple-input col-span-2 px-3.5 py-2.5 font-mono text-[13px] uppercase"
+                />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="4 chiff."
+                  value={newAccLast4}
+                  onChange={(e) => setNewAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className="apple-input px-3 py-2.5 font-mono text-[13px]"
+                />
+              </div>
+              <BankColorPicker
+                color={newAccColor}
+                onChangeColor={setNewAccColor}
+                detectedBank={detectBankPreset(`${newAccBank} ${newAccName}`)}
+                onSelectBankPreset={(bank) => {
+                  if (!newAccBank.trim()) setNewAccBank(bank.name);
+                }}
+              />
+              <button
+                type="submit"
+                className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
+              >
+                {editingAccId ? (
+                  "Enregistrer les modifications"
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 stroke-[2.5]" /> Ajouter ce compte
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {subTab === "app" && (
+          <form onSubmit={handleSaveApp} className="space-y-4">
+            {/* Simulateur interactif d'objectif d'épargne libre */}
+            <div className="apple-card space-y-3.5 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--green-soft)] text-[var(--green)]">
+                    <PiggyBank className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-[14px] font-semibold">Stratégie d&apos;épargne libre</p>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Hors provisions lissées (taxes & factures annuelles)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="apple-segmented grid grid-cols-3 text-[11px] font-semibold sm:text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => setSavingsMode("smart")}
+                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 transition ${
+                    savingsMode === "smart" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" /> Intelligent
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavingsMode("fixed")}
+                  className={`rounded-[11px] py-1.5 transition ${
+                    savingsMode === "fixed" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Fixe (€)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSavingsMode("percent")}
+                  className={`rounded-[11px] py-1.5 transition ${
+                    savingsMode === "percent" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  % rentrées
+                </button>
+              </div>
+
+              {/* Raccourcis adaptés au mode choisi (zéro doublon € vs %) */}
+              {savingsMode === "smart" ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-[14px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/50 p-3 text-[12px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--brand-strong)]">
+                        Montant conseillé ce mois-ci
+                      </span>
+                      <strong className="text-[16px] tabular-nums text-[var(--green)]">
+                        {formatEur(savingsPreview.effective)}
+                      </strong>
+                    </div>
+                    <p className="mt-1 text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                      Ankora recommande 20 % de votre disponible après charges (
+                      {formatEur(summary.availableAfterCommitted)}) et anticipe les mois plus
+                      chargés, sans jamais toucher à votre plancher de vie courante.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[12px] tabular-nums">
+                      <span className="text-[var(--text-secondary)]">
+                        Plancher reste à vivre protégé
+                      </span>
+                      <strong className="text-[14px] text-[var(--text-primary)]">
+                        {formatEur(livingFloor)}
+                      </strong>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-[11.5px] font-semibold">
+                      {[450, 600, 750].map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setLivingFloor(val)}
+                          className={`rounded-[11px] border py-1.5 tabular-nums transition active:scale-95 ${
+                            livingFloor === val
+                              ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                              : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                          }`}
+                        >
+                          Min. {val} €
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="range"
+                      min={250}
+                      max={1500}
+                      step={25}
+                      value={livingFloor}
+                      onChange={(e) => setLivingFloor(Number(e.target.value))}
+                      className="w-full accent-teal-500"
+                    />
+                  </div>
+                </div>
+              ) : savingsMode === "fixed" ? (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
+                    {[150, 250, 400].map((val) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setSavingsAmount(val)}
+                        className={`rounded-[11px] border py-2 tabular-nums transition active:scale-95 ${
+                          savingsAmount === val
+                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {val} € / mois
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[13px] tabular-nums">
+                    <span className="text-[var(--text-secondary)]">Montant libre par mois</span>
+                    <strong className="text-[16px] text-[var(--green)]">
+                      {formatEur(savingsAmount)}
+                    </strong>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(500, Math.round(savingsPreview.maxSafe))}
+                    step={10}
+                    value={savingsAmount}
+                    onChange={(e) => setSavingsAmount(Number(e.target.value))}
+                    className="w-full accent-teal-500"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+                    {[
+                      { label: "5 % · Prudent", pct: 5 },
+                      { label: "10 % · Équilibré", pct: 10 },
+                      { label: "15 % · Ambitieux", pct: 15 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.pct}
+                        type="button"
+                        onClick={() => setSavingsPercent(preset.pct)}
+                        className={`rounded-[11px] border py-2 transition active:scale-95 ${
+                          savingsPercent === preset.pct
+                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[13px] tabular-nums">
+                    <span className="text-[var(--text-secondary)]">Pourcentage des rentrées</span>
+                    <strong className="text-[16px] text-[var(--green)]">{savingsPercent} %</strong>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={40}
+                    step={1}
+                    value={savingsPercent}
+                    onChange={(e) => setSavingsPercent(Number(e.target.value))}
+                    className="w-full accent-teal-500"
+                  />
+                </div>
+              )}
+
+              {/* Impact en direct sur l'année et sur Revolut */}
+              <div className="grid grid-cols-2 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3 text-[12px] tabular-nums">
+                <div>
+                  <p className="text-[var(--text-secondary)]">Épargne sur 1 an</p>
+                  <p className="mt-0.5 text-[15px] font-bold text-[var(--green)]">
+                    +{formatEur(savingsPreview.annualProjection)}
+                  </p>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    Soit {savingsPreview.rate} % de vos rentrées
+                  </p>
+                </div>
+                <div className="border-l border-[var(--border-subtle)] pl-3">
+                  <p className="text-[var(--text-secondary)]">Reste à vivre (Revolut)</p>
+                  <p className="mt-0.5 text-[15px] font-bold text-[var(--blue)]">
+                    {formatEur(savingsPreview.livingLeft)}
+                  </p>
+                  <p className="text-[10px] text-[var(--text-muted)]">
+                    {savingsPreview.exceedsBudget
+                      ? "Plafonné à votre disponible"
+                      : "Équilibre sain"}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Nom de l'application + Statut base */}
+            <div className="apple-card space-y-3 p-4">
+              <div className="space-y-1">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                  Nom de l&apos;application (modifiable à tout moment)
+                </label>
+                <input
+                  type="text"
+                  value={appName}
+                  onChange={(e) => setAppName(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px] font-semibold"
+                />
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-[14px] bg-[var(--bg-control)] p-3 text-[12px] text-[var(--text-secondary)]">
+                <Database className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
+                <div>
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Stockage :{" "}
+                    {data.storageMode === "postgres" ? "PostgreSQL Docker actif" : "Mode mémoire"}
+                  </p>
+                  <p className="mt-0.5">
+                    Prêt pour Supabase : remplacez simplement <code>DATABASE_URL</code> lors de la
+                    mise en ligne.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
+            >
+              Enregistrer mes préférences
+            </button>
+          </form>
+        )}
+
+        {subTab === "security" && (
+          <div className="space-y-4">
+            <div className="apple-card space-y-3 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                    <Fingerprint className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+                      Clé d&apos;accès (Passkey)
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                        Supabase
+                      </span>
+                    </p>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      Préférence prête pour Face ID / Touch ID en production
+                    </p>
+                  </div>
+                </div>
+                <AppleSwitch
+                  checked={Boolean(data.user?.passkey_enabled)}
+                  label="Activer clé d'accès"
+                  onChange={(next) => onUpdateProfile({ passkey_enabled: next })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[var(--green-soft)] text-[var(--green)]">
+                    <ShieldCheck className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+                      Double authentification (2FA)
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                        Supabase
+                      </span>
+                    </p>
+                    <p className="text-[12px] text-[var(--text-secondary)]">
+                      Préférence prête pour l&apos;activation TOTP en production
+                    </p>
+                  </div>
+                </div>
+                <AppleSwitch
+                  checked={Boolean(data.user?.mfa_enabled)}
+                  label="Activer double authentification"
+                  onChange={(next) => onUpdateProfile({ mfa_enabled: next })}
+                />
+              </div>
+            </div>
+
+            <form onSubmit={handleAuthSubmit} className="apple-card space-y-3 p-4">
+              <div className="apple-segmented grid grid-cols-2 text-[12px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("register")}
+                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
+                    authMode === "register" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <UserPlus className="h-3.5 w-3.5" /> Créer un compte
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("login")}
+                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 ${
+                    authMode === "login" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <LogIn className="h-3.5 w-3.5" /> Se connecter
+                </button>
+              </div>
+
+              {authMode === "register" && (
+                <input
+                  type="text"
+                  placeholder="Votre prénom"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  required
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+              )}
+              <input
+                type="email"
+                placeholder="Adresse e-mail"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                required
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+              <input
+                type="password"
+                placeholder="Mot de passe (8 caractères min.)"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                required
+                minLength={8}
+                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+              />
+
+              {authError && <p className="text-[12px] text-[var(--red)]">{authError}</p>}
+              {authMsg && <p className="text-[12px] text-[var(--green)]">{authMsg}</p>}
+
+              <button
+                type="submit"
+                className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[13px] py-2.5 text-[14px] font-semibold"
+              >
+                <KeyRound className="h-4 w-4" />
+                {authMode === "register" ? "Créer mon compte sécurisé" : "Me connecter"}
+              </button>
+            </form>
+
+            <div className="apple-card space-y-2.5 p-4">
+              <p className="text-[13px] font-semibold">Conformité RGPD & Aide</p>
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenGuide}
+                  className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.99]"
+                >
+                  <span className="flex items-center gap-2">
+                    <HelpCircle className="h-4 w-4 text-[var(--brand-strong)]" />
+                    Guide interactif (Passkey, 2FA, lissage…)
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleExportRgpdJson}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.99]"
+              >
+                <span className="flex items-center gap-2">
+                  <Download className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Exporter toutes mes données (JSON · RGPD)
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </button>
+              <Link
+                href="/confidentialite"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Confidentialité, Sécurité & RGPD
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+              <Link
+                href="/cookies"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Cookie className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Politique de cookies (Zéro traceur)
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+              <Link
+                href="/bienvenue"
+                onClick={onClose}
+                className="flex w-full items-center justify-between rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-[var(--brand-strong)]" />
+                  Aperçu de la page publique
+                </span>
+                <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />
+              </Link>
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                await onAuthAction({ action: "logout" });
+                flashSaved("Session fermée");
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-[14px] border border-[var(--red)]/25 bg-[var(--red-soft)] py-3 text-[13px] font-semibold text-[var(--red)]"
+            >
+              <LogOut className="h-4 w-4" /> Fermer la session active
+            </button>
+          </div>
+        )}
+
+        {subTab === "feedback" && (
+          <div className="space-y-4">
+            <form onSubmit={handleSubmitFeedback} className="apple-card space-y-3.5 p-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                  <MessageSquarePlus className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-[14px] font-semibold">Signaler un bug ou proposer une idée</p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    Stocké en base (PostgreSQL / Supabase) + alerte dans la cloche
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {(
+                  [
+                    { id: "bug", label: "🐛 Bug" },
+                    { id: "suggestion", label: "✨ Idée" },
+                    { id: "coherence", label: "🎨 Cohérence" },
+                    { id: "question", label: "❓ Question" },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setFbKind(item.id)}
+                    className={`rounded-[11px] border py-2 text-[11.5px] font-semibold transition active:scale-95 ${
+                      fbKind === item.id
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Écran concerné
+                </label>
+                <input
+                  type="text"
+                  value={fbContext}
+                  onChange={(e) => setFbContext(e.target.value)}
+                  placeholder="Ex. Accueil, Factures, Comptes..."
+                  className="apple-input w-full px-3.5 py-2 text-[13px]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Résumé court
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fbTitle}
+                  onChange={(e) => setFbTitle(e.target.value)}
+                  placeholder="Ex. Ajouter un filtre par magasin, bouton décalé sur iPhone..."
+                  className="apple-input w-full px-3.5 py-2.5 text-[13.5px]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                  Détails (étapes pour reproduire ou idée complète)
+                </label>
+                <textarea
+                  rows={3}
+                  value={fbDesc}
+                  onChange={(e) => setFbDesc(e.target.value)}
+                  placeholder="Décrivez ce que vous avez vu ou ce que vous aimeriez améliorer..."
+                  className="apple-input w-full resize-none px-3.5 py-2.5 text-[13px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingFb || !fbTitle.trim()}
+                className="apple-btn-primary flex w-full items-center justify-center gap-1.5 rounded-[14px] py-2.5 text-[13.5px] font-semibold disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                {sendingFb ? "Envoi en cours..." : "Envoyer le retour"}
+              </button>
+            </form>
+
+            {/* Liste des retours : vue Admin (tous les utilisateurs + Copier IA + Répondre) vs Utilisateur (ses propres demandes uniquement) */}
+            <div className="apple-card space-y-3 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+                    {data.user?.is_admin
+                      ? `Boîte retours Admin (${(data.feedbackItems ?? []).length})`
+                      : `Mes retours envoyés (${(data.feedbackItems ?? []).length})`}
+                    {data.user?.is_admin && (
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--brand-strong)]">
+                        Admin uniquement
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {data.user?.is_admin
+                      ? "Visible uniquement par votre compte administrateur · copie 1 clic pour l'IA"
+                      : "Vos messages restent privés entre vous et l'administrateur Ankora"}
+                  </p>
+                </div>
+                {data.user?.is_admin && (data.feedbackItems ?? []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFeedback(data.feedbackItems ?? [])}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--brand-strong)] transition active:scale-95"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Tout copier (IA)
+                  </button>
+                )}
+              </div>
+
+              {(data.feedbackItems ?? []).length === 0 ? (
+                <p className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-3 py-5 text-center text-[12px] text-[var(--text-muted)]">
+                  Aucun retour enregistré pour l&apos;instant. Les bugs et idées envoyés apparaîtront ici et dans la cloche de notifications.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {(data.feedbackItems ?? []).map((fb) => {
+                    const kindEmoji =
+                      fb.kind === "bug"
+                        ? "🐛"
+                        : fb.kind === "coherence"
+                          ? "🎨"
+                          : fb.kind === "suggestion"
+                            ? "✨"
+                            : "❓";
+                    const statusLabel =
+                      fb.status === "resolved"
+                        ? "Résolu"
+                        : fb.status === "in_progress"
+                          ? "En cours"
+                          : "Reçu";
+                    const statusClass =
+                      fb.status === "resolved"
+                        ? "bg-[var(--green-soft)] text-[var(--green)]"
+                        : fb.status === "in_progress"
+                          ? "bg-[var(--gold-soft)] text-[var(--gold)]"
+                          : "bg-[var(--brand-soft)] text-[var(--brand-strong)]";
+
+                    return (
+                      <div
+                        key={fb.id}
+                        className="rounded-[15px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{kindEmoji}</span>
+                              <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                                {fb.title}
+                              </p>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass}`}
+                              >
+                                {statusLabel}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+                              {fb.page_context || "Général"}
+                              {fb.user_email ? ` · ${fb.user_email}` : ""}
+                              {fb.created_at ? ` · ${fb.created_at.slice(0, 10)}` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            {data.user?.is_admin && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyFeedback([fb])}
+                                title="Copier ce retour pour l'IA"
+                                className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--brand-strong)] transition hover:scale-105"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {onDeleteFeedback && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteFeedback(fb.id)}
+                                title="Supprimer ce retour"
+                                className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {fb.description && (
+                          <p className="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                            {fb.description}
+                          </p>
+                        )}
+
+                        {fb.admin_reply && (
+                          <div className="mt-2 rounded-[11px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/40 px-3 py-2 text-[11.5px]">
+                            <p className="font-semibold text-[var(--brand-strong)]">Réponse :</p>
+                            <p className="mt-0.5 text-[var(--text-primary)]">{fb.admin_reply}</p>
+                          </div>
+                        )}
+
+                        {data.user?.is_admin && onUpdateFeedback && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[10.5px] font-semibold">
+                            {(["open", "in_progress", "resolved"] as const).map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => onUpdateFeedback({ id: fb.id, status: st })}
+                                className={`rounded-full border px-2.5 py-0.5 transition ${
+                                  fb.status === st
+                                    ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {st === "open" ? "Reçu" : st === "in_progress" ? "En cours" : "Résolu"}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingReplyId(editingReplyId === fb.id ? null : fb.id);
+                                setReplyDraftById((prev) => ({
+                                  ...prev,
+                                  [fb.id]: prev[fb.id] ?? fb.admin_reply ?? "",
+                                }));
+                              }}
+                              className="ml-auto text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                            >
+                              {editingReplyId === fb.id ? "Fermer" : "Répondre"}
+                            </button>
+                          </div>
+                        )}
+
+                        {data.user?.is_admin && editingReplyId === fb.id && onUpdateFeedback && (
+                          <div className="mt-2 flex gap-1.5">
+                            <input
+                              type="text"
+                              value={replyDraftById[fb.id] ?? ""}
+                              onChange={(e) =>
+                                setReplyDraftById((prev) => ({ ...prev, [fb.id]: e.target.value }))
+                              }
+                              placeholder="Votre réponse à l'utilisateur..."
+                              className="apple-input flex-1 px-3 py-1.5 text-[12px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onUpdateFeedback({
+                                  id: fb.id,
+                                  admin_reply: replyDraftById[fb.id] ?? "",
+                                });
+                                setEditingReplyId(null);
+                                flashSaved("Réponse enregistrée");
+                              }}
+                              className="apple-btn-primary rounded-[10px] px-3 py-1.5 text-[11.5px] font-semibold"
+                            >
+                              OK
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}
