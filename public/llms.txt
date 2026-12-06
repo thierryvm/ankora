@@ -1,0 +1,15 @@
+# Ankora (https://ankora.be)
+
+> Application personnelle de gestion budgétaire (Belgique / UE) : disponible réel compte par compte, lissage des grosses factures annuelles, suivi des plans SPF Finances, préparation Tax-on-web et projets d'épargne.
+
+## Points clés
+- 100 % gratuit, sans publicité, sans revente de données.
+- Aucune connexion bancaire forcée (pas de scraping PSD2 ni de mot de passe bancaire requis).
+- Hébergé en Union européenne, chiffrement AES-256-GCM des IBAN, export et suppression RGPD en un clic.
+- Ne fournit aucun conseil financier ni de placement : outil personnel d'organisation et de clarté budgétaire.
+
+## Pages publiques
+- Accueil & Présentation : https://ankora.be/
+- Vitrine & Simulateur : https://ankora.be/bienvenue
+- Confidentialité & RGPD : https://ankora.be/confidentialite
+- Politique de cookies : https://ankora.be/cookies

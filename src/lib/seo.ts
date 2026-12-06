@@ -3,10 +3,10 @@ export const SITE_URL = "https://ankora.be";
 export const SITE_NAME = "Ankora";
 
 export const SITE_TITLE =
-  "Ankora — Gestion budgétaire belge, lissage des factures & vrai disponible";
+  "Ankora — Vrai disponible, lissage factures & impôts";
 
 export const SITE_DESCRIPTION =
-  "Ta banque montre ce qui s'est passé. Ankora révèle ce qui est déjà engagé : factures fixes, provisions annuelles lissées, plan SPF Finances, Tax-on-web et disponible réel par compte. Gratuit, privé et sans connexion bancaire forcée.";
+  "Ta banque montre le passé. Ankora révèle ce qui est déjà engagé : factures fixes, lissage annuel, SPF & Tax-on-web. Gratuit, privé et chiffré en UE.";
 
 export const SITE_KEYWORDS = [
   "Ankora",
