@@ -1013,13 +1013,21 @@ export function LandingAndAuth({
               )}
 
               <div className="space-y-1">
-                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                <label
+                  htmlFor="ankora-auth-email"
+                  className="text-[12px] font-semibold text-[var(--text-secondary)]"
+                >
                   Adresse e-mail
                 </label>
                 <input
+                  id="ankora-auth-email"
+                  name="email"
                   type="email"
                   required
-                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoComplete={authModal === "login" ? "username" : "email"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="vous@exemple.be"
@@ -1028,11 +1036,16 @@ export function LandingAndAuth({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+                <label
+                  htmlFor="ankora-auth-password"
+                  className="text-[12px] font-semibold text-[var(--text-secondary)]"
+                >
                   Mot de passe
                 </label>
                 <div className="relative">
                   <input
+                    id="ankora-auth-password"
+                    name="password"
                     type={showPwd ? "text" : "password"}
                     required
                     minLength={authModal === "register" ? 8 : 1}
