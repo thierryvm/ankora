@@ -148,9 +148,19 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
     });
   }
 
-  // 4. Retours utilisateurs ouverts (bugs, cohérence UI, suggestions)
-  const openFeedbacks = (data.feedbackItems ?? []).filter((f) => f.status !== "resolved");
-  for (const fb of openFeedbacks.slice(0, 5)) {
+  // 4. Retours utilisateurs : l'admin reçoit tous les tickets ouverts ; un utilisateur lambda est notifié uniquement quand l'admin lui répond
+  const isAdmin = Boolean(data.user?.is_admin);
+  const viewerEmail = (data.user?.email || "").trim().toLowerCase();
+  const visibleFeedbacks = (data.feedbackItems ?? []).filter((f) => {
+    if (isAdmin) return f.status !== "resolved";
+    return (
+      viewerEmail !== "" &&
+      f.user_email.trim().toLowerCase() === viewerEmail &&
+      Boolean(f.admin_reply)
+    );
+  });
+
+  for (const fb of visibleFeedbacks.slice(0, 5)) {
     const kindLabel =
       fb.kind === "bug"
         ? "Bug"
@@ -163,12 +173,15 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       id: `notif-fb-${fb.id}`,
       priority: fb.kind === "bug" ? "urgent" : "soon",
       kind: "feedback",
-      title: `Retour (${kindLabel}) · ${fb.title}`,
-      message:
-        fb.description ||
-        `Nouveau message envoyé${fb.user_email ? ` par ${fb.user_email}` : ""}${fb.page_context ? ` depuis ${fb.page_context}` : ""}.`,
-      dueLabel: fb.status === "in_progress" ? "En cours" : "Nouveau",
-      actionLabel: "Ouvrir & copier le retour",
+      title: isAdmin
+        ? `Retour (${kindLabel}) · ${fb.title}`
+        : `Réponse à votre retour · ${fb.title}`,
+      message: isAdmin
+        ? fb.description ||
+          `Nouveau message envoyé${fb.user_email ? ` par ${fb.user_email}` : ""}${fb.page_context ? ` depuis ${fb.page_context}` : ""}.`
+        : fb.admin_reply,
+      dueLabel: isAdmin ? (fb.status === "in_progress" ? "En cours" : "Admin") : "Réponse",
+      actionLabel: isAdmin ? "Ouvrir & copier le retour" : "Voir la réponse",
       openFeedbackTab: true,
     });
   }

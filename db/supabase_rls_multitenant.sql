@@ -1,6 +1,9 @@
 -- Ankora — Migration Production Multi-Utilisateurs & Row Level Security (Supabase)
 -- À exécuter lors du passage en ligne public (chaque utilisateur est 100 % isolé au niveau du moteur PostgreSQL).
 
+-- 0. Colonne administrateur sur public.users (pour l'accès exclusif aux retours utilisateurs)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- 1. Ajout de la colonne propriétaire user_id liée à auth.users (Supabase Auth)
 ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -71,5 +74,24 @@ CREATE POLICY "users_own_category_budgets" ON category_budgets
 CREATE POLICY "users_own_savings_goals" ON savings_goals
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
-CREATE POLICY "users_own_feedback" ON user_feedback
-  FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
+-- Un utilisateur lambda lit et crée UNIQUEMENT ses propres retours (jamais ceux des autres, jamais de modification de statut/réponse)
+CREATE POLICY "users_read_own_feedback" ON user_feedback
+  FOR SELECT USING ((select auth.uid()) = user_id);
+
+CREATE POLICY "users_create_own_feedback" ON user_feedback
+  FOR INSERT WITH CHECK ((select auth.uid()) = user_id);
+
+-- Seul le compte administrateur (users.is_admin = TRUE) voit tous les retours, change le statut et répond
+CREATE POLICY "admins_manage_all_feedback" ON user_feedback
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM public.users
+      WHERE id = (select auth.uid()) AND is_admin = TRUE
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.users
+      WHERE id = (select auth.uid()) AND is_admin = TRUE
+    )
+  );

@@ -81,10 +81,20 @@ export async function isDatabaseReady(): Promise<boolean> {
   }
 }
 
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const configured = (process.env.ANKORA_ADMIN_EMAIL || "thierry@ankora.be")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return configured.includes(email.trim().toLowerCase());
+}
+
 export async function ensureFeatureTables(): Promise<void> {
   if (globalThis.__ankoraFeatureTablesReady) return;
   const pool = getPool();
   await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
     CREATE TABLE IF NOT EXISTS category_budgets (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       category TEXT UNIQUE NOT NULL,
@@ -269,7 +279,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     let user: UserProfile | null = createInitialFallbackState().user;
     if (overrideUserId) {
       const uRes = await pool.query(
-        `SELECT id, email, display_name, passkey_enabled, mfa_enabled, enabled_modules
+        `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules
          FROM users WHERE id = $1 LIMIT 1`,
         [overrideUserId]
       );
@@ -279,6 +289,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
           id: u.id,
           email: u.email,
           display_name: u.display_name,
+          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
           passkey_enabled: Boolean(u.passkey_enabled),
           mfa_enabled: Boolean(u.mfa_enabled),
           enabled_modules: u.enabled_modules ?? {
@@ -292,7 +303,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     } else if (token) {
       const hashedToken = hashSessionToken(token);
       const sessRes = await pool.query(
-        `SELECT u.id, u.email, u.display_name, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
+        `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.enabled_modules
          FROM user_sessions s
          JOIN users u ON u.id = s.user_id
          WHERE (s.token = $1 OR s.token = $2) AND s.expires_at > NOW()
@@ -305,6 +316,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
           id: u.id,
           email: u.email,
           display_name: u.display_name,
+          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
           passkey_enabled: Boolean(u.passkey_enabled),
           mfa_enabled: Boolean(u.mfa_enabled),
           enabled_modules: u.enabled_modules ?? {
@@ -317,7 +329,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       }
     } else {
       const anyUser = await pool.query(
-        `SELECT id, email, display_name, passkey_enabled, mfa_enabled, enabled_modules FROM users ORDER BY created_at ASC LIMIT 1`
+        `SELECT id, email, display_name, is_admin, passkey_enabled, mfa_enabled, enabled_modules FROM users ORDER BY created_at ASC LIMIT 1`
       );
       if (anyUser.rows[0]) {
         const u = anyUser.rows[0];
@@ -325,6 +337,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
           id: u.id,
           email: u.email,
           display_name: u.display_name,
+          is_admin: Boolean(u.is_admin) || isAdminEmail(u.email),
           passkey_enabled: Boolean(u.passkey_enabled),
           mfa_enabled: Boolean(u.mfa_enabled),
           enabled_modules: u.enabled_modules ?? {
@@ -356,18 +369,23 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       notes: g.notes || "",
     }));
 
-    const feedbackItems: UserFeedbackItem[] = feedbackRes.rows.map((f) => ({
-      id: f.id,
-      kind: f.kind,
-      title: f.title,
-      description: f.description || "",
-      page_context: f.page_context || "",
-      status: f.status || "open",
-      admin_reply: f.admin_reply || "",
-      user_email: f.user_email || "",
-      created_at:
-        f.created_at instanceof Date ? f.created_at.toISOString() : String(f.created_at || ""),
-    }));
+    // Isolation stricte : l'administrateur voit tous les retours, un utilisateur lambda ne voit QUE les siens
+    const viewerIsAdmin = Boolean(user?.is_admin);
+    const viewerEmailLower = (user?.email || "").trim().toLowerCase();
+    const feedbackItems: UserFeedbackItem[] = feedbackRes.rows
+      .map((f) => ({
+        id: f.id,
+        kind: f.kind,
+        title: f.title,
+        description: f.description || "",
+        page_context: f.page_context || "",
+        status: f.status || "open",
+        admin_reply: f.admin_reply || "",
+        user_email: f.user_email || "",
+        created_at:
+          f.created_at instanceof Date ? f.created_at.toISOString() : String(f.created_at || ""),
+      }))
+      .filter((f) => viewerIsAdmin || (viewerEmailLower !== "" && f.user_email.trim().toLowerCase() === viewerEmailLower));
 
     return {
       storageMode: "postgres",

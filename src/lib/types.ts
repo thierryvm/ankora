@@ -102,6 +102,7 @@ export interface UserProfile {
   id: string;
   email: string;
   display_name: string;
+  is_admin?: boolean;
   passkey_enabled: boolean;
   mfa_enabled: boolean;
   enabled_modules: {

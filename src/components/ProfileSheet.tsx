@@ -1348,18 +1348,27 @@ export function ProfileSheet({
               </button>
             </form>
 
-            {/* Liste des retours stockés + bouton Copier pour l'IA / Audit */}
+            {/* Liste des retours : vue Admin (tous les utilisateurs + Copier IA + Répondre) vs Utilisateur (ses propres demandes uniquement) */}
             <div className="apple-card space-y-3 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[13.5px] font-semibold">
-                    Retours enregistrés ({(data.feedbackItems ?? []).length})
+                  <p className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+                    {data.user?.is_admin
+                      ? `Boîte retours Admin (${(data.feedbackItems ?? []).length})`
+                      : `Mes retours envoyés (${(data.feedbackItems ?? []).length})`}
+                    {data.user?.is_admin && (
+                      <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--brand-strong)]">
+                        Admin uniquement
+                      </span>
+                    )}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)]">
-                    Copiez en 1 clic pour coller dans votre chat d&apos;audit ou répondre
+                    {data.user?.is_admin
+                      ? "Visible uniquement par votre compte administrateur · copie 1 clic pour l'IA"
+                      : "Vos messages restent privés entre vous et l'administrateur Ankora"}
                   </p>
                 </div>
-                {(data.feedbackItems ?? []).length > 0 && (
+                {data.user?.is_admin && (data.feedbackItems ?? []).length > 0 && (
                   <button
                     type="button"
                     onClick={() => handleCopyFeedback(data.feedbackItems ?? [])}
@@ -1424,14 +1433,16 @@ export function ProfileSheet({
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyFeedback([fb])}
-                              title="Copier ce retour pour l'IA"
-                              className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--brand-strong)] transition hover:scale-105"
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </button>
+                            {data.user?.is_admin && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyFeedback([fb])}
+                                title="Copier ce retour pour l'IA"
+                                className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--brand-strong)] transition hover:scale-105"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             {onDeleteFeedback && (
                               <button
                                 type="button"
@@ -1458,7 +1469,7 @@ export function ProfileSheet({
                           </div>
                         )}
 
-                        {onUpdateFeedback && (
+                        {data.user?.is_admin && onUpdateFeedback && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2 text-[10.5px] font-semibold">
                             {(["open", "in_progress", "resolved"] as const).map((st) => (
                               <button
@@ -1490,7 +1501,7 @@ export function ProfileSheet({
                           </div>
                         )}
 
-                        {editingReplyId === fb.id && onUpdateFeedback && (
+                        {data.user?.is_admin && editingReplyId === fb.id && onUpdateFeedback && (
                           <div className="mt-2 flex gap-1.5">
                             <input
                               type="text"
