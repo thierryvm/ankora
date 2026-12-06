@@ -115,9 +115,20 @@ export function MonthlyExpensesHistoryView({
     [classifiedTx]
   );
 
-  // Fenêtre des 6 derniers mois des dépenses de vie courante réalisées
+  // Mois qui contiennent réellement des opérations (pour sauter directement à Juin 2026, Avril 2025, etc.)
+  const availableDataMonths = useMemo(() => {
+    const set = new Set<string>();
+    for (const tx of data.transactions) {
+      if (tx.occurred_on && tx.occurred_on.length >= 7) {
+        set.add(tx.occurred_on.slice(0, 7));
+      }
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [data.transactions]);
+
+  // Fenêtre des 6 derniers mois centrée sur le mois sélectionné (ou mois courant)
   const sixMonthSeries = useMemo(() => {
-    const anchor = selectedYm > currentYm ? selectedYm : currentYm;
+    const anchor = selectedYm;
     const months: {
       ym: string;
       shortLabel: string;
@@ -142,7 +153,7 @@ export function MonthlyExpensesHistoryView({
       });
     }
     return months;
-  }, [dailyExpensesOnly, currentYm, selectedYm]);
+  }, [dailyExpensesOnly, selectedYm]);
 
   const maxBarExpense = useMemo(
     () => Math.max(100, summary.recommendedTransferToDaily, ...sixMonthSeries.map((m) => m.expenses)),
@@ -416,10 +427,35 @@ export function MonthlyExpensesHistoryView({
           <div className="mb-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span className="flex items-center gap-1.5 font-medium">
               <CalendarDays className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
-              Dépenses de vie courante (6 derniers mois)
+              Dépenses de vie courante (6 mois jusqu&apos;au mois affiché)
             </span>
             <span>Touchez un mois</span>
           </div>
+
+          {availableDataMonths.length > 1 && (
+            <div className="mb-2.5 flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              {availableDataMonths.map((ym) => {
+                const active = !showAllMonths && selectedYm === ym;
+                return (
+                  <button
+                    key={ym}
+                    type="button"
+                    onClick={() => {
+                      setShowAllMonths(false);
+                      setSelectedYm(ym);
+                    }}
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold capitalize transition ${
+                      active
+                        ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {formatMonthShort(ym)} {ym.slice(0, 4)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="grid grid-cols-6 items-end gap-2 pt-2">
             {sixMonthSeries.map((m) => {

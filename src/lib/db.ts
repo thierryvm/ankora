@@ -175,7 +175,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
       pool.query("SELECT * FROM commitment_phases ORDER BY phase_order ASC, id ASC"),
       pool.query(
         `SELECT * FROM (
-           (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 200)
+           (SELECT * FROM transactions ORDER BY occurred_on DESC, created_at DESC, id DESC LIMIT 2000)
            UNION
            (SELECT * FROM transactions WHERE tax_category IS NOT NULL)
          ) AS t
