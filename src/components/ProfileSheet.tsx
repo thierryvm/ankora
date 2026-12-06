@@ -495,15 +495,17 @@ export function ProfileSheet({
               {data.user?.email ?? "Non connecté"}
             </p>
           </div>
-          <span
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-              data.storageMode === "postgres"
-                ? "border-[var(--green)]/30 bg-[var(--green-soft)] text-[var(--green)]"
-                : "border-[var(--gold)]/30 bg-[var(--gold-soft)] text-[var(--gold)]"
-            }`}
+          <button
+            type="button"
+            onClick={async () => {
+              await onAuthAction({ action: "logout" });
+            }}
+            title="Se déconnecter de cet espace"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--red)] transition hover:brightness-110 active:scale-95"
           >
-            {data.storageMode === "postgres" ? "PostgreSQL" : "Mémoire"}
-          </span>
+            <LogOut className="h-3.5 w-3.5" />
+            Déconnexion
+          </button>
         </div>
 
         {/* Navigation interne haute lisibilité (5 onglets) */}
