@@ -537,7 +537,7 @@ export function MonthlyExpensesHistoryView({
         <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-[15.5px] font-semibold tracking-tight">
-              {scope === "daily_only" ? "Dépenses réalisées" : "Journal bancaire complet"}
+              {scope === "daily_only" ? "Dépenses réalisées" : "Historique complet des opérations"}
             </h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
               {filteredItems.length} ligne{filteredItems.length > 1 ? "s" : ""}
@@ -612,7 +612,7 @@ export function MonthlyExpensesHistoryView({
                   : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
               }`}
             >
-              Tout le journal bancaire
+              Historique complet des opérations
             </button>
           </div>
         </div>
