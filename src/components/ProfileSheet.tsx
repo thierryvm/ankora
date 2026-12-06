@@ -211,7 +211,6 @@ export function ProfileSheet({
   const [newAccLast4, setNewAccLast4] = useState("");
 
   // App settings & simulateur d'épargne
-  const [appName, setAppName] = useState(data.settings.app_name);
   const [savingsMode, setSavingsMode] = useState<SavingsMode>(
     data.settings.savings_target_mode
   );
@@ -230,7 +229,6 @@ export function ProfileSheet({
       setFbContext(currentScreenLabel);
       setDisplayName(data.user?.display_name ?? "Thierry");
       setEmail(data.user?.email ?? "thierry@ankora.be");
-      setAppName(data.settings.app_name);
       setSavingsMode(data.settings.savings_target_mode);
       setSavingsAmount(data.settings.savings_target_amount);
       setSavingsPercent(data.settings.savings_target_percent);
@@ -441,13 +439,12 @@ export function ProfileSheet({
   const handleSaveApp = async (e: React.FormEvent) => {
     e.preventDefault();
     await onUpdateSettings({
-      app_name: appName.trim() || "Ankora",
       savings_target_mode: savingsMode,
       savings_target_amount: savingsAmount,
       savings_target_percent: savingsPercent,
       living_floor_amount: livingFloor,
     });
-    flashSaved("Préférences & stratégie d'épargne enregistrées");
+    flashSaved("Stratégie d'épargne enregistrée");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -1036,20 +1033,8 @@ export function ProfileSheet({
               </div>
             </div>
 
-            {/* Nom de l'application + Statut base */}
-            <div className="apple-card space-y-3 p-4">
-              <div className="space-y-1">
-                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                  Nom de l&apos;application (modifiable à tout moment)
-                </label>
-                <input
-                  type="text"
-                  value={appName}
-                  onChange={(e) => setAppName(e.target.value)}
-                  className="apple-input w-full px-3.5 py-2.5 text-[14px] font-semibold"
-                />
-              </div>
-
+            {/* Statut synchronisation UE */}
+            <div className="apple-card p-4">
               <div className="flex items-start gap-2.5 rounded-[14px] bg-[var(--bg-control)] p-3 text-[12px] text-[var(--text-secondary)]">
                 <Database className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
                 <div>

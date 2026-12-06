@@ -432,7 +432,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
   const settings: AppSettings = rawSettings
     ? {
         id: rawSettings.id,
-        app_name: rawSettings.app_name,
+        app_name: "Ankora",
         currency: rawSettings.currency,
         theme: rawSettings.theme,
         savings_target_mode: rawSettings.savings_target_mode,
