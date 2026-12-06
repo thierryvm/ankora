@@ -7,6 +7,7 @@ import {
   getPool,
   loadBootstrapData,
   requireApiUser,
+  safeApiErrorMessage,
 } from "@/lib/db";
 
 const CreateFeedbackSchema = z.object({
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur lors de l'envoi du retour" },
+      { error: safeApiErrorMessage(err, "Erreur lors de l'envoi du retour") },
       { status: 400 }
     );
   }
@@ -104,7 +105,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour du retour" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour du retour") },
       { status: 400 }
     );
   }
@@ -145,7 +146,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression") },
       { status: 400 }
     );
   }

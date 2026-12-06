@@ -7,6 +7,7 @@ import {
   getPool,
   loadBootstrapData,
   requireApiUser,
+  safeApiErrorMessage,
 } from "@/lib/db";
 
 const CreateAccountSchema = z.object({
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de création de compte" },
+      { error: safeApiErrorMessage(err, "Erreur de création de compte") },
       { status: 400 }
     );
   }
@@ -141,7 +142,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour du compte" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour du compte") },
       { status: 400 }
     );
   }
@@ -154,8 +155,8 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
-    if (!id) {
-      return NextResponse.json({ error: "ID manquant" }, { status: 400 });
+    if (!id || !z.string().uuid().safeParse(id).success) {
+      return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
     if (auth.isDb) {
@@ -174,7 +175,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression") },
       { status: 400 }
     );
   }

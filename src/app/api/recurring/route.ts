@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { FREQUENCY_DIVISOR, round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
-import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
+import {
+  assertOwnedAccounts,
+  getMemoryStore,
+  getPool,
+  loadBootstrapData,
+  requireApiUser,
+  safeApiErrorMessage,
+} from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
 const CreateRecurringSchema = z.object({
@@ -75,6 +82,9 @@ export async function POST(request: Request) {
     const body = CreateRecurringSchema.parse(await request.json());
 
     if (auth.isDb) {
+      if (!(await assertOwnedAccounts(auth.user.id, [body.account_id, body.provision_account_id]))) {
+        return NextResponse.json({ error: "Compte associé introuvable." }, { status: 404 });
+      }
       await getPool().query(
         `INSERT INTO recurring_items
           (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes)
@@ -119,7 +129,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de création du flux" },
+      { error: safeApiErrorMessage(err, "Erreur de création du flux") },
       { status: 400 }
     );
   }
@@ -251,6 +261,9 @@ export async function PATCH(request: Request) {
           client.release();
         }
       } else {
+        if (body.account_id && !(await assertOwnedAccounts(uid, [body.account_id]))) {
+          return NextResponse.json({ error: "Compte associé introuvable." }, { status: 404 });
+        }
         await pool.query(
           `UPDATE recurring_items
            SET title = COALESCE($1, title),
@@ -349,7 +362,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour du flux" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour du flux") },
       { status: 400 }
     );
   }
@@ -362,8 +375,8 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
-    if (!id) {
-      return NextResponse.json({ error: "ID manquant" }, { status: 400 });
+    if (!id || !z.string().uuid().safeParse(id).success) {
+      return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
 
     if (auth.isDb) {
@@ -382,7 +395,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression") },
       { status: 400 }
     );
   }

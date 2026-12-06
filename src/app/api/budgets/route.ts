@@ -7,6 +7,7 @@ import {
   getPool,
   loadBootstrapData,
   requireApiUser,
+  safeApiErrorMessage,
 } from "@/lib/db";
 
 const CreateBudgetSchema = z.object({
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de création de l'enveloppe" },
+      { error: safeApiErrorMessage(err, "Erreur de création de l'enveloppe") },
       { status: 400 }
     );
   }
@@ -111,7 +112,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour de l'enveloppe" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour de l'enveloppe") },
       { status: 400 }
     );
   }
@@ -145,7 +146,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression de l'enveloppe" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression de l'enveloppe") },
       { status: 400 }
     );
   }

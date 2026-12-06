@@ -2,16 +2,40 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const MUTATING_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
+const PUBLIC_WELL_KNOWN_PATHS = new Set([
+  "/.well-known/security.txt",
+]);
+
+const BLOCKED_PATH_PREFIXES = [
+  "/.git",
+  "/.env",
+  "/.npmrc",
+  "/.yarnrc.yml",
+  "/package.json",
+  "/package-lock.json",
+  "/pnpm-lock.yaml",
+  "/yarn.lock",
+  "/docker-compose.yml",
+];
+
 /**
- * Protection CSRF renforcée sur toutes les routes API mutantes (Next.js 16 proxy.ts) :
- * - Bloque explicitement les requêtes cross-site (Sec-Fetch-Site)
- * - Compare Origin (ou Referer en secours) contre l'hôte réel (compatible reverse proxy Vercel)
+ * Défense périmétrique & protection CSRF renforcée (Next.js 16 proxy.ts) :
+ * 1) Bloque explicitement les fichiers cachés, métadonnées Git et lockfiles (404)
+ * 2) Bloque les requêtes API mutantes cross-site (Sec-Fetch-Site + Origin/Host)
  */
 export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
   if (
-    request.nextUrl.pathname.startsWith("/api/") &&
-    MUTATING_METHODS.has(request.method)
+    (pathname.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(pathname)) ||
+    BLOCKED_PATH_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    )
   ) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  if (pathname.startsWith("/api/") && MUTATING_METHODS.has(request.method)) {
     const fetchSite = request.headers.get("sec-fetch-site");
     if (fetchSite === "cross-site") {
       return NextResponse.json(
@@ -55,5 +79,17 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*"],
+  matcher: [
+    "/api/:path*",
+    "/.git/:path*",
+    "/.env",
+    "/.env.:path*",
+    "/.npmrc",
+    "/.yarnrc.yml",
+    "/package.json",
+    "/package-lock.json",
+    "/pnpm-lock.yaml",
+    "/yarn.lock",
+    "/docker-compose.yml",
+  ],
 };

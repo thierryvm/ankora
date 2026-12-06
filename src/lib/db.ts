@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Pool, types } from "pg";
+import { z } from "zod";
 import { getSessionCookie } from "./auth";
 import { todayBrusselsIso } from "./budget";
 import { decryptSensitiveField, hashSessionToken } from "./crypto";
@@ -122,7 +123,7 @@ function mapUserRow(u: Record<string, unknown>): UserProfile {
     id: String(u.id),
     email,
     display_name: String(u.display_name || "Utilisateur"),
-    is_admin: Boolean(u.is_admin) || isAdminEmail(email),
+    is_admin: Boolean(u.is_admin),
     passkey_enabled: Boolean(u.passkey_enabled) || Number(u.passkey_count ?? 0) > 0,
     passkey_count: Number(u.passkey_count ?? 0),
     mfa_enabled: Boolean(u.mfa_enabled),
@@ -368,6 +369,34 @@ export async function requireApiUser(): Promise<ApiAuthResult> {
     };
   }
   return { ok: true, isDb: true, user };
+}
+
+/**
+ * Vérifie que chaque account_id fourni appartient bien à l'utilisateur authentifié (anti-IDOR / anti-sondage FK).
+ */
+export async function assertOwnedAccounts(
+  userId: string,
+  accountIds: (string | null | undefined)[]
+): Promise<boolean> {
+  const uniqueIds = Array.from(
+    new Set(accountIds.filter((id): id is string => typeof id === "string" && id.length > 0))
+  );
+  if (uniqueIds.length === 0) return true;
+  const res = await getPool().query(
+    "SELECT COUNT(*)::int AS cnt FROM accounts WHERE user_id = $1 AND id = ANY($2::uuid[])",
+    [userId, uniqueIds]
+  );
+  return Number(res.rows[0]?.cnt ?? 0) === uniqueIds.length;
+}
+
+/**
+ * Retourne un message d'erreur sûr pour le client sans jamais exposer de contraintes SQL internes.
+ */
+export function safeApiErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof z.ZodError) {
+    return err.issues[0]?.message || fallback;
+  }
+  return fallback;
 }
 
 /**

@@ -455,6 +455,25 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
         }
         const pool = getPool();
+        const requestedEmail = body.email ? body.email.trim().toLowerCase() : null;
+        if (requestedEmail && requestedEmail !== currentUser.email.trim().toLowerCase()) {
+          if (!currentUser.is_admin && isAdminEmail(requestedEmail)) {
+            return NextResponse.json(
+              { error: "Cette adresse e-mail n'est pas autorisée." },
+              { status: 403, headers: NO_STORE_HEADERS }
+            );
+          }
+          const dup = await pool.query(
+            "SELECT id FROM users WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1",
+            [requestedEmail, currentUser.id]
+          );
+          if (dup.rows.length > 0) {
+            return NextResponse.json(
+              { error: "Cette adresse e-mail est déjà utilisée par un autre compte." },
+              { status: 409, headers: NO_STORE_HEADERS }
+            );
+          }
+        }
         await pool.query(
           `UPDATE users
            SET display_name = COALESCE($1, display_name),
@@ -463,12 +482,14 @@ export async function POST(request: Request) {
            WHERE id = $4`,
           [
             body.display_name ?? null,
-            body.email ? body.email.trim().toLowerCase() : null,
+            requestedEmail,
             body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
             currentUser.id,
           ]
         );
-        return NextResponse.json(await loadBootstrapData(currentUser.id));
+        return NextResponse.json(await loadBootstrapData(currentUser.id), {
+          headers: NO_STORE_HEADERS,
+        });
       } else {
         const store = getMemoryStore();
         if (store.user) {
@@ -499,15 +520,29 @@ export async function POST(request: Request) {
           hashPassword(body.new_password),
           currentUser.id,
         ]);
+        // Révoquer toutes les autres sessions actives de cet utilisateur (garde uniquement la session courante)
+        const currentToken = await getSessionCookie();
+        if (currentToken) {
+          await pool.query(
+            "DELETE FROM user_sessions WHERE user_id = $1 AND token <> $2 AND token <> $3",
+            [currentUser.id, hashSessionToken(currentToken), currentToken]
+          );
+        }
       }
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
     }
 
     return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: err.issues[0]?.message || "Paramètres d'authentification invalides." },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur d'authentification" },
-      { status: 400 }
+      { error: "Erreur d'authentification. Veuillez réessayer." },
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 }

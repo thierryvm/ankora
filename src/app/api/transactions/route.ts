@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
-import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
+import {
+  assertOwnedAccounts,
+  getMemoryStore,
+  getPool,
+  loadBootstrapData,
+  requireApiUser,
+  safeApiErrorMessage,
+} from "@/lib/db";
 import type { Frequency } from "@/lib/types";
 
 const SingleTxSchema = z.object({
@@ -225,6 +232,9 @@ export async function POST(request: Request) {
     let repatriatedDeducted = 0;
 
     if (auth.isDb) {
+      if (!(await assertOwnedAccounts(uid, [body.account_id, body.to_account_id]))) {
+        return NextResponse.json({ error: "Compte cible introuvable." }, { status: 404 });
+      }
       const client = await getPool().connect();
       try {
         await client.query("BEGIN");
@@ -374,7 +384,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur lors de l'enregistrement de l'opération" },
+      { error: safeApiErrorMessage(err, "Erreur lors de l'enregistrement de l'opération") },
       { status: 400 }
     );
   }
@@ -389,6 +399,9 @@ export async function PATCH(request: Request) {
     const body = PatchTxSchema.parse(await request.json());
 
     if (auth.isDb) {
+      if (!(await assertOwnedAccounts(uid, [body.account_id, body.to_account_id]))) {
+        return NextResponse.json({ error: "Compte cible introuvable." }, { status: 404 });
+      }
       const client = await getPool().connect();
       try {
         await client.query("BEGIN");
@@ -552,7 +565,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(uid));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de modification de l'opération" },
+      { error: safeApiErrorMessage(err, "Erreur de modification de l'opération") },
       { status: 400 }
     );
   }
@@ -569,8 +582,11 @@ export async function DELETE(request: Request) {
     const unfundProvisions = searchParams.get("unfund") === "1";
     const repatId = searchParams.get("repat_id");
     const repatRestore = Number(searchParams.get("repat_restore") ?? "0");
-    if (!id) {
-      return NextResponse.json({ error: "ID manquant" }, { status: 400 });
+    if (!id || !z.string().uuid().safeParse(id).success) {
+      return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
+    }
+    if (repatId && !z.string().uuid().safeParse(repatId).success) {
+      return NextResponse.json({ error: "Identifiant de provision invalide" }, { status: 400 });
     }
 
     if (auth.isDb) {
@@ -666,7 +682,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(await loadBootstrapData(uid));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de suppression" },
+      { error: safeApiErrorMessage(err, "Erreur de suppression") },
       { status: 400 }
     );
   }
