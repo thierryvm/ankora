@@ -7,8 +7,77 @@ import type {
   Frequency,
   MonthlySummary,
   RecurringItem,
+  Transaction,
   UpcomingAlert,
 } from "./types";
+
+export type TransactionOrigin =
+  | "daily_expense"
+  | "fixed_bill"
+  | "commitment"
+  | "income"
+  | "transfer";
+
+/**
+ * Classe chaque transaction selon son origine réelle afin de ne jamais mélanger
+ * les dépenses de vie courante avec les factures fixes/lissées, les mensualités SPF,
+ * les rentrées ou les virements internes.
+ */
+export function classifyTransactionOrigin(
+  tx: Transaction,
+  recurringItems: RecurringItem[] = [],
+  commitments: Commitment[] = []
+): TransactionOrigin {
+  if (tx.kind === "income") return "income";
+  if (tx.kind === "transfer") return "transfer";
+
+  const titleLower = tx.title.trim().toLowerCase();
+  const notesLower = (tx.notes || "").trim().toLowerCase();
+
+  // 1. Mensualités d'engagements / SPF Finances (gérées dans SPF & Impôts)
+  if (
+    tx.category === "Engagements & Crédits" ||
+    tx.tax_category === "impots_versements" ||
+    notesLower.includes("plan d'apurement") ||
+    notesLower.includes("mensualité enregistrée") ||
+    commitments.some((c) => {
+      const cTitle = c.title.trim().toLowerCase();
+      return cTitle.length >= 3 && titleLower.startsWith(cTitle);
+    })
+  ) {
+    return "commitment";
+  }
+
+  // 2. Factures fixes & échéances lissées (gérées dans Factures & Lissage)
+  if (
+    notesLower.includes("échéance lissée") ||
+    notesLower.includes("echeance lissee") ||
+    recurringItems.some((item) => {
+      if (item.kind === "income") return false;
+      const rTitle = item.title.trim().toLowerCase();
+      if (rTitle.length < 3) return false;
+      return (
+        titleLower === rTitle ||
+        titleLower.startsWith(`${rTitle} `) ||
+        titleLower.startsWith(`${rTitle}—`) ||
+        titleLower.startsWith(`${rTitle}-`)
+      );
+    })
+  ) {
+    return "fixed_bill";
+  }
+
+  // 3. Dépense réelle de vie courante
+  return "daily_expense";
+}
+
+export function isDailyLivingExpense(
+  tx: Transaction,
+  recurringItems: RecurringItem[] = [],
+  commitments: Commitment[] = []
+): boolean {
+  return classifyTransactionOrigin(tx, recurringItems, commitments) === "daily_expense";
+}
 
 export interface TaxCategoryMeta {
   code: string;

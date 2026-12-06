@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AppleSelect } from "./AppleSelect";
-import { computeMonthlySummary, formatEur, getLocalYearMonth, round2 } from "@/lib/budget";
+import {
+  computeMonthlySummary,
+  formatEur,
+  getLocalYearMonth,
+  isDailyLivingExpense,
+  round2,
+} from "@/lib/budget";
 import { SMART_CATEGORIES, getCategoryMeta } from "@/lib/smart-categories";
 import type { BootstrapPayload, CategoryBudget } from "@/lib/types";
 
@@ -62,16 +68,16 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
   const currentYm = useMemo(() => getLocalYearMonth(), []);
 
-  // Dépenses réelles du mois par catégorie (pour les enveloppes variables)
+  // Dépenses réelles de vie courante du mois par catégorie (hors factures fixes & SPF)
   const monthlySpentByCategory = useMemo(() => {
     const map = new Map<string, number>();
     for (const tx of data.transactions) {
-      if (tx.kind !== "expense") continue;
+      if (!isDailyLivingExpense(tx, data.recurringItems, data.commitments)) continue;
       if (!tx.occurred_on.startsWith(currentYm)) continue;
       map.set(tx.category, round2((map.get(tx.category) ?? 0) + tx.amount));
     }
     return map;
-  }, [data.transactions, currentYm]);
+  }, [data.transactions, data.recurringItems, data.commitments, currentYm]);
 
   const openNewBudget = () => {
     setEditingBudget(null);
@@ -220,17 +226,12 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     const currentYm = getLocalYearMonth(now);
 
     const monthExpenses = data.transactions.filter(
-      (t) => t.kind === "expense" && t.occurred_on.startsWith(currentYm)
+      (t) =>
+        t.occurred_on.startsWith(currentYm) &&
+        isDailyLivingExpense(t, data.recurringItems, data.commitments)
     );
 
-    const budgetTarget = Math.max(
-      100,
-      round2(
-        summary.recommendedTransferToDaily +
-          summary.monthlyFixedBills +
-          summary.monthlyCommitments
-      )
-    );
+    const budgetTarget = Math.max(100, round2(summary.recommendedTransferToDaily));
 
     const chartLeft = 10;
     const chartRight = 350;
@@ -461,7 +462,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               <div>
                 <h3 className="text-[14px] font-semibold tracking-tight">Vélocité du mois</h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Jour {velocity.today} sur {velocity.daysInMonth} · dépenses cumulées
+                  Jour {velocity.today} sur {velocity.daysInMonth} · dépenses courantes vs reste à vivre
                 </p>
               </div>
             </div>

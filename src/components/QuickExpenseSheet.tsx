@@ -319,10 +319,17 @@ export function QuickExpenseSheet({
           )}
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
             {kind === "expense"
-              ? "Montant dépensé"
+              ? "Dépense de vie courante"
               : kind === "income"
-                ? "Montant reçu"
-                : "Montant à transférer"}
+                ? "Rentrée ponctuelle reçue"
+                : "Virement entre vos comptes"}
+          </p>
+          <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
+            {kind === "expense"
+              ? "Courses, essence, sorties… (les factures fixes se gèrent dans Factures)"
+              : kind === "income"
+                ? "Prime, remboursement… (les revenus mensuels se gèrent dans Factures)"
+                : "Déplace de l'argent d'un de vos comptes vers un autre"}
           </p>
           <div className="mt-1 flex items-center justify-center gap-1">
             <input
