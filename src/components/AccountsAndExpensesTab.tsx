@@ -1263,8 +1263,8 @@ export function AccountsAndExpensesTab({
             </div>
           </div>
 
-          <div className="apple-card space-y-3.5 p-4">
-            <div className="flex items-start gap-2 rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+          <div className="apple-card space-y-4 p-4">
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
               <span>
                 L&apos;IBAN reste masqué sur la carte (bouton œil + copie 1 tap, re-masquage auto 15 s).
@@ -1273,7 +1273,7 @@ export function AccountsAndExpensesTab({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              <label className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                 Numéro de compte IBAN (optionnel)
               </label>
               <input
@@ -1281,23 +1281,41 @@ export function AccountsAndExpensesTab({
                 placeholder="Ex. BE68 5390 0754 7034"
                 value={accIban}
                 onChange={(e) => setAccIban(e.target.value.toUpperCase())}
-                className="apple-input w-full px-3.5 py-2.5 font-mono text-[14px] uppercase"
+                className="apple-input block w-full px-3.5 py-2.5 font-mono text-[14px] tracking-wide uppercase"
               />
+              {/^\d{13,19}$/.test(accIban.replace(/[\s-]+/g, "")) && (
+                <p
+                  role="alert"
+                  className="rounded-[10px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--red)]"
+                >
+                  Ce numéro ressemble à un numéro de carte bancaire (16 chiffres). Par sécurité,
+                  saisissez uniquement un IBAN commençant par le code pays (ex. BE68…) ou laissez ce
+                  champ vide.
+                </p>
+              )}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
+            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3.5">
+              <label className="block text-[12px] font-semibold text-[var(--text-secondary)]">
                 4 derniers chiffres de la carte (optionnel)
               </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder="Ex. 4821"
-                value={accLast4}
-                onChange={(e) => setAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                className="apple-input w-32 px-3.5 py-2.5 font-mono text-[14px]"
-              />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-[42px] items-center rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 px-3 font-mono text-[13px] tracking-[0.18em] text-[var(--text-muted)] select-none">
+                  •••• •••• ••••
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="4821"
+                  value={accLast4}
+                  onChange={(e) => setAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className="apple-input h-[42px] w-28 px-3 text-center font-mono text-[15px] font-semibold tracking-[0.2em]"
+                />
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Uniquement les 4 derniers chiffres en face avant de la carte (jamais le code CVV à 3 chiffres au dos).
+              </p>
             </div>
           </div>
 

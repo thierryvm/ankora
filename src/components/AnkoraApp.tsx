@@ -169,6 +169,56 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     }
   }, []);
 
+  // Synchronisation automatique multi-appareils (PC <-> PWA iPhone/Android) au retour sur l'app
+  useEffect(() => {
+    let lastSyncAt = Date.now();
+    let inFlight = false;
+
+    const refreshFromServer = async () => {
+      if (inFlight || document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastSyncAt < 3000) return;
+      inFlight = true;
+      lastSyncAt = now;
+      try {
+        const res = await fetch("/api/bootstrap", {
+          method: "GET",
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache" },
+        });
+        if (!res.ok) return;
+        const fresh = (await res.json()) as BootstrapPayload;
+        if (fresh && fresh.settings) {
+          setData(fresh);
+        }
+      } catch {
+        // Ignorer en cas de micro-coupure réseau
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshFromServer();
+      }
+    };
+    const onFocusOrShow = () => {
+      void refreshFromServer();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocusOrShow);
+    window.addEventListener("pageshow", onFocusOrShow);
+    window.addEventListener("online", onFocusOrShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocusOrShow);
+      window.removeEventListener("pageshow", onFocusOrShow);
+      window.removeEventListener("online", onFocusOrShow);
+    };
+  }, []);
+
   const mutate = async (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
     try {
       const res = await fetch(url, {
