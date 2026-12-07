@@ -43,6 +43,7 @@ import { UserAvatar } from "./UserAvatar";
 import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
+import { formatIbanLive, validateCardLast4Input, validateIbanInput } from "@/lib/iban";
 import { BankLogo } from "./BankLogos";
 import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
 import {
@@ -413,10 +414,25 @@ export function ProfileSheet({
     flashSaved("Profil mis à jour");
   };
 
+  const [profileAccError, setProfileAccError] = useState<string | null>(null);
+
   const handleAddAccountFromProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProfileAccError(null);
     const bal = Number(newAccBalance.replace(",", "."));
     if (!newAccName.trim() || !Number.isFinite(bal)) return;
+
+    const ibanCheck = validateIbanInput(newAccIban);
+    if (!ibanCheck.valid) {
+      setProfileAccError(ibanCheck.error);
+      return;
+    }
+    const last4Check = validateCardLast4Input(newAccLast4);
+    if (!last4Check.valid) {
+      setProfileAccError(last4Check.error);
+      return;
+    }
+
     const cleanIban = newAccIban.replace(/\s+/g, "").toUpperCase();
     const cleanLast4 = newAccLast4.replace(/\D/g, "").slice(-4);
     if (editingAccId) {
@@ -905,7 +921,7 @@ export function ProfileSheet({
                           setNewAccColor(acc.color);
                           setNewAccNetwork(acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact"));
                           setNewAccTier(acc.card_tier ?? "classic");
-                          setNewAccIban(acc.iban ?? "");
+                          setNewAccIban(formatIbanLive(acc.iban ?? ""));
                           setNewAccLast4(acc.card_last4 ?? "");
                         }}
                         aria-label="Modifier ce compte et son solde"
@@ -1014,23 +1030,39 @@ export function ProfileSheet({
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  placeholder="IBAN (BE68 ...)"
-                  value={newAccIban}
-                  onChange={(e) => setNewAccIban(e.target.value.toUpperCase())}
-                  className="apple-input col-span-2 px-3.5 py-2.5 font-mono text-[13px] uppercase"
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={4}
-                  placeholder="4 chiff."
-                  value={newAccLast4}
-                  onChange={(e) => setNewAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                  className="apple-input px-3 py-2.5 font-mono text-[13px]"
-                />
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    placeholder="IBAN (BE68 5390 ...)"
+                    value={newAccIban}
+                    onChange={(e) => {
+                      setNewAccIban(formatIbanLive(e.target.value));
+                      setProfileAccError(null);
+                    }}
+                    className="apple-input col-span-2 px-3.5 py-2.5 font-mono text-[13px] tracking-wide uppercase"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="4 chiff."
+                    value={newAccLast4}
+                    onChange={(e) => {
+                      setNewAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4));
+                      setProfileAccError(null);
+                    }}
+                    className="apple-input px-3 py-2.5 text-center font-mono text-[13px] tracking-widest"
+                  />
+                </div>
+                {profileAccError && (
+                  <p
+                    role="alert"
+                    className="rounded-[10px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--red)]"
+                  >
+                    {profileAccError}
+                  </p>
+                )}
               </div>
               <BankColorPicker
                 color={newAccColor}
