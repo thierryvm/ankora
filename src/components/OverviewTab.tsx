@@ -1280,62 +1280,123 @@ export function OverviewTab({
           </section>
 
           <section className="apple-card divide-y divide-[var(--border-subtle)] overflow-hidden">
-            <div className="px-4 py-3 text-[12px] text-[var(--text-secondary)]">
-              Touchez un mois ou une barre du graphique pour ouvrir sa cascade détaillée.
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                Projection mois par mois
+              </p>
+              <p className="text-[11.5px] text-[var(--text-muted)]">
+                Touchez un mois pour ouvrir sa cascade détaillée
+              </p>
             </div>
-            {annualProjection.map((m) => (
-              <button
-                key={m.yearMonth}
-                type="button"
-                onClick={() => setSelectedAnnualMonth(m)}
-                className="block w-full p-4 text-left transition hover:bg-[var(--bg-card-hover)] active:bg-[var(--bg-card-hover)]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-13 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] text-[12px] font-semibold">
-                      {m.monthLabel}
-                    </span>
-                    <div className="min-w-0">
-                      <span className="text-[14px] font-semibold">
-                        Reste à vivre :{" "}
-                        <span className="text-[var(--blue)] tabular-nums">
-                          {formatEur(m.remainingForDaily)}
+            {annualProjection.map((m) => {
+              const [monthShort, yearShort] = m.monthLabel.split(" ");
+              return (
+                <button
+                  key={m.yearMonth}
+                  type="button"
+                  onClick={() => setSelectedAnnualMonth(m)}
+                  className="group block w-full px-4 py-3.5 text-left transition hover:bg-[var(--bg-card-hover)] active:bg-[var(--bg-card-hover)]"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    {/* Gauche : Pastille mois + Ventilation chiffrée */}
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div className="flex h-11 w-13 shrink-0 flex-col items-center justify-center rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] leading-tight">
+                        <span className="text-[12.5px] font-bold text-[var(--text-primary)]">
+                          {monthShort}
                         </span>
-                      </span>
-                      <p className="mt-0.5 text-[12px] text-[var(--text-secondary)] tabular-nums">
-                        Total engagé :{" "}
-                        <strong className="text-[var(--text-primary)]">
-                          {formatEur(m.totalCommitted)}
-                        </strong>
-                        {" · "}Épargne : {formatEur(m.freeSavings)}
-                      </p>
-                      <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                        Fixes {formatEur(m.fixedBills)} + Lissage {formatEur(m.smoothedTransfer)}
-                        {m.commitmentsDue > 0 ? ` + SPF ${formatEur(m.commitmentsDue)}` : ""}
-                      </p>
+                        {yearShort && (
+                          <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                            20{yearShort}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[12.5px] tabular-nums">
+                          <span className="text-[var(--text-secondary)]">
+                            Engagé{" "}
+                            <strong className="font-semibold text-[var(--text-primary)]">
+                              {formatEur(m.totalCommitted)}
+                            </strong>
+                          </span>
+                          <span className="text-[var(--text-muted)]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="text-[var(--text-secondary)]">
+                            Épargne{" "}
+                            <strong className="font-semibold text-[var(--green)]">
+                              {formatEur(m.freeSavings)}
+                            </strong>
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                          <span className="rounded-md bg-[var(--bg-control)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                            Fixes {formatEur(m.fixedBills)}
+                          </span>
+                          <span className="rounded-md bg-[var(--bg-control)] px-1.5 py-0.5 text-[var(--brand-strong)]">
+                            Lissage {formatEur(m.smoothedTransfer)}
+                          </span>
+                          {m.commitmentsDue > 0 && (
+                            <span className="rounded-md bg-[var(--gold-soft)] px-1.5 py-0.5 font-medium text-[var(--gold)]">
+                              SPF {formatEur(m.commitmentsDue)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Droite : Rapatriement compact (desktop) + Reste à vivre mis en avant + Chevron */}
+                    <div className="flex shrink-0 items-center gap-3">
+                      {m.annualBillsDueCount > 0 && (
+                        <span className="hidden max-w-[260px] items-center gap-1.5 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--brand-strong)] md:inline-flex">
+                          <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            <strong className="tabular-nums">
+                              {formatEur(m.annualBillsDueAmount)}
+                            </strong>{" "}
+                            · {m.annualBillsNames.join(" + ")}
+                          </span>
+                        </span>
+                      )}
+
+                      <div className="text-right">
+                        <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          Reste à vivre
+                        </p>
+                        <p className="display-figure text-[16px] font-bold tabular-nums text-sky-400 sm:text-[17px]">
+                          {formatEur(m.remainingForDaily)}
+                        </p>
+                      </div>
+
+                      <ChevronRight className="h-4 w-4 text-[var(--text-muted)] transition group-hover:translate-x-0.5 group-hover:text-[var(--text-primary)]" />
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                </div>
 
-                {m.annualBillsDueCount > 0 && (
-                  <div className="mt-2.5 flex items-start gap-2 rounded-[12px] bg-[var(--brand-soft)] px-3 py-2 text-[12px] text-[var(--brand-strong)]">
-                    <ArrowDownLeft className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      <strong>À rapatrier de l&apos;épargne : {formatEur(m.annualBillsDueAmount)}</strong>{" "}
-                      ({m.annualBillsNames.join(" + ")})
-                    </span>
-                  </div>
-                )}
+                  {/* Badges compacts sous la ligne (rapatriement sur mobile + alertes révision SPF) */}
+                  {(m.annualBillsDueCount > 0 || m.balloonReviewAlerts.length > 0) && (
+                    <div className="mt-2.5 flex flex-wrap gap-2 pl-0 sm:pl-16">
+                      {m.annualBillsDueCount > 0 && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-2.5 py-1 text-[11.5px] text-[var(--brand-strong)] md:hidden">
+                          <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            <strong>Rapatrier {formatEur(m.annualBillsDueAmount)}</strong> ·{" "}
+                            {m.annualBillsNames.join(" + ")}
+                          </span>
+                        </span>
+                      )}
 
-                {m.balloonReviewAlerts.length > 0 && (
-                  <div className="mt-2 flex items-start gap-2 rounded-[12px] bg-[var(--gold-soft)] px-3 py-2 text-[12px] text-[var(--gold)]">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{m.balloonReviewAlerts.join(" · ")}</span>
-                  </div>
-                )}
-              </button>
-            ))}
+                      {m.balloonReviewAlerts.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--gold)]">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          <span>{m.balloonReviewAlerts.join(" · ")}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </section>
 
           {/* BottomSheet Détail complet d'un mois */}
