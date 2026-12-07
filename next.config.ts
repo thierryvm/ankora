@@ -23,8 +23,7 @@ const securityHeaders = [
       "font-src 'self' data:",
       "connect-src 'self'",
       "object-src 'none'",
-      "worker-src 'self' blob:",
-      "child-src 'self' blob:",
+      "worker-src 'self'",
       "manifest-src 'self'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -38,6 +37,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  serverExternalPackages: ["libheif-js", "jpeg-js"],
   async redirects() {
     return [
       { source: "/app", destination: "/", permanent: true },

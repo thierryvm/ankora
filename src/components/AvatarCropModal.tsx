@@ -11,8 +11,8 @@ interface AvatarCropModalProps {
 
 const PREVIEW_SIZE = 224;
 const EXPORT_SIZE = 256;
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 Mo (photos iPhone 48 MP incluses)
-const DECODE_TIMEOUT_MS = 20_000;
+const MAX_UPLOAD_BYTES = 18 * 1024 * 1024; // 18 Mo max
+const DECODE_TIMEOUT_MS = 25_000;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, msg: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -43,45 +43,73 @@ function isHeicFile(file: File): boolean {
 
 async function decodeImageFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("Cette image dépasse 25 Mo. Choisissez une photo plus légère.");
+    throw new Error("Cette image dépasse 18 Mo. Choisissez une photo plus légère.");
   }
 
-  const tryLoadBlob = (blob: Blob) =>
+  const tryLoadUrl = (src: string, shouldRevoke: boolean) =>
     new Promise<{ img: HTMLImageElement; objectUrl: string }>((resolve, reject) => {
-      const objectUrl = URL.createObjectURL(blob);
       const img = new Image();
-      img.onload = () => resolve({ img, objectUrl });
+      img.onload = () => resolve({ img, objectUrl: shouldRevoke ? src : "" });
       img.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
+        if (shouldRevoke) URL.revokeObjectURL(src);
         reject(new Error("decode_failed"));
       };
-      img.src = objectUrl;
+      img.src = src;
     });
 
-  // 1) Essai natif (fonctionne directement pour JPEG, PNG, WebP, GIF, AVIF, et HEIC sur Safari/iOS)
+  const tryLoadBlob = (blob: Blob) => tryLoadUrl(URL.createObjectURL(blob), true);
+
+  // 1) Essai natif (fonctionne instantanément pour JPEG, PNG, WebP, GIF, AVIF, et HEIC sur Safari/iOS)
   try {
     return await withTimeout(
       tryLoadBlob(file),
-      8_000,
+      6_000,
       "Délai dépassé lors de la lecture de l'image."
     );
   } catch {
-    // 2) Repli conversion HEIC/HEIF côté navigateur (photo iPhone transférée sur PC Windows/Chrome)
+    // 2) Repli conversion serveur HEIC/HEIF (libheif 1.23 moderne, photos iPhone iOS 18+ sur PC Windows/Chrome)
     if (isHeicFile(file) || !file.type || file.type === "application/octet-stream") {
-      const mod = await import("heic2any");
-      const heic2any = mod.default;
-      const converted = await withTimeout(
-        heic2any({
-          blob: file,
-          toType: "image/jpeg",
-          quality: 0.9,
-        }),
-        DECODE_TIMEOUT_MS,
-        "La conversion HEIC a pris trop de temps. Essayez de réexporter l'image en JPEG ou PNG."
-      );
-      const outBlob = Array.isArray(converted) ? converted[0] : converted;
-      if (outBlob instanceof Blob) {
-        return await tryLoadBlob(outBlob);
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), DECODE_TIMEOUT_MS);
+
+      try {
+        const res = await fetch("/api/auth/avatar-convert", {
+          method: "POST",
+          body: formData,
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
+
+        if (res.status === 413) {
+          throw new Error(
+            "Cette photo iPhone est trop volumineuse pour la conversion en ligne (> 4 Mo). Choisissez une photo plus légère ou en JPEG."
+          );
+        }
+
+        const payload = (await res.json().catch(() => ({}))) as {
+          dataUrl?: string;
+          error?: string;
+        };
+
+        if (!res.ok || !payload.dataUrl) {
+          throw new Error(
+            payload.error ||
+              "Impossible de convertir cette photo HEIC. Essayez une photo JPEG ou PNG."
+          );
+        }
+
+        return await tryLoadUrl(payload.dataUrl, false);
+      } catch (err) {
+        window.clearTimeout(timer);
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw new Error(
+            "La conversion HEIC a pris trop de temps. Essayez avec une photo plus légère ou en JPEG."
+          );
+        }
+        throw err;
       }
     }
     throw new Error(
