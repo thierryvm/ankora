@@ -88,6 +88,18 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     } catch {
       // Ignore
     }
+    // Raccourci rapide depuis widget écran verrouillé iPhone/Android (https://ankora.be/?quick=1)
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("quick") === "1") {
+        setQuickOpen(true);
+        sp.delete("quick");
+        const clean = sp.toString();
+        window.history.replaceState({}, "", `${window.location.pathname}${clean ? `?${clean}` : ""}`);
+      }
+    } catch {
+      // Ignore
+    }
   }, []);
 
   const updateTransferMeta = (

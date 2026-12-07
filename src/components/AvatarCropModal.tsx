@@ -11,6 +11,24 @@ interface AvatarCropModalProps {
 
 const PREVIEW_SIZE = 224;
 const EXPORT_SIZE = 256;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 Mo (photos iPhone 48 MP incluses)
+const DECODE_TIMEOUT_MS = 20_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, msg: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(msg)), ms);
+    promise.then(
+      (v) => {
+        window.clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        window.clearTimeout(timer);
+        reject(e);
+      }
+    );
+  });
+}
 
 function isHeicFile(file: File): boolean {
   const name = file.name.toLowerCase();
@@ -24,6 +42,10 @@ function isHeicFile(file: File): boolean {
 }
 
 async function decodeImageFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Cette image dépasse 25 Mo. Choisissez une photo plus légère.");
+  }
+
   const tryLoadBlob = (blob: Blob) =>
     new Promise<{ img: HTMLImageElement; objectUrl: string }>((resolve, reject) => {
       const objectUrl = URL.createObjectURL(blob);
@@ -38,17 +60,25 @@ async function decodeImageFile(file: File): Promise<{ img: HTMLImageElement; obj
 
   // 1) Essai natif (fonctionne directement pour JPEG, PNG, WebP, GIF, AVIF, et HEIC sur Safari/iOS)
   try {
-    return await tryLoadBlob(file);
+    return await withTimeout(
+      tryLoadBlob(file),
+      8_000,
+      "Délai dépassé lors de la lecture de l'image."
+    );
   } catch {
     // 2) Repli conversion HEIC/HEIF côté navigateur (photo iPhone transférée sur PC Windows/Chrome)
     if (isHeicFile(file) || !file.type || file.type === "application/octet-stream") {
       const mod = await import("heic2any");
       const heic2any = mod.default;
-      const converted = await heic2any({
-        blob: file,
-        toType: "image/jpeg",
-        quality: 0.92,
-      });
+      const converted = await withTimeout(
+        heic2any({
+          blob: file,
+          toType: "image/jpeg",
+          quality: 0.9,
+        }),
+        DECODE_TIMEOUT_MS,
+        "La conversion HEIC a pris trop de temps. Essayez de réexporter l'image en JPEG ou PNG."
+      );
       const outBlob = Array.isArray(converted) ? converted[0] : converted;
       if (outBlob instanceof Blob) {
         return await tryLoadBlob(outBlob);
@@ -93,6 +123,7 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: AvatarCropModalPr
           return;
         }
         setImgEl(img);
+        setLoading(false);
       })
       .catch((err) => {
         if (!active) return;
@@ -101,9 +132,7 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: AvatarCropModalPr
             ? err.message
             : "Impossible d'ouvrir cette image. Essayez une photo JPEG, PNG ou HEIC."
         );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
 
     return () => {
@@ -165,7 +194,7 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: AvatarCropModalPr
     const y = (PREVIEW_SIZE - drawnH) / 2 + offset.y;
 
     ctx.drawImage(imgEl, x, y, drawnW, drawnH);
-  }, [imgEl, zoom, offset]);
+  }, [imgEl, zoom, offset, loading]);
 
   if (!file) return null;
 
