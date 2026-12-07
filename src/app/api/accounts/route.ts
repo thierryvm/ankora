@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { encryptSensitiveField } from "@/lib/crypto";
+import { validateCardLast4Input, validateIbanInput } from "@/lib/iban";
 import {
   getMemoryStore,
   getPool,
@@ -13,10 +14,22 @@ import {
 const SafeIbanField = z
   .string()
   .max(42)
-  .refine(
-    (v) => !/^\d{13,19}$/.test(v.replace(/[\s-]+/g, "")),
-    "Par sécurité, ce champ attend un IBAN (ex. BE68…), jamais un numéro de carte bancaire à 16 chiffres."
-  );
+  .superRefine((val, ctx) => {
+    const check = validateIbanInput(val);
+    if (!check.valid && check.error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.error });
+    }
+  });
+
+const SafeLast4Field = z
+  .string()
+  .max(4)
+  .superRefine((val, ctx) => {
+    const check = validateCardLast4Input(val);
+    if (!check.valid && check.error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.error });
+    }
+  });
 
 const CreateAccountSchema = z.object({
   name: z.string().min(1).max(60),
@@ -27,7 +40,7 @@ const CreateAccountSchema = z.object({
   card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional().default("bancontact"),
   card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional().default("classic"),
   iban: SafeIbanField.optional().default(""),
-  card_last4: z.string().max(4).optional().default(""),
+  card_last4: SafeLast4Field.optional().default(""),
 });
 
 const PatchAccountSchema = z.object({
@@ -40,7 +53,7 @@ const PatchAccountSchema = z.object({
   card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional(),
   card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional(),
   iban: SafeIbanField.optional(),
-  card_last4: z.string().max(4).optional(),
+  card_last4: SafeLast4Field.optional(),
 });
 
 export async function POST(request: Request) {

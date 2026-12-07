@@ -37,6 +37,11 @@ import {
   getCategoryMeta,
   detectSmartCategory,
 } from "@/lib/smart-categories";
+import {
+  formatIbanLive,
+  validateCardLast4Input,
+  validateIbanInput,
+} from "@/lib/iban";
 import type {
   Account,
   AccountRole,
@@ -218,6 +223,7 @@ export function AccountsAndExpensesTab({
   const [accCardTier, setAccCardTier] = useState<CardTier>("classic");
   const [accIban, setAccIban] = useState("");
   const [accLast4, setAccLast4] = useState("");
+  const [accFormError, setAccFormError] = useState<string | null>(null);
   const [savingAcc, setSavingAcc] = useState(false);
 
   // Édition d'une opération existante
@@ -306,6 +312,7 @@ export function AccountsAndExpensesTab({
     setAccCardTier("classic");
     setAccIban("");
     setAccLast4("");
+    setAccFormError(null);
     setAccountSheetOpen(true);
   };
 
@@ -319,8 +326,9 @@ export function AccountsAndExpensesTab({
     setAccColor(acc.color);
     setAccCardNetwork(acc.card_network ?? (acc.role === "savings" ? "savings" : "bancontact"));
     setAccCardTier(acc.card_tier ?? "classic");
-    setAccIban(acc.iban ?? "");
+    setAccIban(formatIbanLive(acc.iban ?? ""));
     setAccLast4(acc.card_last4 ?? "");
+    setAccFormError(null);
     setAccountSheetOpen(true);
   };
 
@@ -415,8 +423,21 @@ export function AccountsAndExpensesTab({
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAccFormError(null);
     const balance = Number(accBalanceStr.replace(",", "."));
     if (!accName.trim() || !Number.isFinite(balance)) return;
+
+    const ibanCheck = validateIbanInput(accIban);
+    if (!ibanCheck.valid) {
+      setAccFormError(ibanCheck.error);
+      return;
+    }
+    const last4Check = validateCardLast4Input(accLast4);
+    if (!last4Check.valid) {
+      setAccFormError(last4Check.error);
+      return;
+    }
+
     const cleanIban = accIban.replace(/\s+/g, "").toUpperCase();
     const cleanLast4 = accLast4.replace(/\D/g, "").slice(-4);
     setSavingAcc(true);
@@ -1280,17 +1301,18 @@ export function AccountsAndExpensesTab({
                 type="text"
                 placeholder="Ex. BE68 5390 0754 7034"
                 value={accIban}
-                onChange={(e) => setAccIban(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setAccIban(formatIbanLive(e.target.value));
+                  setAccFormError(null);
+                }}
                 className="apple-input block w-full px-3.5 py-2.5 font-mono text-[14px] tracking-wide uppercase"
               />
-              {/^\d{13,19}$/.test(accIban.replace(/[\s-]+/g, "")) && (
+              {accIban.trim().length >= 4 && !validateIbanInput(accIban).valid && (
                 <p
                   role="alert"
                   className="rounded-[10px] border border-[var(--red)]/30 bg-[var(--red-soft)] px-3 py-2 text-[11.5px] font-medium text-[var(--red)]"
                 >
-                  Ce numéro ressemble à un numéro de carte bancaire (16 chiffres). Par sécurité,
-                  saisissez uniquement un IBAN commençant par le code pays (ex. BE68…) ou laissez ce
-                  champ vide.
+                  {validateIbanInput(accIban).error}
                 </p>
               )}
             </div>
@@ -1309,14 +1331,34 @@ export function AccountsAndExpensesTab({
                   maxLength={4}
                   placeholder="4821"
                   value={accLast4}
-                  onChange={(e) => setAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  onChange={(e) => {
+                    setAccLast4(e.target.value.replace(/\D/g, "").slice(0, 4));
+                    setAccFormError(null);
+                  }}
                   className="apple-input h-[42px] w-28 px-3 text-center font-mono text-[15px] font-semibold tracking-[0.2em]"
                 />
               </div>
+              {accLast4.length > 0 && accLast4.length < 4 && (
+                <p
+                  role="alert"
+                  className="rounded-[10px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--gold)]"
+                >
+                  Saisissez exactement 4 chiffres (jamais le code CVV à 3 chiffres au dos).
+                </p>
+              )}
               <p className="text-[11px] text-[var(--text-muted)]">
                 Uniquement les 4 derniers chiffres en face avant de la carte (jamais le code CVV à 3 chiffres au dos).
               </p>
             </div>
+
+            {accFormError && (
+              <p
+                role="alert"
+                className="rounded-[12px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--red)]"
+              >
+                {accFormError}
+              </p>
+            )}
           </div>
 
           <BankColorPicker
