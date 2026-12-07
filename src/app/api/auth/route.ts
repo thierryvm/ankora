@@ -84,10 +84,21 @@ const LogoutSchema = z.object({
   action: z.literal("logout"),
 });
 
+const SAFE_AVATAR_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
 const UpdateProfileSchema = z.object({
   action: z.literal("update_profile"),
   display_name: z.string().min(1).max(60).optional(),
   email: z.string().email().optional(),
+  avatar_url: z
+    .string()
+    .max(260_000, "Image trop volumineuse après compression.")
+    .refine(
+      (v) => v === "" || SAFE_AVATAR_DATA_URL_RE.test(v),
+      "Format d'image non pris en charge (utilisez JPEG, PNG, WebP ou HEIC)."
+    )
+    .nullable()
+    .optional(),
   enabled_modules: z
     .object({
       taxes: z.boolean(),
@@ -474,16 +485,21 @@ export async function POST(request: Request) {
             );
           }
         }
+        const hasAvatarUpdate = body.avatar_url !== undefined;
+        const nextAvatarValue = body.avatar_url ? body.avatar_url : null;
         await pool.query(
           `UPDATE users
            SET display_name = COALESCE($1, display_name),
                email = COALESCE($2, email),
-               enabled_modules = COALESCE($3::jsonb, enabled_modules)
-           WHERE id = $4`,
+               enabled_modules = COALESCE($3::jsonb, enabled_modules),
+               avatar_url = CASE WHEN $4::boolean THEN $5 ELSE avatar_url END
+           WHERE id = $6`,
           [
             body.display_name ?? null,
             requestedEmail,
             body.enabled_modules ? JSON.stringify(body.enabled_modules) : null,
+            hasAvatarUpdate,
+            nextAvatarValue,
             currentUser.id,
           ]
         );
@@ -495,6 +511,7 @@ export async function POST(request: Request) {
         if (store.user) {
           if (body.display_name !== undefined) store.user.display_name = body.display_name;
           if (body.email !== undefined) store.user.email = body.email;
+          if (body.avatar_url !== undefined) store.user.avatar_url = body.avatar_url || null;
           if (body.enabled_modules !== undefined) store.user.enabled_modules = body.enabled_modules;
         }
         return NextResponse.json(await loadBootstrapData());

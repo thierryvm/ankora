@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { PwaAutoUpdater } from "@/components/PwaAutoUpdater";
 import {
@@ -81,6 +83,8 @@ export default function RootLayout({
         {children}
         <PwaAutoUpdater />
         <CookieConsentBanner />
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

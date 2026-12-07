@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Camera,
   ShieldCheck,
   KeyRound,
   Moon,
@@ -35,8 +36,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { AvatarCropModal } from "./AvatarCropModal";
 import { PasskeySetupCard } from "./PasskeySetupCard";
 import { TwoFactorSetupCard } from "./TwoFactorSetupCard";
+import { UserAvatar } from "./UserAvatar";
 import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { BankColorPicker, detectBankPreset } from "./BankColorPicker";
@@ -80,6 +83,7 @@ interface ProfileSheetProps {
   onUpdateProfile: (patch: {
     display_name?: string;
     email?: string;
+    avatar_url?: string | null;
     passkey_enabled?: boolean;
     mfa_enabled?: boolean;
     enabled_modules?: {
@@ -261,6 +265,8 @@ export function ProfileSheet({
   const [auth2faCode, setAuth2faCode] = useState("");
   const [shareCopied, setShareCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const summary = useMemo(
     () =>
@@ -555,10 +561,36 @@ export function ProfileSheet({
       subtitle="Compte, banques, objectif d'épargne et sécurité"
     >
       <div className="space-y-4">
-        {/* Carte identité Apple ID Liquid Glass */}
+        {/* Carte identité Apple ID Liquid Glass avec photo de profil recadrable (JPEG/PNG/WebP/HEIC) */}
         <div className="apple-hero flex items-center gap-3.5 p-4">
-          <div className="flex h-13 w-13 shrink-0 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[17px] font-bold text-white shadow-lg shadow-teal-950/50">
-            {initials}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              aria-label="Choisir ou modifier votre photo de profil"
+              title="Modifier votre photo de profil (JPEG, PNG, WebP, HEIC iPhone)"
+              className="group relative rounded-full transition active:scale-95"
+            >
+              <UserAvatar
+                name={data.user?.display_name}
+                avatarUrl={data.user?.avatar_url}
+                size="lg"
+              />
+              <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-white/25 bg-[#0c1a20] text-[#fae392] shadow-md transition group-hover:scale-105">
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </button>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                e.currentTarget.value = "";
+                if (f) setCropFile(f);
+              }}
+            />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[17px] font-bold tracking-tight">
@@ -567,6 +599,32 @@ export function ProfileSheet({
             <p className="truncate text-[13px] text-[var(--text-secondary)]">
               {data.user?.email ?? "Non connecté"}
             </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => avatarInputRef.current?.click()}
+                className="text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+              >
+                {data.user?.avatar_url ? "Changer la photo" : "Ajouter une photo"}
+              </button>
+              {data.user?.avatar_url && (
+                <>
+                  <span className="text-[10px] text-[var(--text-muted)]" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onUpdateProfile({ avatar_url: null });
+                      flashSaved("Photo de profil retirée");
+                    }}
+                    className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--red)]"
+                  >
+                    Retirer
+                  </button>
+                </>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -580,6 +638,16 @@ export function ProfileSheet({
             Déconnexion
           </button>
         </div>
+
+        <AvatarCropModal
+          file={cropFile}
+          onCancel={() => setCropFile(null)}
+          onConfirm={async (dataUrl) => {
+            await onUpdateProfile({ avatar_url: dataUrl });
+            setCropFile(null);
+            flashSaved("Photo de profil enregistrée !");
+          }}
+        />
 
         {/* Navigation interne haute lisibilité (5 onglets) */}
         <div className="apple-segmented grid grid-cols-5 text-[10.5px] font-semibold sm:text-[11.5px]">
