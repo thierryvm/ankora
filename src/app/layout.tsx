@@ -35,8 +35,8 @@ export const metadata: Metadata = {
     title: SITE_NAME,
   },
   icons: {
-    icon: "/icon.svg",
-    apple: "/apple-icon",
+    icon: "/icon.svg?v=2",
+    apple: "/apple-icon?v=2",
   },
   openGraph: {
     type: "website",

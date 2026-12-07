@@ -1,5 +1,5 @@
 // Service Worker Ankora V2 (v2.2) — Purge automatique des anciens caches V1 & Notifications Push
-const SW_VERSION = "ankora-v2-2026-12-06";
+const SW_VERSION = "ankora-v2-2026-12-07-v2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -41,8 +41,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/apple-icon",
-      badge: "/apple-icon",
+      icon: "/apple-icon?v=2",
+      badge: "/apple-icon?v=2",
       tag: payload.tag || "ankora-reminder",
       data: { url: payload.url || "/" },
     })

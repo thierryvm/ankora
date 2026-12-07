@@ -147,11 +147,13 @@ function getCardSurfaceStyle(color: string, tier: CardTier) {
         tierBadge: "METAL",
       };
     default:
+      // Fond opaque sombre sous le dégradé couleur banque : préserve 100 % la fidélité
+      // des couleurs (Belfius rouge, Revolut bleu, CBC cyan…) en thème clair comme en thème sombre !
       return {
-        background: `linear-gradient(135deg, ${color}55 0%, ${color}24 38%, rgba(14, 16, 22, 0.96) 78%, rgba(8, 9, 13, 0.99) 100%)`,
-        boxShadow: `0 22px 44px -22px ${color}70, inset 0 1px 0 rgba(255,255,255,0.22)`,
-        glow: `${color}55`,
-        border: "rgba(255,255,255,0.18)",
+        background: `linear-gradient(135deg, ${color}eb 0%, ${color}9e 38%, rgba(15, 20, 30, 0.94) 76%, #080b12 100%), #0d111a`,
+        boxShadow: `0 20px 42px -20px ${color}66, 0 6px 16px -8px rgba(15, 23, 42, 0.32), inset 0 1px 0 rgba(255,255,255,0.26)`,
+        glow: `${color}44`,
+        border: "rgba(255,255,255,0.2)",
         tierBadge: null,
       };
   }
