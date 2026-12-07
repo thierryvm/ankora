@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutGrid,
   ReceiptText,
@@ -55,6 +55,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [data, setData] = useState<BootstrapPayload>(initialData);
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [accountsSubView, setAccountsSubView] = useState<"accounts" | "history">("accounts");
+  const navHydratedRef = useRef(false);
   const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
   const [quickOpen, setQuickOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -88,6 +89,54 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     } catch {
       // Ignore
     }
+    // Restaurer l'onglet actif depuis le hash URL (#comptes, #factures, #depenses, #impots) ou sessionStorage
+    try {
+      const hash = window.location.hash.replace(/^#/, "").toLowerCase();
+      const applyHash = (h: string): boolean => {
+        if (h === "factures" || h === "bills") {
+          setActiveTab("bills");
+          return true;
+        }
+        if (h === "comptes" || h === "accounts") {
+          setActiveTab("accounts");
+          setAccountsSubView("accounts");
+          return true;
+        }
+        if (h === "depenses" || h === "history") {
+          setActiveTab("accounts");
+          setAccountsSubView("history");
+          return true;
+        }
+        if (h === "impots" || h === "commitments") {
+          setActiveTab("commitments");
+          return true;
+        }
+        if (h === "accueil" || h === "overview") {
+          setActiveTab("overview");
+          return true;
+        }
+        return false;
+      };
+
+      if (!applyHash(hash)) {
+        const savedTab = window.sessionStorage.getItem("ankora_active_tab_v1") as TabKey | null;
+        const savedSub = window.sessionStorage.getItem("ankora_accounts_sub_v1") as
+          | "accounts"
+          | "history"
+          | null;
+        if (savedTab && ["overview", "bills", "accounts", "commitments"].includes(savedTab)) {
+          setActiveTab(savedTab);
+        }
+        if (savedSub && ["accounts", "history"].includes(savedSub)) {
+          setAccountsSubView(savedSub);
+        }
+      }
+    } catch {
+      // Ignore
+    } finally {
+      navHydratedRef.current = true;
+    }
+
     // Raccourci rapide depuis widget écran verrouillé iPhone/Android (https://ankora.be/?quick=1)
     try {
       const sp = new URLSearchParams(window.location.search);
@@ -95,12 +144,41 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         setQuickOpen(true);
         sp.delete("quick");
         const clean = sp.toString();
-        window.history.replaceState({}, "", `${window.location.pathname}${clean ? `?${clean}` : ""}`);
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${clean ? `?${clean}` : ""}${window.location.hash}`
+        );
       }
     } catch {
       // Ignore
     }
   }, []);
+
+  // Persister l'onglet actif dans sessionStorage et le hash URL pour que F5 reste sur la bonne page
+  useEffect(() => {
+    if (!navHydratedRef.current) return;
+    try {
+      window.sessionStorage.setItem("ankora_active_tab_v1", activeTab);
+      window.sessionStorage.setItem("ankora_accounts_sub_v1", accountsSubView);
+      const nextHash =
+        activeTab === "bills"
+          ? "#factures"
+          : activeTab === "commitments"
+            ? "#impots"
+            : activeTab === "accounts"
+              ? accountsSubView === "history"
+                ? "#depenses"
+                : "#comptes"
+              : "";
+      const targetUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== targetUrl) {
+        window.history.replaceState({}, "", targetUrl);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [activeTab, accountsSubView]);
 
   const updateTransferMeta = (
     updater: (prev: Record<string, TransferResultMeta>) => Record<string, TransferResultMeta>
@@ -550,6 +628,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <AccountsAndExpensesTab
                 data={data}
                 initialSubView={accountsSubView}
+                onSubViewChange={setAccountsSubView}
                 onOpenQuickExpense={() => setQuickOpen(true)}
                 onCreateAccount={async (payload) => {
                   await mutate("/api/accounts", "POST", payload);

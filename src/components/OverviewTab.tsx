@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowRightLeft,
@@ -152,6 +152,24 @@ export function OverviewTab({
   onNavigate,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem("ankora_overview_mode_v1");
+      if (saved === "monthly" || saved === "annual" || saved === "analytics") {
+        setMode(saved);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+  const handleModeChange = (next: "monthly" | "annual" | "analytics") => {
+    setMode(next);
+    try {
+      window.sessionStorage.setItem("ankora_overview_mode_v1", next);
+    } catch {
+      // Ignore
+    }
+  };
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
   const [showSavingsBreakdown, setShowSavingsBreakdown] = useState(false);
@@ -358,7 +376,7 @@ export function OverviewTab({
       <div className="apple-segmented grid grid-cols-3 text-[12px] font-semibold sm:text-[13px]">
         <button
           type="button"
-          onClick={() => setMode("monthly")}
+          onClick={() => handleModeChange("monthly")}
           className={`rounded-[12px] py-2 transition ${
             mode === "monthly" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
@@ -367,7 +385,7 @@ export function OverviewTab({
         </button>
         <button
           type="button"
-          onClick={() => setMode("annual")}
+          onClick={() => handleModeChange("annual")}
           className={`rounded-[12px] py-2 transition ${
             mode === "annual" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
@@ -376,7 +394,7 @@ export function OverviewTab({
         </button>
         <button
           type="button"
-          onClick={() => setMode("analytics")}
+          onClick={() => handleModeChange("analytics")}
           className={`rounded-[12px] py-2 transition ${
             mode === "analytics" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
