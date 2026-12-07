@@ -10,6 +10,14 @@ import {
   safeApiErrorMessage,
 } from "@/lib/db";
 
+const SafeIbanField = z
+  .string()
+  .max(42)
+  .refine(
+    (v) => !/^\d{13,19}$/.test(v.replace(/[\s-]+/g, "")),
+    "Par sécurité, ce champ attend un IBAN (ex. BE68…), jamais un numéro de carte bancaire à 16 chiffres."
+  );
+
 const CreateAccountSchema = z.object({
   name: z.string().min(1).max(60),
   role: z.enum(["main", "savings", "daily", "other"]),
@@ -18,7 +26,7 @@ const CreateAccountSchema = z.object({
   color: z.string().max(20).optional().default("#14b8a6"),
   card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional().default("bancontact"),
   card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional().default("classic"),
-  iban: z.string().max(42).optional().default(""),
+  iban: SafeIbanField.optional().default(""),
   card_last4: z.string().max(4).optional().default(""),
 });
 
@@ -31,7 +39,7 @@ const PatchAccountSchema = z.object({
   color: z.string().max(20).optional(),
   card_network: z.enum(["bancontact", "visa", "mastercard", "amex", "savings"]).optional(),
   card_tier: z.enum(["classic", "black", "gold", "platinum", "rose"]).optional(),
-  iban: z.string().max(42).optional(),
+  iban: SafeIbanField.optional(),
   card_last4: z.string().max(4).optional(),
 });
 
