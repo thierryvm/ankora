@@ -75,32 +75,51 @@ interface OverviewTabProps {
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
 }
 
+interface DonutSegment {
+  label: string;
+  shortLabel: string;
+  value: number;
+  color: string;
+}
+
 function BudgetDonutRing({
   segments,
   centerLabel,
   centerValue,
+  activeIndex,
+  onHoverIndex,
+  onToggleIndex,
 }: {
-  segments: { value: number; color: string }[];
+  segments: DonutSegment[];
   centerLabel: string;
   centerValue: string;
+  activeIndex: number | null;
+  onHoverIndex: (idx: number | null) => void;
+  onToggleIndex: (idx: number) => void;
 }) {
   const total = Math.max(
     1,
     segments.reduce((s, seg) => s + Math.max(0, seg.value), 0)
   );
-  const radius = 44;
+  const radius = 43;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
+  const activeSeg = activeIndex !== null ? segments[activeIndex] ?? null : null;
+  const activePct = activeSeg ? Math.round((Math.max(0, activeSeg.value) / total) * 100) : null;
+
   return (
-    <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 110 110" className="h-full w-full -rotate-90">
+    <div
+      className="relative flex h-32 w-32 shrink-0 items-center justify-center"
+      onMouseLeave={() => onHoverIndex(null)}
+    >
+      <svg viewBox="0 0 116 116" className="h-full w-full -rotate-90 overflow-visible">
         <circle
-          cx="55"
-          cy="55"
+          cx="58"
+          cy="58"
           r={radius}
           fill="none"
-          stroke="rgba(255,255,255,0.07)"
+          stroke="var(--bg-control-strong)"
           strokeWidth="10"
         />
         {segments.map((seg, i) => {
@@ -109,30 +128,66 @@ function BudgetDonutRing({
           const strokeDashoffset = -offset;
           offset += ratio * circumference;
           if (dash <= 0.5) return null;
+          const isActive = activeIndex === i;
+          const isDimmed = activeIndex !== null && !isActive;
           return (
             <circle
-              key={i}
-              cx="55"
-              cy="55"
+              key={seg.label}
+              cx="58"
+              cy="58"
               r={radius}
               fill="none"
               stroke={seg.color}
-              strokeWidth="10"
+              strokeWidth={isActive ? 13 : 10}
               strokeLinecap="round"
               strokeDasharray={`${dash} ${circumference}`}
               strokeDashoffset={strokeDashoffset}
-              className="transition-all duration-500"
+              opacity={isDimmed ? 0.28 : 1}
+              style={{
+                filter: isActive ? `drop-shadow(0 0 6px ${seg.color}99)` : undefined,
+              }}
+              onMouseEnter={() => onHoverIndex(i)}
+              onClick={() => onToggleIndex(i)}
+              role="button"
+              tabIndex={0}
+              aria-label={`${seg.label} : ${formatEur(seg.value)} (${Math.round(ratio * 100)} %)`}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onToggleIndex(i);
+                }
+              }}
+              className="cursor-pointer outline-none transition-all duration-200"
             />
           );
         })}
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-          {centerLabel}
-        </span>
-        <span className="mt-0.5 text-[14px] font-bold tabular-nums text-[var(--text-primary)]">
-          {centerValue}
-        </span>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
+        {activeSeg ? (
+          <>
+            <span
+              className="max-w-[74px] truncate text-[9.5px] font-bold uppercase tracking-wider"
+              style={{ color: activeSeg.color }}
+            >
+              {activeSeg.shortLabel}
+            </span>
+            <span className="mt-0.5 text-[15px] font-bold leading-none tabular-nums text-[var(--text-primary)]">
+              {activePct}%
+            </span>
+            <span className="mt-0.5 text-[9.5px] font-medium tabular-nums text-[var(--text-secondary)]">
+              {Math.round(activeSeg.value)} €
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {centerLabel}
+            </span>
+            <span className="mt-0.5 text-[15px] font-bold tabular-nums text-[var(--text-primary)]">
+              {centerValue}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );
@@ -175,6 +230,9 @@ export function OverviewTab({
   const [showSavingsBreakdown, setShowSavingsBreakdown] = useState(false);
   const [customSavingsStr, setCustomSavingsStr] = useState<string>("");
   const [editingSavingsAmount, setEditingSavingsAmount] = useState(false);
+  const [hoveredDonutIdx, setHoveredDonutIdx] = useState<number | null>(null);
+  const [pinnedDonutIdx, setPinnedDonutIdx] = useState<number | null>(null);
+  const activeDonutIdx = hoveredDonutIdx ?? pinnedDonutIdx;
 
   // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
   const activeTransferMetaByKey = useMemo(() => {
@@ -500,47 +558,102 @@ export function OverviewTab({
                 </div>
               </div>
 
-              {/* Anneau de répartition Apple Activity */}
-              <div className="hidden sm:flex sm:flex-col sm:items-center sm:gap-1.5">
-                <BudgetDonutRing
-                  centerLabel="Engagé"
-                  centerValue={`${committedPct}%`}
-                  segments={[
-                    { value: summary.monthlyFixedBills, color: "#94a3b8" },
-                    { value: summary.monthlySmoothedProvisions, color: "#14b8a6" },
-                    { value: summary.monthlyCommitments, color: "#eab308" },
-                    { value: summary.recommendedFreeSavings, color: "#34d399" },
-                    { value: summary.recommendedTransferToDaily, color: "#60a5fa" },
-                  ]}
-                />
-                <span className="text-[10px] font-medium text-[var(--text-muted)]">
-                  Plan mensuel type
-                </span>
-              </div>
+              {/* Anneau de répartition interactif (survol + clic synchronisés avec la légende) */}
+              {(() => {
+                const donutSegments: DonutSegment[] = [
+                  {
+                    label: "Fixes / mois",
+                    shortLabel: "Fixes",
+                    value: summary.monthlyFixedBills,
+                    color: "#94a3b8",
+                  },
+                  {
+                    label: "Lissage / mois",
+                    shortLabel: "Lissage",
+                    value: summary.monthlySmoothedProvisions,
+                    color: "#14b8a6",
+                  },
+                  {
+                    label: "SPF / Crédits",
+                    shortLabel: "SPF",
+                    value: summary.monthlyCommitments,
+                    color: "#eab308",
+                  },
+                  {
+                    label: "Épargne cible",
+                    shortLabel: "Épargne",
+                    value: summary.recommendedFreeSavings,
+                    color: "#34d399",
+                  },
+                  {
+                    label: "Budget mois cible",
+                    shortLabel: "Budget",
+                    value: summary.recommendedTransferToDaily,
+                    color: "#60a5fa",
+                  },
+                ];
+                return (
+                  <div className="hidden sm:flex sm:flex-col sm:items-center sm:gap-1">
+                    <BudgetDonutRing
+                      centerLabel="Engagé"
+                      centerValue={`${committedPct}%`}
+                      segments={donutSegments}
+                      activeIndex={activeDonutIdx}
+                      onHoverIndex={setHoveredDonutIdx}
+                      onToggleIndex={(idx) =>
+                        setPinnedDonutIdx((prev) => (prev === idx ? null : idx))
+                      }
+                    />
+                    <span className="text-[10px] font-medium text-[var(--text-muted)]">
+                      {pinnedDonutIdx !== null ? "Touchez pour réinitialiser" : "Plan mensuel type"}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
-            {/* Légende chiffrée du plan mensuel type */}
+            {/* Légende interactive du plan mensuel type (survol + clic synchronisés avec le donut) */}
             <div className="mt-5 grid grid-cols-2 gap-2 border-t border-[var(--border-subtle)] pt-4 text-[12px] sm:grid-cols-5">
               {[
                 { label: "Fixes / mois", value: summary.monthlyFixedBills, color: "#94a3b8" },
                 { label: "Lissage / mois", value: summary.monthlySmoothedProvisions, color: "#14b8a6" },
-                { label: "SPF / Crédits", value: summary.monthlyCommitments, color: "#ffd60a" },
-                { label: "Épargne cible", value: summary.recommendedFreeSavings, color: "#30d158" },
-                { label: "Budget mois cible", value: summary.recommendedTransferToDaily, color: "#0a84ff" },
-              ].map((pill) => (
-                <div
-                  key={pill.label}
-                  className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-2"
-                >
-                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: pill.color }} />
-                    <span className="truncate">{pill.label}</span>
-                  </div>
-                  <p className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
-                    {formatEur(pill.value)}
-                  </p>
-                </div>
-              ))}
+                { label: "SPF / Crédits", value: summary.monthlyCommitments, color: "#eab308" },
+                { label: "Épargne cible", value: summary.recommendedFreeSavings, color: "#34d399" },
+                { label: "Budget mois cible", value: summary.recommendedTransferToDaily, color: "#60a5fa" },
+              ].map((pill, idx) => {
+                const isActive = activeDonutIdx === idx;
+                return (
+                  <button
+                    key={pill.label}
+                    type="button"
+                    onMouseEnter={() => setHoveredDonutIdx(idx)}
+                    onMouseLeave={() => setHoveredDonutIdx(null)}
+                    onClick={() => setPinnedDonutIdx((prev) => (prev === idx ? null : idx))}
+                    style={{
+                      borderColor: isActive ? pill.color : undefined,
+                      boxShadow: isActive ? `0 0 0 1px ${pill.color}55` : undefined,
+                    }}
+                    className={`rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-2 text-left transition duration-150 ${
+                      isActive
+                        ? "scale-[1.02] bg-[var(--bg-control-strong)]"
+                        : activeDonutIdx !== null
+                          ? "opacity-65 hover:opacity-100"
+                          : "hover:border-[var(--border-strong)]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: pill.color }}
+                      />
+                      <span className="truncate">{pill.label}</span>
+                    </div>
+                    <p className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatEur(pill.value)}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -1070,7 +1183,7 @@ export function OverviewTab({
                         </p>
                       </div>
                       <span
-                        className={`shrink-0 text-[15px] font-semibold tabular-nums ${
+                        className={`shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums ${
                           tx.kind === "income"
                             ? "text-[var(--green)]"
                             : tx.kind === "transfer"

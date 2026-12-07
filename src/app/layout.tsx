@@ -83,8 +83,12 @@ export default function RootLayout({
         {children}
         <PwaAutoUpdater />
         <CookieConsentBanner />
-        <Analytics />
-        <SpeedInsights />
+        {process.env.VERCEL === "1" && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
       </body>
     </html>
   );

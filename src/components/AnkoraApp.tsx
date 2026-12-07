@@ -12,8 +12,20 @@ import {
   HelpCircle,
   Bell,
   AlertCircle,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
+import {
+  applyOptimisticMutation,
+  clearAllOfflineData,
+  describeOfflineOp,
+  enqueueOfflineOp,
+  getOfflineQueue,
+  isQueueableOfflineRoute,
+  removeOfflineOp,
+  saveOfflineSnapshot,
+} from "@/lib/offline-sync";
 import { AnkoraLogoMark } from "./AnkoraLogo";
 import { UserAvatar } from "./UserAvatar";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
@@ -66,6 +78,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [dismissedNotifs, setDismissedNotifs] = useState<string[]>([]);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [offlineInfoToast, setOfflineInfoToast] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [syncingOffline, setSyncingOffline] = useState<boolean>(false);
   const [recentTxToast, setRecentTxToast] = useState<{
     id: string;
     label: string;
@@ -234,6 +250,106 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     return () => clearTimeout(t);
   }, [errorToast]);
 
+  useEffect(() => {
+    if (!offlineInfoToast) return;
+    const t = setTimeout(() => setOfflineInfoToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [offlineInfoToast]);
+
+  const userId = data.user?.id ?? "local";
+
+  // Sauvegarde d'un instantané chiffré localement dans IndexedDB pour consultation hors-ligne
+  useEffect(() => {
+    if (data.user?.id) {
+      void saveOfflineSnapshot(data.user.id, data);
+    }
+  }, [data]);
+
+  // Synchronisation FIFO de la file d'attente hors-ligne dès que le réseau revient
+  const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
+  flushOfflineQueueRef.current = async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const pending = await getOfflineQueue(userId);
+    setPendingSyncCount(pending.length);
+    if (pending.length === 0) return;
+
+    setSyncingOffline(true);
+    let synced = 0;
+    try {
+      for (const op of pending) {
+        try {
+          const res = await fetch(op.url, {
+            method: op.method,
+            headers: op.body ? { "Content-Type": "application/json" } : undefined,
+            body: op.body ? JSON.stringify(op.body) : undefined,
+          });
+          if (res.ok) {
+            await removeOfflineOp(op.id);
+            synced += 1;
+            const next = (await res.json().catch(() => null)) as BootstrapPayload | null;
+            if (next && next.settings) {
+              setData(next);
+            }
+          } else if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429) {
+            // Requête définitivement invalide : on la retire pour ne pas bloquer la file
+            await removeOfflineOp(op.id);
+          } else {
+            break;
+          }
+        } catch {
+          break;
+        }
+      }
+      const remaining = await getOfflineQueue(userId);
+      setPendingSyncCount(remaining.length);
+      if (synced > 0) {
+        setOfflineInfoToast(
+          `Synchronisé : ${synced} opération${synced > 1 ? "s" : ""} hors ligne enregistrée${synced > 1 ? "s" : ""}.`
+        );
+      }
+    } finally {
+      setSyncingOffline(false);
+    }
+  };
+
+  // Suivi réseau en temps réel + reprise automatique (online / visibilitychange / SW Background Sync)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOnline(navigator.onLine);
+    void getOfflineQueue(userId).then((q) => {
+      setPendingSyncCount(q.length);
+      if (q.length > 0 && navigator.onLine) {
+        void flushOfflineQueueRef.current();
+      }
+    });
+
+    const onOnline = () => {
+      setIsOnline(true);
+      void flushOfflineQueueRef.current();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "ANKORA_TRIGGER_SYNC") {
+        void flushOfflineQueueRef.current();
+      }
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onSwMessage);
+    }
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      }
+    };
+  }, [userId]);
+
   // Appliquer le thème sombre / clair sur <html>
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", data.settings.theme);
@@ -298,6 +414,25 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   }, []);
 
   const mutate = async (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
+    const queueIfOffline = async () => {
+      if (!isQueueableOfflineRoute(url, method)) return null;
+      const label = describeOfflineOp(url, method, body);
+      await enqueueOfflineOp({ userId, url, method, body, label });
+      const remaining = await getOfflineQueue(userId);
+      setPendingSyncCount(remaining.length);
+      setData((prev) => applyOptimisticMutation(prev, url, method, body));
+      setOfflineInfoToast(`Enregistré hors ligne : ${label} (synchro auto au retour du réseau).`);
+      return { ok: true as const, meta: null };
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const queued = await queueIfOffline();
+      if (queued) return queued;
+      const msg = "Action indisponible hors connexion. Réessayez une fois reconnecté.";
+      setErrorToast(msg);
+      return { ok: false as const, error: msg, meta: null };
+    }
+
     try {
       const res = await fetch(url, {
         method,
@@ -322,6 +457,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       setErrorToast(errMsg);
       return { ok: false as const, error: errMsg, meta: null };
     } catch {
+      setIsOnline(false);
+      const queued = await queueIfOffline();
+      if (queued) return queued;
       const offlineMsg = "Connexion au serveur impossible. Rechargez la page ou réessayez.";
       setErrorToast(offlineMsg);
       return {
@@ -438,8 +576,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 className="flex items-center gap-3 rounded-[14px] text-left transition active:scale-[0.98]"
               >
                 <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_4px_12px_rgba(20,184,166,0.35)] lg:hidden" />
-                <div>
-                  <h1 className="text-[20px] font-bold leading-tight tracking-tight">
+                <div className="min-w-0">
+                  <h1 className="truncate text-[17px] font-bold leading-tight tracking-tight sm:text-[20px]">
                     {activeTab === "overview"
                       ? data.settings.app_name
                       : activeTab === "bills"
@@ -448,12 +586,16 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                           ? "Comptes & Dépenses"
                           : "Engagements & Impôts"}
                   </h1>
-                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                    {data.storageMode === "memory"
-                      ? "Mode local temporaire"
-                      : activeTab === "overview"
-                        ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
-                        : "Synchronisé · Espace chiffré"}
+                  <p className="truncate text-[11px] font-medium text-[var(--text-secondary)]">
+                    {!isOnline
+                      ? "Mode hors ligne · Saisie locale active"
+                      : pendingSyncCount > 0
+                        ? `Synchronisation (${pendingSyncCount} en attente)…`
+                        : data.storageMode === "memory"
+                          ? "Mode local temporaire"
+                          : activeTab === "overview"
+                            ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
+                            : "Synchronisé · Espace chiffré"}
                   </p>
                 </div>
               </button>
@@ -500,6 +642,45 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               </div>
             </div>
           </header>
+
+          {/* Bandeau discret Mode Hors-Ligne / File d'attente de synchronisation */}
+          {(!isOnline || pendingSyncCount > 0) && (
+            <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-3.5 py-2.5 text-[12px] text-[var(--text-primary)]"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {!isOnline ? (
+                    <WifiOff className="h-4 w-4 shrink-0 text-[var(--gold)]" />
+                  ) : (
+                    <RefreshCw
+                      className={`h-4 w-4 shrink-0 text-[var(--brand-strong)] ${
+                        syncingOffline ? "animate-spin" : ""
+                      }`}
+                    />
+                  )}
+                  <span className="truncate font-medium">
+                    {!isOnline
+                      ? pendingSyncCount > 0
+                        ? `Hors ligne · ${pendingSyncCount} opération${pendingSyncCount > 1 ? "s" : ""} en attente de synchro`
+                        : "Mode hors ligne actif — vos saisies seront synchronisées dès le retour du réseau."
+                      : `${pendingSyncCount} opération${pendingSyncCount > 1 ? "s" : ""} hors ligne en attente de synchronisation.`}
+                  </span>
+                </div>
+                {isOnline && pendingSyncCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={syncingOffline}
+                    onClick={() => void flushOfflineQueueRef.current()}
+                    className="shrink-0 rounded-full bg-[var(--brand)] px-3 py-1 text-[11px] font-semibold text-white transition active:scale-95 disabled:opacity-50"
+                  >
+                    {syncingOffline ? "Synchro…" : "Synchroniser"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Zone scrollable adaptative mobile -> desktop */}
           <main key={activeTab} className="animate-tab mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-4 sm:px-6 lg:px-8 lg:pb-12 lg:pt-6">
@@ -734,6 +915,27 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         </div>
       </div>
 
+      {/* Toast d'information synchronisation hors-ligne */}
+      {offlineInfoToast && !errorToast && !recentTxToast && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 px-4 lg:bottom-6">
+          <div className="apple-glass pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-[18px] border border-[var(--brand)]/40 px-4 py-3 shadow-2xl">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[var(--brand-strong)]" />
+              <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                {offlineInfoToast}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOfflineInfoToast(null)}
+              className="rounded-full px-2 py-0.5 text-[11.5px] font-semibold text-[var(--text-muted)]"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Toast d'erreur global */}
       {errorToast && (
         <div className="pointer-events-none fixed inset-x-0 top-20 z-50 px-4">
@@ -929,6 +1131,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 challengeToken: String(json.challengeToken),
                 email: typeof json.email === "string" ? json.email : undefined,
               };
+            }
+            if (payload.action === "logout") {
+              await clearAllOfflineData();
             }
             if (
               payload.action === "logout" ||

@@ -343,10 +343,10 @@ export function MonthlyExpensesHistoryView({
         </div>
 
         {/* 3 Tuiles Bilan Dépenses courantes vs Reste à vivre */}
-        <div className="mt-4 grid grid-cols-3 gap-2.5 tabular-nums">
-          <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Dépensé</p>
-            <p className="display-figure mt-1 text-[18px] font-bold text-[var(--text-primary)]">
+        <div className="mt-4 grid grid-cols-3 gap-2 tabular-nums sm:gap-2.5">
+          <div className="min-w-0 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 sm:p-3">
+            <p className="truncate text-[11px] text-[var(--text-secondary)]">Dépensé</p>
+            <p className="display-figure mt-1 truncate text-[15px] font-bold text-[var(--text-primary)] sm:text-[18px]">
               {formatEur(monthStats.spent)}
             </p>
             {!showAllMonths && monthStats.deltaPct !== null ? (
@@ -369,20 +369,20 @@ export function MonthlyExpensesHistoryView({
             )}
           </div>
 
-          <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">Budget / mois</p>
-            <p className="display-figure mt-1 text-[18px] font-bold text-[#7aa2f7]">
+          <div className="min-w-0 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 sm:p-3">
+            <p className="truncate text-[11px] text-[var(--text-secondary)]">Budget / mois</p>
+            <p className="display-figure mt-1 truncate text-[15px] font-bold text-[#7aa2f7] sm:text-[18px]">
               {formatEur(monthStats.livingBudget)}
             </p>
-            <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">Reste à vivre</p>
+            <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">Reste à vivre</p>
           </div>
 
-          <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-3">
-            <p className="text-[11px] text-[var(--text-secondary)]">
+          <div className="min-w-0 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 sm:p-3">
+            <p className="truncate text-[11px] text-[var(--text-secondary)]">
               {showAllMonths ? "Moy. / mois" : "Disponible"}
             </p>
             <p
-              className="display-figure mt-1 text-[18px] font-bold"
+              className="display-figure mt-1 truncate text-[15px] font-bold sm:text-[18px]"
               style={{
                 color: showAllMonths
                   ? "#5eead4"
@@ -630,31 +630,29 @@ export function MonthlyExpensesHistoryView({
         </div>
 
         {/* Périmètre clair : Dépenses courantes uniquement vs Journal bancaire complet */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setScope("daily_only")}
-              className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
-                scope === "daily_only"
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
-              }`}
-            >
-              Dépenses courantes
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope("bank_journal")}
-              className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition ${
-                scope === "bank_journal"
-                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
-              }`}
-            >
-              Historique complet des opérations
-            </button>
-          </div>
+        <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setScope("daily_only")}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11.5px] font-semibold transition ${
+              scope === "daily_only"
+                ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+            }`}
+          >
+            Dépenses courantes
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope("bank_journal")}
+            className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11.5px] font-semibold transition ${
+              scope === "bank_journal"
+                ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+            }`}
+          >
+            Toutes les opérations
+          </button>
         </div>
 
         {/* Filtre par compte */}
@@ -735,85 +733,94 @@ export function MonthlyExpensesHistoryView({
                               <CategoryIcon category={tx.category} className="h-4.5 w-4.5" />
                             )}
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                              {tx.title}
-                            </p>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
-                              {fromAcc && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-card)] px-2 py-0.5 font-medium">
-                                  <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{ backgroundColor: fromAcc.color }}
-                                  />
-                                  {tx.kind === "transfer"
-                                    ? `${fromAcc.name} → ${toAcc?.name ?? "?"}`
-                                    : fromAcc.name}
-                                </span>
-                              )}
-                              <span>{tx.category}</span>
-                              {scope === "bank_journal" && origin !== "daily_expense" && (
-                                <span
-                                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                                  style={{
-                                    backgroundColor: `${badge.color}22`,
-                                    color: badge.color,
-                                  }}
-                                >
-                                  {badge.label}
-                                </span>
-                              )}
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            {/* Ligne 1 : Titre lisible + Montant aligné à droite */}
+                            <div className="flex items-start justify-between gap-2.5">
+                              <p className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">
+                                {tx.title}
+                              </p>
+                              <span
+                                className={`shrink-0 whitespace-nowrap text-[14.5px] font-bold tabular-nums ${
+                                  tx.kind === "income"
+                                    ? "text-[var(--green)]"
+                                    : tx.kind === "transfer"
+                                      ? "text-[var(--blue)]"
+                                      : "text-[var(--text-primary)]"
+                                }`}
+                              >
+                                {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
+                                {formatEur(tx.amount)}
+                              </span>
                             </div>
+
+                            {/* Ligne 2 : Compte + Catégorie (pleine largeur) + Actions rapides */}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                                {fromAcc && (
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--bg-card)] px-2 py-0.5 font-medium">
+                                    <span
+                                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                      style={{ backgroundColor: fromAcc.color }}
+                                    />
+                                    {tx.kind === "transfer"
+                                      ? `${fromAcc.name} → ${toAcc?.name ?? "?"}`
+                                      : fromAcc.name}
+                                  </span>
+                                )}
+                                <span className="whitespace-nowrap">{tx.category}</span>
+                                {scope === "bank_journal" && origin !== "daily_expense" && (
+                                  <span
+                                    className="whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                    style={{
+                                      backgroundColor: `${badge.color}22`,
+                                      color: badge.color,
+                                    }}
+                                  >
+                                    {badge.label}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onEditTransaction(tx)}
+                                  aria-label="Modifier cette opération"
+                                  className="rounded-full p-1.5 text-[var(--text-muted)] transition hover:text-[var(--brand-strong)]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                {confirmDeleteId === tx.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await onDeleteTransaction(tx.id);
+                                      setConfirmDeleteId(null);
+                                    }}
+                                    className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10px] font-bold text-white"
+                                  >
+                                    Confirmer ?
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setConfirmDeleteId(tx.id);
+                                      setTimeout(() => setConfirmDeleteId(null), 4000);
+                                    }}
+                                    aria-label="Supprimer cette opération"
+                                    className="rounded-full p-1.5 text-[var(--text-muted)] transition hover:text-[var(--red)]"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
                             {tx.notes && (
-                              <p className="mt-1 inline-block rounded-[10px] bg-[var(--bg-card)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+                              <p className="truncate text-[11.5px] text-[var(--text-muted)]">
                                 {tx.notes}
                               </p>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <span
-                              className={`mr-0.5 text-[14.5px] font-bold tabular-nums ${
-                                tx.kind === "income"
-                                  ? "text-[#5eead4]"
-                                  : tx.kind === "transfer"
-                                    ? "text-[var(--blue)]"
-                                    : "text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
-                              {formatEur(tx.amount)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onEditTransaction(tx)}
-                              aria-label="Modifier cette opération"
-                              className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--brand-strong)]"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            {confirmDeleteId === tx.id ? (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await onDeleteTransaction(tx.id);
-                                  setConfirmDeleteId(null);
-                                }}
-                                className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10px] font-bold text-white"
-                              >
-                                Confirmer ?
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setConfirmDeleteId(tx.id);
-                                  setTimeout(() => setConfirmDeleteId(null), 4000);
-                                }}
-                                aria-label="Supprimer cette opération"
-                                className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--red)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
                             )}
                           </div>
                         </div>
