@@ -32,8 +32,12 @@ declare global {
   var __ankoraFeatureTablesReady: boolean | undefined;
 }
 
-const DEFAULT_DB_URL =
-  process.env.DATABASE_URL || "postgresql://ankora:ankora_local_dev@localhost:5440/ankora";
+const RAW_DB_URL =
+  process.env.DATABASE_URL || "postgresql://ankora:ankora_local_dev@127.0.0.1:5440/ankora";
+
+// Sur Windows + Docker Desktop, "localhost" tente IPv6 (::1) qui peut provoquer des timeouts
+// lors de requêtes concurrentes : on force IPv4 127.0.0.1 pour les connexions locales.
+const DEFAULT_DB_URL = RAW_DB_URL.replace("@localhost:", "@127.0.0.1:");
 
 function needsSsl(url: string): boolean {
   const lower = url.toLowerCase();
@@ -54,9 +58,9 @@ export function getPool(): Pool {
     const isRemote = needsSsl(DEFAULT_DB_URL);
     globalThis.__ankoraPool = new Pool({
       connectionString: DEFAULT_DB_URL,
-      connectionTimeoutMillis: 8000,
-      idleTimeoutMillis: isRemote ? 5000 : 15000,
-      max: isRemote ? 2 : 8,
+      connectionTimeoutMillis: 15000,
+      idleTimeoutMillis: isRemote ? 5000 : 20000,
+      max: isRemote ? 4 : 15,
       allowExitOnIdle: true,
       ssl: isRemote ? { rejectUnauthorized: false } : undefined,
       ...(DB_SCHEMA ? { options: `-c search_path=${DB_SCHEMA},public` } : {}),
