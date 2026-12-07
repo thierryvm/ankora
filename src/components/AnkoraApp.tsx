@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
 import { AnkoraLogoMark } from "./AnkoraLogo";
+import { UserAvatar } from "./UserAvatar";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
 import {
@@ -266,9 +267,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             onClick={() => setProfileOpen(true)}
             className="apple-card flex items-center gap-3 p-3 text-left transition hover:border-[var(--border-strong)]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-inner">
-              {initials}
-            </span>
+            <UserAvatar
+              name={data.user?.display_name}
+              avatarUrl={data.user?.avatar_url}
+              size="md"
+            />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold">
                 {data.user?.display_name ?? "Mon profil"}
@@ -346,9 +349,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     setProfileOpen(true);
                   }}
                   aria-label="Ouvrir le profil"
-                  className="flex h-9.5 w-9.5 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br from-teal-400 via-teal-600 to-cyan-800 text-[13px] font-bold text-white shadow-lg shadow-teal-950/50 transition active:scale-95"
+                  className="rounded-full transition active:scale-95"
                 >
-                  {initials}
+                  <UserAvatar
+                    name={data.user?.display_name}
+                    avatarUrl={data.user?.avatar_url}
+                    size="sm"
+                  />
                 </button>
               </div>
             </div>

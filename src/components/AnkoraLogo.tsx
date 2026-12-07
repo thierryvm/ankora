@@ -6,8 +6,8 @@ interface AnkoraLogoMarkProps {
 
 /**
  * Emblème vectoriel sur-mesure Ankora V2 :
- * Monogramme géométrique mêlant le « A » d'Ankora, une ancre de stabilité maritime
- * et une courbe ascendante de clarté budgétaire, serti dans une icône verre/émeraude.
+ * Ancre blanche sertie sur fond verre/émeraude avec pointes d'ancre (flèches)
+ * et rivet supérieur en laiton brossé.
  */
 export function AnkoraLogoMark({ className = "h-9 w-9" }: AnkoraLogoMarkProps) {
   const uid = useId().replace(/:/g, "");
@@ -15,6 +15,7 @@ export function AnkoraLogoMark({ className = "h-9 w-9" }: AnkoraLogoMarkProps) {
   const glowId = `ank-glow-${uid}`;
   const sheenId = `ank-sheen-${uid}`;
   const metalId = `ank-metal-${uid}`;
+  const brassId = `ank-brass-${uid}`;
 
   return (
     <svg
@@ -42,9 +43,15 @@ export function AnkoraLogoMark({ className = "h-9 w-9" }: AnkoraLogoMarkProps) {
           <stop offset="0%" stopColor="#ffffff" />
           <stop offset="100%" stopColor="#ccfbf1" />
         </linearGradient>
+        {/* Dégradé laiton brossé chaud pour les pointes / flèches de l'ancre */}
+        <linearGradient id={brassId} x1="12" y1="32" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fae392" />
+          <stop offset="50%" stopColor="#dfa63c" />
+          <stop offset="100%" stopColor="#b87e22" />
+        </linearGradient>
       </defs>
 
-      {/* Fond squircle style icône fintech Apple/iOS */}
+      {/* Fond squircle émeraude style icône fintech Apple/iOS */}
       <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${bgId})`} />
       <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${glowId})`} />
       <rect
@@ -57,10 +64,10 @@ export function AnkoraLogoMark({ className = "h-9 w-9" }: AnkoraLogoMarkProps) {
         strokeWidth="1.5"
       />
 
-      {/* Anneau supérieur (boussole / œil d'ancre) */}
+      {/* Anneau supérieur (œil d'ancre) */}
       <circle cx="32" cy="17.5" r="4.2" stroke={`url(#${metalId})`} strokeWidth="3.2" />
 
-      {/* Fût central & traverse géométrique en A stylisé */}
+      {/* Fût central & traverse */}
       <path
         d="M32 22V49"
         stroke={`url(#${metalId})`}
@@ -74,32 +81,32 @@ export function AnkoraLogoMark({ className = "h-9 w-9" }: AnkoraLogoMarkProps) {
         strokeLinecap="round"
       />
 
-      {/* Bras d'ancre en croissant fluide (stabilité + courbe de sérénité) */}
+      {/* Bras d'ancre en croissant fluide */}
       <path
-        d="M16.5 36.5C18.2 44.8 24.4 49.5 32 49.5C39.6 49.5 45.8 44.8 47.5 36.5"
+        d="M17.2 37.2C19.1 45 24.8 49.5 32 49.5C39.2 49.5 44.9 45 46.8 37.2"
         stroke={`url(#${metalId})`}
         strokeWidth="3.8"
         strokeLinecap="round"
       />
 
-      {/* Pointes d'ancre affûtées */}
+      {/* Pointes / flèches de l'ancre en laiton brossé (nettement visibles même en petit format) */}
       <path
-        d="M14.2 39.2L16.7 35.4L20.4 37.8"
-        stroke={`url(#${metalId})`}
-        strokeWidth="2.8"
-        strokeLinecap="round"
+        d="M11.8 40.4L16.3 32.5L22.2 37.7L17.4 38.4L11.8 40.4Z"
+        fill={`url(#${brassId})`}
+        stroke="#fef0ba"
+        strokeWidth="0.9"
         strokeLinejoin="round"
       />
       <path
-        d="M49.8 39.2L47.3 35.4L43.6 37.8"
-        stroke={`url(#${metalId})`}
-        strokeWidth="2.8"
-        strokeLinecap="round"
+        d="M52.2 40.4L47.7 32.5L41.8 37.7L46.6 38.4L52.2 40.4Z"
+        fill={`url(#${brassId})`}
+        stroke="#fef0ba"
+        strokeWidth="0.9"
         strokeLinejoin="round"
       />
 
-      {/* Étincelle subtile de précision au sommet */}
-      <circle cx="32" cy="17.5" r="1.3" fill="#ffffff" />
+      {/* Rivet central laiton dans l'anneau */}
+      <circle cx="32" cy="17.5" r="1.55" fill={`url(#${brassId})`} />
     </svg>
   );
 }

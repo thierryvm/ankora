@@ -123,6 +123,7 @@ function mapUserRow(u: Record<string, unknown>): UserProfile {
     id: String(u.id),
     email,
     display_name: String(u.display_name || "Utilisateur"),
+    avatar_url: typeof u.avatar_url === "string" && u.avatar_url.length > 0 ? u.avatar_url : null,
     is_admin: Boolean(u.is_admin),
     passkey_enabled: Boolean(u.passkey_enabled) || Number(u.passkey_count ?? 0) > 0,
     passkey_count: Number(u.passkey_count ?? 0),
@@ -143,6 +144,7 @@ export async function ensureFeatureTables(): Promise<void> {
   const pool = getPool();
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret_encrypted TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_secret_encrypted TEXT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMPTZ;
@@ -323,7 +325,7 @@ export async function getAuthenticatedUser(): Promise<UserProfile | null> {
 
   const hashedToken = hashSessionToken(token);
   const sessRes = await getPool().query(
-    `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
+    `SELECT u.id, u.email, u.display_name, u.avatar_url, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
             (SELECT COUNT(*)::int FROM user_passkeys pk WHERE pk.user_id = u.id) AS passkey_count
      FROM user_sessions s
      JOIN users u ON u.id = s.user_id
@@ -418,7 +420,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
   let user: UserProfile | null = null;
   if (overrideUserId) {
     const uRes = await pool.query(
-      `SELECT u.id, u.email, u.display_name, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
+      `SELECT u.id, u.email, u.display_name, u.avatar_url, u.is_admin, u.passkey_enabled, u.mfa_enabled, u.totp_verified_at, u.totp_backup_codes, u.enabled_modules,
               (SELECT COUNT(*)::int FROM user_passkeys pk WHERE pk.user_id = u.id) AS passkey_count
        FROM users u WHERE u.id = $1 LIMIT 1`,
       [overrideUserId]

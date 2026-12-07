@@ -36,19 +36,37 @@ export default function OpenGraphImage() {
                   <stop offset="50%" stopColor="#0d9488" />
                   <stop offset="100%" stopColor="#083d46" />
                 </linearGradient>
+                <linearGradient id="ogBrass" x1="12" y1="32" x2="52" y2="44" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#fae392" />
+                  <stop offset="50%" stopColor="#dfa63c" />
+                  <stop offset="100%" stopColor="#b87e22" />
+                </linearGradient>
               </defs>
               <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ogBg)" />
               <circle cx="32" cy="17.5" r="4.2" stroke="#ffffff" strokeWidth="3.2" />
               <path d="M32 22V49" stroke="#ffffff" strokeWidth="3.6" strokeLinecap="round" />
               <path d="M23.5 29.5H40.5" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" />
               <path
-                d="M16.5 36.5C18.2 44.8 24.4 49.5 32 49.5C39.6 49.5 45.8 44.8 47.5 36.5"
+                d="M17.2 37.2C19.1 45 24.8 49.5 32 49.5C39.2 49.5 44.9 45 46.8 37.2"
                 stroke="#ffffff"
                 strokeWidth="3.8"
                 strokeLinecap="round"
               />
-              <path d="M14.2 39.2L16.7 35.4L20.4 37.8" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M49.8 39.2L47.3 35.4L43.6 37.8" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M11.8 40.4L16.3 32.5L22.2 37.7L17.4 38.4L11.8 40.4Z"
+                fill="url(#ogBrass)"
+                stroke="#fef0ba"
+                strokeWidth="0.9"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M52.2 40.4L47.7 32.5L41.8 37.7L46.6 38.4L52.2 40.4Z"
+                fill="url(#ogBrass)"
+                stroke="#fef0ba"
+                strokeWidth="0.9"
+                strokeLinejoin="round"
+              />
+              <circle cx="32" cy="17.5" r="1.55" fill="url(#ogBrass)" />
             </svg>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <span style={{ fontSize: "30px", fontWeight: 800, letterSpacing: "-0.02em" }}>
