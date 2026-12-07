@@ -13,13 +13,13 @@ export function PwaAutoUpdater() {
 
     let reloading = false;
     const onControllerChange = () => {
-      if (reloading) return;
+      if (reloading || !navigator.onLine) return;
       reloading = true;
       window.location.reload();
     };
 
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "ANKORA_SW_UPDATED" && !reloading) {
+      if (event.data?.type === "ANKORA_SW_UPDATED" && !reloading && navigator.onLine) {
         reloading = true;
         window.location.reload();
       }

@@ -109,7 +109,12 @@ export function LiquidGlassDock<T extends string>({
   const pillHeight = dragging ? 48 : 42;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3.5 pb-3 safe-pb lg:hidden">
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3.5 lg:hidden"
+      style={{
+        paddingBottom: "max(12px, calc(env(safe-area-inset-bottom, 0px) - 14px))",
+      }}
+    >
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
