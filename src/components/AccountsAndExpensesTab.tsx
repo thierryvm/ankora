@@ -62,6 +62,7 @@ export interface CsvImportResultMeta {
 interface AccountsAndExpensesTabProps {
   data: BootstrapPayload;
   initialSubView?: "accounts" | "history";
+  onSubViewChange?: (sub: "accounts" | "history") => void;
   onOpenQuickExpense: () => void;
   onCreateAccount: (payload: {
     name: string;
@@ -192,6 +193,7 @@ function parseBelgianAmount(raw: string): number | null {
 export function AccountsAndExpensesTab({
   data,
   initialSubView = "accounts",
+  onSubViewChange,
   onOpenQuickExpense,
   onCreateAccount,
   onUpdateAccount,
@@ -591,7 +593,10 @@ export function AccountsAndExpensesTab({
       <div className="apple-segmented grid grid-cols-2 text-[12.5px] font-semibold sm:text-[13px]">
         <button
           type="button"
-          onClick={() => setSubView("accounts")}
+          onClick={() => {
+            setSubView("accounts");
+            onSubViewChange?.("accounts");
+          }}
           className={`rounded-[12px] py-2 transition ${
             subView === "accounts" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}
@@ -600,7 +605,10 @@ export function AccountsAndExpensesTab({
         </button>
         <button
           type="button"
-          onClick={() => setSubView("history")}
+          onClick={() => {
+            setSubView("history");
+            onSubViewChange?.("history");
+          }}
           className={`rounded-[12px] py-2 transition ${
             subView === "history" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
           }`}

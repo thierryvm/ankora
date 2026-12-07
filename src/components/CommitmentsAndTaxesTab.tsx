@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Landmark,
   SlidersHorizontal,
@@ -143,6 +143,24 @@ export function CommitmentsAndTaxesTab({
   onOpenQuickExpense,
 }: CommitmentsAndTaxesTabProps) {
   const [section, setSection] = useState<"commitments" | "taxes">("commitments");
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem("ankora_commitments_section_v1");
+      if (saved === "commitments" || saved === "taxes") {
+        setSection(saved);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
+  const handleSectionChange = (next: "commitments" | "taxes") => {
+    setSection(next);
+    try {
+      window.sessionStorage.setItem("ankora_commitments_section_v1", next);
+    } catch {
+      // Ignore
+    }
+  };
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
   const [pdfFeedback, setPdfFeedback] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -547,7 +565,7 @@ export function CommitmentsAndTaxesTab({
       <div className="apple-segmented grid grid-cols-2 text-[13px] font-semibold">
         <button
           type="button"
-          onClick={() => setSection("commitments")}
+          onClick={() => handleSectionChange("commitments")}
           className={`rounded-[13px] py-2.5 transition ${
             section === "commitments"
               ? "apple-segmented-active"
@@ -558,7 +576,7 @@ export function CommitmentsAndTaxesTab({
         </button>
         <button
           type="button"
-          onClick={() => setSection("taxes")}
+          onClick={() => handleSectionChange("taxes")}
           className={`rounded-[13px] py-2.5 transition ${
             section === "taxes"
               ? "apple-segmented-active"
