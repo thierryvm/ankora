@@ -506,54 +506,67 @@ export function OverviewTab({
                   de factures encore à passer ce mois-ci.
                 </p>
 
-                {/* Détail isolé par compte courant */}
-                <div className="mt-3 flex flex-wrap gap-2 text-[11.5px]">
-                  <span className="inline-flex items-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[var(--text-secondary)] tabular-nums">
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: mainAccount?.color ?? "#C8102E" }}
-                    />
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {mainAccount?.name ?? "Principal"} :
-                    </span>
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      {formatEur(livePosition.mainFreeAfterBills)}
-                    </span>
-                    <span className="text-[var(--text-muted)]">
-                      ({formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)})
-                    </span>
-                  </span>
-                  {dailyAccount && (
-                    <span className="inline-flex items-center gap-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[var(--text-secondary)] tabular-nums">
+                {/* Détail isolé par compte courant (propre et sans coupure sur iPhone 14) */}
+                <div className="mt-3.5 flex flex-col gap-2 text-[12px] sm:flex-row sm:flex-wrap sm:text-[11.5px]">
+                  <div className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: dailyAccount.color ?? "#0a84ff" }}
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: mainAccount?.color ?? "#C8102E" }}
                       />
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {dailyAccount.name} :
+                      <div className="min-w-0 sm:flex sm:items-center sm:gap-1.5">
+                        <span className="block truncate font-medium text-[var(--text-primary)]">
+                          {mainAccount?.name ?? "Principal"}
+                        </span>
+                        <span className="block whitespace-nowrap text-[10.5px] text-[var(--text-muted)] sm:hidden">
+                          {formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
+                        {formatEur(livePosition.mainFreeAfterBills)}
                       </span>
-                      <span className="font-semibold text-[var(--text-primary)]">
+                      <span className="hidden whitespace-nowrap text-[var(--text-muted)] sm:inline">
+                        ({formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)})
+                      </span>
+                    </div>
+                  </div>
+                  {dailyAccount && (
+                    <div className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: dailyAccount.color ?? "#0a84ff" }}
+                        />
+                        <span className="truncate font-medium text-[var(--text-primary)]">
+                          {dailyAccount.name}
+                        </span>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
                         {formatEur(livePosition.dailyBalance)}
                       </span>
-                    </span>
+                    </div>
                   )}
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   <button
                     type="button"
                     onClick={onOpenQuickExpense}
-                    className="apple-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold"
+                    className="apple-btn-primary inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2.5 text-[12.5px] font-semibold sm:px-4 sm:py-2 sm:text-[13px]"
                   >
-                    <Plus className="h-4 w-4 stroke-[2.5]" /> Encoder une dépense
+                    <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
+                    <span className="sm:hidden">Dépense</span>
+                    <span className="hidden sm:inline">Encoder une dépense</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate("bills")}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)]"
+                    className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2.5 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] sm:px-3.5 sm:py-2 sm:text-[12px]"
                   >
-                    Voir mes factures
-                    <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    Mes factures
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                   </button>
                 </div>
               </div>
@@ -622,6 +635,7 @@ export function OverviewTab({
                 { label: "Budget mois cible", value: summary.recommendedTransferToDaily, color: "#60a5fa" },
               ].map((pill, idx) => {
                 const isActive = activeDonutIdx === idx;
+                const isLastOddMobile = idx === 4;
                 return (
                   <button
                     key={pill.label}
@@ -633,7 +647,11 @@ export function OverviewTab({
                       borderColor: isActive ? pill.color : undefined,
                       boxShadow: isActive ? `0 0 0 1px ${pill.color}55` : undefined,
                     }}
-                    className={`rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-2 text-left transition duration-150 ${
+                    className={`rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-left transition duration-150 sm:px-2.5 ${
+                      isLastOddMobile
+                        ? "col-span-2 flex items-center justify-between gap-2 sm:col-span-1 sm:block"
+                        : ""
+                    } ${
                       isActive
                         ? "scale-[1.02] bg-[var(--bg-control-strong)]"
                         : activeDonutIdx !== null
@@ -648,7 +666,11 @@ export function OverviewTab({
                       />
                       <span className="truncate">{pill.label}</span>
                     </div>
-                    <p className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
+                    <p
+                      className={`font-semibold tabular-nums text-[var(--text-primary)] ${
+                        isLastOddMobile ? "mt-0 sm:mt-0.5" : "mt-0.5"
+                      }`}
+                    >
                       {formatEur(pill.value)}
                     </p>
                   </button>
