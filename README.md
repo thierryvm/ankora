@@ -1,33 +1,124 @@
-# Ankora — Gestion budgétaire mobile-first (v2)
+# Ankora — Vrai disponible, lissage de factures & impôts (Belgique)
 
-Application PWA pensée **100 % mobile-first** avec design Apple sombre, base PostgreSQL sous Docker prête pour **Supabase**.
+**Ankora** est une application web progressive (**PWA**) mobile-first conçue pour piloter son budget en Belgique en toute clarté : connaître son **vrai disponible** après factures en attente, lisser ses charges annuelles sans mauvaise surprise, suivre ses plans **SPF Finances** et préparer sa déclaration **Tax-on-web / MyMinfin**.
 
-## Démarrage rapide
+🌐 **Application en ligne :** [https://ankora.be](https://ankora.be)
+
+---
+
+## Fonctionnalités principales
+
+### 1. Pilotage budgétaire & Vrai disponible
+- **Disponible réel aujourd'hui** : solde des comptes courants moins les factures encore à passer ce mois-ci, isolé par compte (ex. Belfius Principal + Revolut).
+- **Plan mensuel interactif** : anneau de répartition (*donut*) réactif au survol et au clic, synchronisé avec les 5 postes (*Fixes*, *Lissage*, *SPF / Crédits*, *Épargne cible*, *Budget mois cible*).
+- **Projection sur 12 mois (`Annuel`)** : graphique interactif, vue détaillée mois par mois avec rapatriements d'épargne compacts et cascade complète au clic.
+- **Analyse & Santé financière** : score de santé sur 100, courbe de vélocité des dépenses courantes, règle indicative 50/30/20, patrimoine net réel et enveloppes mensuelles variables.
+
+### 2. Factures mensuelles & Lissage intelligent
+- **Pointage rapide** des rentrées (multi-sources : salaire, mutuelle, indemnités…) et des factures fixes du mois.
+- **Enveloppes lissées** pour les charges trimestrielles, semestrielles et annuelles (taxes auto, poubelles, égouts, eau, assurances, abonnements).
+- **Double poche sur le compte Épargne** : séparation nette entre *Provisions engagées* (lissage) et *Épargne libre*.
+
+### 3. Multi-comptes, Cartes réalistes & Dépenses
+- **Cartes bancaires réalistes** (Belfius, Revolut, CBC/KBC, ING, BNP Paribas Fortis, etc.) avec puce EMV, ondes NFC, couleurs bancaires fidèles et jauge *Prov. / Libre* pour l'épargne.
+- **Saisie IBAN sécurisée** : formatage automatique en blocs de 4 caractères (`BE68 5390 0754 7034`), validation bancaire officielle **ISO 13616 (Mod-97)**, affichage masqué avec révélation temporaire 15 s / copie 1 tap, et garde-fou bloquant la saisie accidentelle de numéros de carte à 16 chiffres ou de codes CVV.
+- **Journal des dépenses par mois** : filtres par période, périmètre (*Dépenses courantes* / *Toutes les opérations*), compte et catégorie, plus **import CSV bancaire** avec déduplication automatique et **projets d'épargne** (cagnottes avec rythme mensuel conseillé).
+
+### 4. SPF Finances & Préparation fiscale belge
+- **Engagements & plans d'apurement SPF** à paliers modulables (mensualités + solde final renégociable avec alertes de révision).
+- **Espace Impôts (Tax-on-web)** : suivi des postes déductibles belges (codes officiels copiables en 1 clic, justificatifs, export CSV et synthèse PDF).
+- **Auditeur de déclaration / PDS MyMinfin (PDF)** : analyse locale d'une proposition de déclaration simplifiée (PDS) ou déclaration PDF pour repérer les oublis (ex. pension alimentaire code 1390) et exporter la version corrigée.
+
+### 5. Expérience PWA complète & Hors-ligne (`v3`)
+- **Mode hors-ligne complet** : Service Worker (`public/sw.js`) avec cache `Cache-First` pour les assets statiques, `Network-First` avec repli hors-ligne pour les pages, et **zéro mise en cache** des routes `/api/*` dans le cache partagé.
+- **File d'attente IndexedDB + synchronisation automatique** (`src/lib/offline-sync.ts`) : permet d'encoder une dépense ou de pointer une facture sans réseau avec mise à jour optimiste immédiate, puis rejeu FIFO automatique au retour de la connexion (purge complète à la déconnexion).
+- **Synchronisation multi-appareils** (PC ↔ PWA iPhone/Android) au retour au premier plan (`visibilitychange` / `focus`), persistance de l'onglet actif au rafraîchissement (`#comptes`, `#depenses`, `#factures`, `#impots`), et lien rapide `/?quick=1` pour raccourci écran verrouillé.
+- **Avatar de profil recadrable** : import JPEG, PNG, WebP et **photos iPhone `.HEIC` / `.HEIF`** converties côté serveur en mémoire (`libheif-js` + `jpeg-js`).
+
+---
+
+## Authentification & Sécurité
+
+- **Passkeys (WebAuthn)** : connexion biométrique sans mot de passe (Face ID, Touch ID, Windows Hello) via `@simplewebauthn/server` & `@simplewebauthn/browser`.
+- **Connexion avec Google** : flux OAuth 2.0 **PKCE S256** avec vérification 2FA si activée.
+- **Double authentification (2FA TOTP)** native compatible Dashlane, Google Authenticator et Apple Mots de passe (QR code local, tolérance de dérive d'horloge et 8 codes de secours à usage unique).
+- **Durcissement OWASP Top 10:2025** :
+  - Mots de passe hachés (`scrypt`), sessions `HttpOnly` / `SameSite=Lax` hachées en base, révocation des autres sessions au changement de mot de passe.
+  - Chiffrement applicatif **AES-256-GCM** des champs sensibles (IBAN, secrets TOTP).
+  - Protection anti-CSRF (`Sec-Fetch-Site` + contrôle `Origin`/`Host`) et blocage périmétrique des fichiers sensibles dans `src/proxy.ts`.
+  - En-têtes de sécurité stricts (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), validation **Zod v4** et isolation stricte par utilisateur (**PostgreSQL RLS**).
+
+---
+
+## Stack technique
+
+- **Framework** : Next.js `16.5` (App Router, Turbopack, `src/proxy.ts`) · React `19` · TypeScript `5.8`
+- **Style** : Tailwind CSS `4` · Lucide Icons
+- **Base de données** : PostgreSQL `16` (Docker en local · **Supabase** en production, schéma dédié `ankora_v2`)
+- **Validation & Sécurité** : Zod `4` · `@simplewebauthn` · `qrcode`
+- **Médias & Documents** : `libheif-js` (WASM) + `jpeg-js` (HEIC) · `unpdf` (audit PDF MyMinfin)
+- **Observabilité** : `@vercel/analytics` & `@vercel/speed-insights` (actifs uniquement en production Vercel)
+
+---
+
+## Démarrage en local
+
+### Prérequis
+- Node.js `20+`
+- Docker Desktop (pour PostgreSQL local)
+
+### Installation
 
 ```bash
-# 1. Lancer la base PostgreSQL locale (Docker)
-npm run db:up
-
-# 2. Installer les dépendances (si pas déjà fait)
+# 1. Installer les dépendances
 npm install
 
-# 3. Démarrer l'application
+# 2. Configurer les variables d'environnement locales (.env.local)
+# (voir la section Variables d'environnement ci-dessous)
+
+# 3. Démarrer PostgreSQL local (Docker)
+npm run db:up
+
+# 4. Lancer le serveur de développement
 npm run dev
 ```
 
-Ouvrez ensuite [http://localhost:3000](http://localhost:3000).
+L'application est ensuite accessible sur [http://localhost:3000](http://localhost:3000).
 
-## Fonctionnalités clés
+### Scripts disponibles
 
-- **Vue Mensuelle & Annuelle** avec assistant de répartition automatique (Compte Principal → Compte Épargne & Revolut).
-- **Double poche sur le Compte Épargne** : séparation claire entre *Provisions engagées* (lissage) et *Épargne libre*.
-- **Lissage intelligent** des charges trimestrielles, semestrielles et annuelles (taxes voiture, poubelles, égouts, assurances…).
-- **Engagements & Crédits modulables** (ex. plan d'apurement SPF Finances Belgique à paliers renégociables).
-- **Espace Impôts Belgique (Tax-on-web)** : suivi des déductions fiscales, justificatifs et export CSV / impression.
-- **Import CSV bancaire** intégré (prêt pour Enable Banking en phase 2).
-- **Nom modifiable** directement dans les réglages de l'application.
+| Commande | Description |
+| --- | --- |
+| `npm run dev` | Démarre Next.js en mode développement sur le port `3000` |
+| `npm run build` | Compile l'application de production et vérifie TypeScript |
+| `npm run start` | Lance le build de production localement sur le port `3000` |
+| `npm run db:up` | Démarre le conteneur PostgreSQL local via Docker Compose |
+| `npm run db:down` | Arrête le conteneur PostgreSQL local |
+| `npm run db:reset` | Réinitialise complètement la base PostgreSQL locale (données effacées) |
 
-## Migration vers Supabase
+---
 
-1. Exécutez `db/init.sql` dans le **SQL Editor** de votre projet Supabase.
-2. Remplacez `DATABASE_URL` dans `.env.local` par votre chaîne de connexion PostgreSQL Supabase.
+## Variables d'environnement (`.env.local`)
+
+Ne commitez jamais `.env.local`. Exemple minimal :
+
+```env
+DATABASE_URL=postgresql://utilisateur:motdepasse@127.0.0.1:5440/ankora2
+ANKORA_FIELD_ENCRYPTION_KEY=<cle-aleatoire-32-octets-base64>
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+
+# Optionnel : connexion Google via Supabase Auth
+NEXT_PUBLIC_SUPABASE_URL=https://<votre-projet>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<cle-publique-supabase>
+
+# Optionnel : schéma PostgreSQL dédié en production (ex. ankora_v2)
+ANKORA_DB_SCHEMA=public
+```
+
+---
+
+## Déploiement (Vercel + Supabase)
+
+1. Initialisez le schéma PostgreSQL sur Supabase avec `db/init.sql` (puis configurez les politiques RLS).
+2. Renseignez les variables d'environnement dans **Vercel → Project Settings → Environment Variables** (`DATABASE_URL`, `ANKORA_FIELD_ENCRYPTION_KEY`, `ANKORA_DB_SCHEMA`, `NEXT_PUBLIC_SITE_URL`, et clés publiques Supabase si Google Sign-In est activé).
+3. Poussez sur `main` (ou lancez `npx vercel deploy --prod`) : la route `/api/health` permet de vérifier l'état de l'instance et de la connexion base de données.
