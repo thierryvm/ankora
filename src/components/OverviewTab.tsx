@@ -518,7 +518,7 @@ export function OverviewTab({
                         <span className="block truncate font-medium text-[var(--text-primary)]">
                           {mainAccount?.name ?? "Principal"}
                         </span>
-                        <span className="block whitespace-nowrap text-[10.5px] text-[var(--text-muted)] sm:hidden">
+                        <span className="block whitespace-nowrap text-[11.5px] font-medium text-[var(--text-secondary)] sm:hidden">
                           {formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)}
                         </span>
                       </div>
@@ -527,7 +527,7 @@ export function OverviewTab({
                       <span className="whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
                         {formatEur(livePosition.mainFreeAfterBills)}
                       </span>
-                      <span className="hidden whitespace-nowrap text-[var(--text-muted)] sm:inline">
+                      <span className="hidden whitespace-nowrap text-[var(--text-secondary)] sm:inline">
                         ({formatEur(livePosition.mainBalance)} − {formatEur(livePosition.remainingBillsThisMonth)})
                       </span>
                     </div>
