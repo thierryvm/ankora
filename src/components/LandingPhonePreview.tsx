@@ -4,18 +4,19 @@ import { useState } from "react";
 import {
   ArrowRightLeft,
   BellRing,
-  CalendarRange,
   CheckCircle2,
   CreditCard,
-  Home,
   Landmark,
+  LayoutGrid,
+  Plus,
+  ReceiptText,
   ShieldCheck,
   Sparkles,
   Wallet,
 } from "lucide-react";
 import { AnkoraLogoMark } from "./AnkoraLogo";
 
-type PhoneTab = "overview" | "accounts" | "smoothing" | "spf";
+type PhoneTab = "overview" | "accounts" | "smoothing" | "spf" | "quick";
 
 export function LandingPhonePreview() {
   const [activeTab, setActiveTab] = useState<PhoneTab>("overview");
@@ -329,7 +330,7 @@ export function LandingPhonePreview() {
             {activeTab === "spf" && (
               <div className="animate-tab space-y-2.5">
                 <p className="px-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  Option Belgique (1 clic) · SPF & Tax-on-web
+                  Engagements &amp; Impôts · Option Belgique
                 </p>
 
                 <div className="rounded-[20px] border border-amber-400/25 bg-[linear-gradient(150deg,rgba(245,158,11,0.14)_0%,rgba(16,19,26,0.95)_70%)] p-3.5">
@@ -379,16 +380,91 @@ export function LandingPhonePreview() {
                 </div>
               </div>
             )}
+
+            {activeTab === "quick" && (
+              <div className="animate-tab space-y-2.5">
+                <p className="px-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                  Nouvelle opération · Saisie 3 sec
+                </p>
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1 text-[10px] font-semibold">
+                  <span className="rounded-lg bg-teal-500/25 py-1 text-center text-teal-200 ring-1 ring-teal-400/40">
+                    Dépense
+                  </span>
+                  <span className="py-1 text-center text-slate-400">Rentrée</span>
+                  <span className="py-1 text-center text-slate-400">Virement</span>
+                </div>
+                <div className="rounded-[20px] border border-teal-400/30 bg-[linear-gradient(155deg,rgba(20,184,166,0.18)_0%,rgba(15,19,27,0.96)_65%)] p-4 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-teal-300">
+                    Montant de la dépense
+                  </p>
+                  <p className="display-figure mt-1 text-[32px] font-bold text-white">34,50 €</p>
+                  <p className="mt-1 text-[10.5px] text-slate-300">
+                    Carrefour · Catégorie auto : <strong className="text-teal-300">Courses</strong>
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-semibold">
+                  {["Courses", "Carburant", "Restos", "Maison"].map((cat, idx) => (
+                    <div
+                      key={cat}
+                      className={`rounded-xl border px-2.5 py-2 text-center ${
+                        idx === 0
+                          ? "border-teal-400/45 bg-teal-500/20 text-teal-200"
+                          : "border-white/10 bg-white/[0.04] text-slate-300"
+                      }`}
+                    >
+                      {cat}
+                    </div>
+                  ))}
+                </div>
+                <div className="apple-btn-primary rounded-xl py-2 text-center text-[11px] font-semibold">
+                  Enregistrer sur Carte Vie courante
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Dock iOS interactif en bas du téléphone */}
+          {/* Dock iOS interactif fidèle à la vraie application Ankora (4 onglets + bouton central +) */}
           <div className="px-3 pb-3 pt-1">
-            <div className="grid grid-cols-4 gap-1 rounded-[22px] border border-white/15 bg-[#12151d]/95 p-1.5 shadow-xl backdrop-blur-xl">
+            <div className="grid grid-cols-5 items-center gap-0.5 rounded-[24px] border border-white/15 bg-[#12151d]/95 px-1.5 py-1.5 shadow-xl backdrop-blur-xl">
               {[
-                { id: "overview" as const, label: "Accueil", icon: Home },
+                { id: "overview" as const, label: "Accueil", icon: LayoutGrid },
+                { id: "smoothing" as const, label: "Factures", icon: ReceiptText },
+              ].map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex flex-col items-center justify-center gap-0.5 rounded-[16px] py-1.5 text-[9.5px] font-semibold transition ${
+                      active
+                        ? "bg-teal-500/25 text-teal-200 ring-1 ring-teal-400/40"
+                        : "text-slate-400 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    <tab.icon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+
+              {/* Bouton central + fidèle au dock Ankora */}
+              <div className="flex items-center justify-center">
+                <button
+                  type="button"
+                  aria-label="Aperçu nouvelle opération"
+                  onClick={() => setActiveTab((prev) => (prev === "quick" ? "overview" : "quick"))}
+                  className={`apple-btn-primary flex h-8 w-8 items-center justify-center rounded-full border border-white/30 transition ${
+                    activeTab === "quick" ? "scale-105 ring-2 ring-teal-300/60" : ""
+                  }`}
+                >
+                  <Plus className="h-4 w-4 stroke-[2.6]" />
+                </button>
+              </div>
+
+              {[
                 { id: "accounts" as const, label: "Comptes", icon: Wallet },
-                { id: "smoothing" as const, label: "Lissage", icon: CalendarRange },
-                { id: "spf" as const, label: "Option BE", icon: Landmark },
+                { id: "spf" as const, label: "Impôts", icon: Landmark },
               ].map((tab) => {
                 const active = activeTab === tab.id;
                 return (
