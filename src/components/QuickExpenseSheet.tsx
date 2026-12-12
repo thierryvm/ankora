@@ -67,7 +67,7 @@ export function QuickExpenseSheet({
     accounts.find((a) => a.role === "savings")?.id ?? accounts[1]?.id ?? "";
 
   const [kind, setKind] = useState<TransactionKind>("expense");
-  const [entryMode, setEntryMode] = useState<"express" | "detailed">("detailed");
+  const [entryMode, setEntryMode] = useState<"detailed" | "express">("detailed");
   const [expressBusyCat, setExpressBusyCat] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState("");
   const [title, setTitle] = useState("");
@@ -315,24 +315,9 @@ export function QuickExpenseSheet({
       open={open}
       onClose={onClose}
       title="Nouvelle opération"
-      subtitle="Saisie express 3 s ou encodage détaillé"
+      subtitle="Encodage complet ou saisie express en 3 secondes"
     >
       <div className="mb-3 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
-        <button
-          type="button"
-          onClick={() => {
-            setEntryMode("express");
-            setKind("expense");
-            setErrorMsg(null);
-          }}
-          className={`flex-1 rounded-[11px] py-1.5 transition ${
-            entryMode === "express"
-              ? "apple-segmented-active"
-              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          ⚡ Express (3 sec)
-        </button>
         <button
           type="button"
           onClick={() => {
@@ -345,7 +330,22 @@ export function QuickExpenseSheet({
               : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           }`}
         >
-          Détaillé
+          Complet (Dépense / Rentrée / Virement)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setEntryMode("express");
+            setKind("expense");
+            setErrorMsg(null);
+          }}
+          className={`shrink-0 rounded-[11px] px-3 py-1.5 transition ${
+            entryMode === "express"
+              ? "apple-segmented-active"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          ⚡ Express 3 s
         </button>
       </div>
 
@@ -353,7 +353,7 @@ export function QuickExpenseSheet({
         <div className="space-y-4">
           <div className="apple-hero p-4 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
-              1. Tape le montant · 2. Touche la catégorie = Validé
+              Dépense rapide · 1. Montant · 2. Touche une catégorie
             </p>
             <div className="mt-2 flex items-center justify-center gap-1">
               <input
@@ -395,9 +395,6 @@ export function QuickExpenseSheet({
           )}
 
           <div className="apple-card p-3.5">
-            <p className="mb-2.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
-              Choisis une catégorie pour enregistrer instantanément :
-            </p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SMART_CATEGORIES.slice(0, 8).map((cat) => {
                 const shortLabel = cat.id.split(" & ")[0];

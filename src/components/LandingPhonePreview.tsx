@@ -50,22 +50,22 @@ export function LandingPhonePreview() {
         };
 
   return (
-    <div className="relative mx-auto w-full max-w-[360px] select-none lg:max-w-[380px]">
+    <div className="ankora-phone-stage relative mx-auto w-full max-w-[360px] select-none lg:max-w-[388px]">
       {/* Halo atmosphérique vivant derrière le téléphone */}
       <div
         aria-hidden="true"
-        className="ankora-halo-pulse pointer-events-none absolute -inset-8 rounded-full bg-[radial-gradient(circle_at_35%_25%,rgba(20,184,166,0.34),transparent_58%),radial-gradient(circle_at_75%_75%,rgba(10,132,255,0.26),transparent_56%)] blur-2xl"
+        className="ankora-halo-pulse pointer-events-none absolute -inset-10 rounded-full bg-[radial-gradient(circle_at_35%_25%,rgba(20,184,166,0.38),transparent_58%),radial-gradient(circle_at_75%_75%,rgba(10,132,255,0.28),transparent_56%)] blur-2xl"
       />
 
       {/* Pilule d'alerte lissage ancrée proprement au-dessus du téléphone (zéro chevauchement) */}
-      <div className="relative z-10 mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-400/25 bg-[#0d1218]/92 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+      <div className="ankora-float relative z-20 mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-400/30 bg-[#0d1218]/92 px-3.5 py-2 shadow-[0_14px_34px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
             <BellRing className="h-3.5 w-3.5" />
           </span>
           <p className="truncate text-[11px] text-slate-200">
-            <strong className="text-white">J−24 · Taxe voiture :</strong>{" "}
-            <span className="text-teal-300 font-semibold">350 €</span> déjà prêts en épargne
+            <strong className="text-white">J−21 · Assurance auto :</strong>{" "}
+            <span className="font-semibold text-teal-300">540 €</span> déjà prêts en épargne
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
@@ -73,8 +73,22 @@ export function LandingPhonePreview() {
         </span>
       </div>
 
-      {/* Châssis iPhone Titane */}
-      <div className="ankora-phone-chassis relative z-10 rounded-[46px] p-[10px]">
+      {/* Badge flottant latéral gauche (grands écrans uniquement, zéro chevauchement mobile) */}
+      <div
+        aria-hidden="true"
+        className="ankora-float-delayed pointer-events-none absolute -left-16 top-[44%] z-20 hidden items-center gap-2 rounded-2xl border border-emerald-400/30 bg-[#0c1118]/92 px-3 py-2 shadow-2xl backdrop-blur-xl xl:flex"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+          <Sparkles className="h-3.5 w-3.5" />
+        </span>
+        <div className="text-left">
+          <p className="text-[10.5px] font-bold text-white">Saisie 3 sec</p>
+          <p className="text-[9.5px] text-slate-400">Courses · −34,50 €</p>
+        </div>
+      </div>
+
+      {/* Châssis iPhone Titane avec perspective 3D douce au survol */}
+      <div className="ankora-phone-tilt ankora-phone-chassis relative z-10 rounded-[46px] p-[10px]">
         <div className="relative overflow-hidden rounded-[37px] border border-white/10 bg-[#07090d]">
           {/* Barre de statut iOS + Dynamic Island */}
           <div className="flex items-center justify-between px-6 pb-2 pt-3 text-[11px] font-semibold text-white/90">
@@ -265,25 +279,25 @@ export function LandingPhonePreview() {
 
                 {[
                   {
-                    name: "Taxe de circulation",
-                    saved: "290 €",
-                    target: "350 €",
+                    name: "Assurance auto (annuelle)",
+                    saved: "450 €",
+                    target: "540 €",
                     pct: 83,
-                    badge: "Dans 24 jours · Rapatrier",
+                    badge: "Dans 21 jours · Rapatrier",
                     badgeClass: "bg-amber-400/15 text-amber-300 border-amber-400/30",
                     barClass: "from-amber-400 to-orange-400",
                   },
                   {
-                    name: "S.W.D.E (Eau)",
-                    saved: "120 €",
-                    target: "180 €",
+                    name: "Décompte eau & énergie",
+                    saved: "160 €",
+                    target: "240 €",
                     pct: 67,
-                    badge: "+15 €/mois · En cours",
+                    badge: "+20 €/mois · En cours",
                     badgeClass: "bg-teal-400/15 text-teal-300 border-teal-400/30",
                     barClass: "from-teal-400 to-cyan-400",
                   },
                   {
-                    name: "Taxe communale",
+                    name: "Taxe locale / Entretien",
                     saved: "190 €",
                     target: "190 €",
                     pct: 100,
@@ -329,7 +343,7 @@ export function LandingPhonePreview() {
             {activeTab === "spf" && (
               <div className="animate-tab space-y-2.5">
                 <p className="px-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
-                  Spécial Belgique · SPF & Tax-on-web
+                  Option Belgique (1 clic) · SPF & Tax-on-web
                 </p>
 
                 <div className="rounded-[20px] border border-amber-400/25 bg-[linear-gradient(150deg,rgba(245,158,11,0.14)_0%,rgba(16,19,26,0.95)_70%)] p-3.5">
@@ -388,7 +402,7 @@ export function LandingPhonePreview() {
                 { id: "overview" as const, label: "Accueil", icon: Home },
                 { id: "accounts" as const, label: "Comptes", icon: Wallet },
                 { id: "smoothing" as const, label: "Lissage", icon: CalendarRange },
-                { id: "spf" as const, label: "SPF", icon: Landmark },
+                { id: "spf" as const, label: "Option BE", icon: Landmark },
               ].map((tab) => {
                 const active = activeTab === tab.id;
                 return (

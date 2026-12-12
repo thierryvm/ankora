@@ -245,6 +245,38 @@ export function LandingAndAuth({
   const [simAnnual, setSimAnnual] = useState(720);
   const [activeSeg, setActiveSeg] = useState<string | null>(null);
 
+  // Micro-interaction "Le Déclic" : basculer chaque charge engagée pour voir le vrai disponible réagir en direct
+  const [declicDeducted, setDeclicDeducted] = useState<Record<string, boolean>>({
+    fixes: true,
+    lissage: true,
+    epargne: true,
+  });
+  const declicTotalDeducted =
+    (declicDeducted.fixes ? 280 : 0) +
+    (declicDeducted.lissage ? 59 : 0) +
+    (declicDeducted.epargne ? 150 : 0);
+  const declicTrueFree = 1240 - declicTotalDeducted;
+
+  // Révélation fluide au défilement des sections de la vitrine
+  useEffect(() => {
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) return;
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>(".ankora-reveal"));
+    if (nodes.length === 0) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            io.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+    );
+    for (const n of nodes) io.observe(n);
+    return () => io.disconnect();
+  }, []);
+
   const simCalc = useMemo(() => {
     const income = Math.max(500, simIncome);
     const fixed = Math.max(0, Math.min(income, simFixed));
@@ -447,7 +479,11 @@ export function LandingAndAuth({
 
   return (
     <div id="bienvenue" className="ankora-ambient relative min-h-dvh overflow-x-clip text-[var(--text-primary)]">
-      {/* Grille architecturale ultra-discrète façon Linear / Mercury en haut de page */}
+      {/* Halo Aurora cinématique + grille architecturale façon Apple / Linear */}
+      <div
+        aria-hidden="true"
+        className="ankora-aurora pointer-events-none absolute inset-x-0 -top-24 h-[680px]"
+      />
       <div
         aria-hidden="true"
         className="ankora-grid-bg pointer-events-none absolute inset-x-0 top-0 h-[760px]"
@@ -535,7 +571,7 @@ export function LandingAndAuth({
               Application budget francophone · Belgique, France, Luxembourg, Suisse
             </div>
 
-            <h1 className="text-[36px] font-extrabold leading-[1.06] tracking-[-0.03em] text-white sm:text-[52px] lg:text-[56px]">
+            <h1 className="text-[38px] font-extrabold leading-[1.03] tracking-[-0.035em] text-white sm:text-[54px] lg:text-[60px]">
               Ta banque montre le passé.{" "}
               <span className="ankora-title-gradient block sm:inline">
                 Ankora révèle ce qui est déjà engagé.
@@ -564,7 +600,7 @@ export function LandingAndAuth({
                   <button
                     type="button"
                     onClick={() => openAuth("register")}
-                    className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-[14.5px] font-semibold"
+                    className="apple-btn-primary ankora-cta-shine inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-[14.5px] font-semibold"
                   >
                     Créer mon espace gratuit <ArrowRight className="h-4 w-4" />
                   </button>
@@ -621,9 +657,46 @@ export function LandingAndAuth({
         </section>
 
         {/* ============================================================
-            SECTION 2 : LE DÉCLIC VISUEL (BANQUE CLASSIQUE VS ANKORA)
+            BANDEAU CHIFFRES CLÉS (AUTORITÉ IMMÉDIATE)
            ============================================================ */}
-        <section aria-label="Comparaison banque classique et Ankora">
+        <section
+          aria-label="Repères clés Ankora"
+          className="ankora-reveal grid grid-cols-1 gap-3 rounded-[26px] border border-white/10 bg-[#0b0e15]/85 p-4 backdrop-blur-xl sm:grid-cols-3 sm:divide-x sm:divide-white/10 sm:p-5"
+        >
+          {[
+            {
+              value: "3 sec",
+              label: "pour encoder une dépense",
+              sub: "ou 5 s par import de relevé CSV",
+              accent: "text-teal-300",
+            },
+            {
+              value: "12 mois",
+              label: "projetés d'avance",
+              sub: "lissage annuel + rappels J−30",
+              accent: "text-sky-300",
+            },
+            {
+              value: "0",
+              label: "mot de passe bancaire",
+              sub: "Passkey, 2FA, AES-256 · UE",
+              accent: "text-emerald-300",
+            },
+          ].map((stat) => (
+            <div key={stat.label} className="flex flex-col items-center px-3 py-1 text-center">
+              <span className={`display-figure text-[30px] font-extrabold leading-none sm:text-[34px] ${stat.accent}`}>
+                {stat.value}
+              </span>
+              <span className="mt-1.5 text-[13px] font-semibold text-white">{stat.label}</span>
+              <span className="mt-0.5 text-[11.5px] text-slate-400">{stat.sub}</span>
+            </div>
+          ))}
+        </section>
+
+        {/* ============================================================
+            SECTION 2 : LE DÉCLIC VISUEL INTERACTIF (BANQUE VS ANKORA)
+           ============================================================ */}
+        <section aria-label="Comparaison banque classique et Ankora" className="ankora-reveal">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* Avant : App bancaire classique */}
             <div className="rounded-[26px] border border-white/10 bg-[#101218]/90 p-6">
@@ -641,46 +714,74 @@ export function LandingAndAuth({
               </div>
               <p className="mt-3 text-[13.5px] leading-relaxed text-slate-400">
                 Tu vois un beau chiffre et tu penses être large — jusqu&apos;à ce que
-                l&apos;assurance, le décompte d&apos;eau et la taxe auto tombent la même semaine.
+                l&apos;assurance, le décompte d&apos;eau et les factures du 15 tombent la même
+                semaine.
               </p>
             </div>
 
-            {/* Après : Ankora */}
-            <div className="relative overflow-hidden rounded-[26px] border border-teal-400/35 bg-[linear-gradient(155deg,rgba(20,184,166,0.16)_0%,rgba(13,17,24,0.96)_60%,rgba(10,132,255,0.12)_100%)] p-6 shadow-2xl">
+            {/* Après : Ankora interactif */}
+            <div className="relative overflow-hidden rounded-[26px] border border-teal-400/35 bg-[linear-gradient(155deg,rgba(20,184,166,0.18)_0%,rgba(13,17,24,0.96)_60%,rgba(10,132,255,0.14)_100%)] p-6 shadow-2xl">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/35 bg-teal-500/15 px-3 py-1 text-[11px] font-semibold text-teal-200">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Ankora · Au même instant
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-300">Clarté immédiate</span>
+                <span className="text-[11px] font-semibold text-emerald-300">Clarté en direct</span>
               </div>
               <div className="mt-5 flex items-baseline gap-3">
-                <span className="display-figure text-[38px] font-bold text-white">751 €</span>
+                <span className="display-figure text-[40px] font-extrabold text-white transition-all">
+                  {declicTrueFree.toLocaleString("fr-FR")} €
+                </span>
                 <span className="text-[13px] font-medium text-teal-200">
                   vraiment libres aujourd&apos;hui
                 </span>
               </div>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-slate-200">
-                Tes <strong className="text-white">280 €</strong> de fixes à passer,{" "}
-                <strong className="text-white">59 €</strong> de lissage annuel et{" "}
-                <strong className="text-white">150 €</strong> d&apos;épargne sont déjà isolés. Ce
-                qui reste est 100 % à toi, sans culpabilité.
+              <p className="mt-2.5 text-[12.5px] text-slate-300">
+                Clique sur une enveloppe ci-dessous pour voir l&apos;impact en temps réel :
               </p>
+              <div className="mt-3 flex flex-wrap gap-1.5 tabular-nums">
+                {[
+                  { id: "fixes", label: "Fixes à venir", amt: "−280 €" },
+                  { id: "lissage", label: "Lissage annuel", amt: "−59 €" },
+                  { id: "epargne", label: "Épargne protégée", amt: "−150 €" },
+                ].map((pill) => {
+                  const active = declicDeducted[pill.id];
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() =>
+                        setDeclicDeducted((prev) => ({ ...prev, [pill.id]: !prev[pill.id] }))
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors active:scale-95 ${
+                        active
+                          ? "border-teal-400/45 bg-teal-500/20 text-teal-100"
+                          : "border-white/15 bg-white/[0.04] text-slate-400 line-through"
+                      }`}
+                    >
+                      <span>{pill.label}</span>
+                      <span className={active ? "text-teal-300" : "text-slate-500"}>{pill.amt}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>
 
         {/* ============================================================
-            SECTION 3 : BENTO ASYMÉTRIQUE INTERACTIF (4 ARTEFACTS VIVANTS)
+            SECTION 3 : BENTO ASYMÉTRIQUE INTERACTIF (6 ARTEFACTS VIVANTS)
            ============================================================ */}
-        <LandingBentoShowcase />
+        <div className="ankora-reveal">
+          <LandingBentoShowcase />
+        </div>
 
         {/* ============================================================
             SECTION 4 : SIMULATEUR VISUEL FLAGSHIP (SAISIE CLAVIER + CURSEURS)
            ============================================================ */}
         <section
           id="simulateur"
-          className="relative overflow-hidden rounded-[32px] border border-white/12 bg-[linear-gradient(160deg,rgba(20,184,166,0.11)_0%,rgba(14,17,24,0.96)_42%,rgba(10,132,255,0.09)_100%)] p-6 shadow-2xl sm:p-10"
+          className="ankora-reveal relative overflow-hidden rounded-[32px] border border-white/12 bg-[linear-gradient(160deg,rgba(20,184,166,0.11)_0%,rgba(14,17,24,0.96)_42%,rgba(10,132,255,0.09)_100%)] p-6 shadow-2xl sm:p-10"
         >
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
@@ -944,7 +1045,7 @@ export function LandingAndAuth({
         {/* ============================================================
             SECTION 5 : CONFIANCE, VIE PRIVÉE & INDÉPENDANCE
            ============================================================ */}
-        <section id="securite" className="space-y-6">
+        <section id="securite" className="ankora-reveal space-y-6">
           <div className="max-w-2xl">
             <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
               Sécurité & Indépendance
@@ -997,7 +1098,7 @@ export function LandingAndAuth({
         {/* ============================================================
             SECTION 6 : FAQ ACCORDÉON (SYNCHRONISÉE AVEC JSON-LD SEO)
            ============================================================ */}
-        <section id="faq" className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <section id="faq" className="ankora-reveal grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
               Questions fréquentes
@@ -1049,7 +1150,7 @@ export function LandingAndAuth({
         {/* ============================================================
             SECTION 7 : CTA FINAL CINÉMATIQUE
            ============================================================ */}
-        <section className="relative overflow-hidden rounded-[32px] border border-teal-400/30 bg-[linear-gradient(145deg,rgba(20,184,166,0.2)_0%,rgba(12,16,24,0.96)_52%,rgba(10,132,255,0.16)_100%)] p-8 text-center shadow-2xl sm:p-14">
+        <section className="ankora-reveal relative overflow-hidden rounded-[32px] border border-teal-400/30 bg-[linear-gradient(145deg,rgba(20,184,166,0.2)_0%,rgba(12,16,24,0.96)_52%,rgba(10,132,255,0.16)_100%)] p-8 text-center shadow-2xl sm:p-14">
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1 text-[11.5px] font-semibold text-teal-200">
             <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur · Rappels push
           </div>

@@ -1,13 +1,13 @@
 {
   "name": "Ankora — Gestion budgétaire",
   "short_name": "Ankora",
-  "description": "Pilotez vos rentrées, provisions lissées, multi-comptes, engagements SPF et préparation fiscale en toute clarté.",
+  "description": "Application francophone de budget personnel : vrai disponible, lissage de factures annuelles, import CSV et projection 12 mois.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b0c0e",
   "theme_color": "#0b0c0e",
-  "lang": "fr-BE",
+  "lang": "fr",
   "icons": [
     {
       "src": "/apple-icon?v=2",
@@ -20,6 +20,21 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dépense express (3 s)",
+      "short_name": "Express",
+      "description": "Encoder une dépense en 3 secondes sans ouvrir tout le tableau de bord",
+      "url": "/express",
+      "icons": [
+        {
+          "src": "/apple-icon?v=2",
+          "sizes": "180x180",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
