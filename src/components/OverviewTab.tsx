@@ -344,7 +344,12 @@ export function OverviewTab({
   const recentExpenses = useMemo(
     () =>
       data.transactions
-        .filter((tx) => isDailyLivingExpense(tx, data.recurringItems, data.commitments))
+        .filter(
+          (tx) =>
+            tx.id.startsWith("offline-") ||
+            tx.kind === "income" ||
+            isDailyLivingExpense(tx, data.recurringItems, data.commitments)
+        )
         .slice(0, 5),
     [data.transactions, data.recurringItems, data.commitments]
   );
@@ -855,6 +860,89 @@ export function OverviewTab({
             );
           })()}
 
+          {/* Fil direct des dernières opérations (accès immédiat dès l'Accueil, inclut saisies Express & hors-ligne) */}
+          <section className="apple-card p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold tracking-tight">Dernières opérations</h2>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Tes 5 dernières saisies (Express, vie courante &amp; rentrées)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenMonthlyHistory ? onOpenMonthlyHistory() : onNavigate("accounts")
+                }
+                className="shrink-0 text-[12.5px] font-semibold text-[var(--brand-strong)] hover:underline"
+              >
+                Tout voir →
+              </button>
+            </div>
+
+            {recentExpenses.length === 0 ? (
+              <p className="py-4 text-center text-[13px] text-[var(--text-muted)]">
+                Aucune opération récente pour le moment.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {recentExpenses.map((tx) => {
+                  const cat = getCategoryMeta(tx.category);
+                  const acc = data.accounts.find((a) => a.id === tx.account_id);
+                  const isOfflinePending = tx.id.startsWith("offline-");
+                  return (
+                    <button
+                      key={tx.id}
+                      type="button"
+                      onClick={() =>
+                        onOpenMonthlyHistory ? onOpenMonthlyHistory() : onNavigate("accounts")
+                      }
+                      className="flex w-full items-center gap-3 rounded-[14px] px-1 py-2.5 text-left transition hover:bg-[var(--bg-control)]"
+                    >
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                        style={{ color: tx.kind === "transfer" ? "var(--blue)" : cat.color }}
+                      >
+                        {tx.kind === "transfer" ? (
+                          <ArrowRightLeft className="h-4 w-4" />
+                        ) : (
+                          <CategoryIcon category={tx.category} className="h-4 w-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-[13.5px] font-semibold text-[var(--text-primary)]">
+                            {tx.title}
+                          </p>
+                          {isOfflinePending && (
+                            <span className="shrink-0 rounded-full border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--gold)]">
+                              En attente
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11.5px] text-[var(--text-secondary)]">
+                          {acc?.name ?? "Compte"} · {formatShortDate(tx.occurred_on)} · {tx.category}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 whitespace-nowrap text-[14.5px] font-semibold tabular-nums ${
+                          tx.kind === "income"
+                            ? "text-[var(--green)]"
+                            : tx.kind === "transfer"
+                              ? "text-[var(--blue)]"
+                              : "text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
+                        {formatEur(tx.amount)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* Assistant de répartition multi-comptes */}
           <section className="apple-card p-5">
             <div className="mb-4 flex items-center gap-2.5">
@@ -1174,75 +1262,6 @@ export function OverviewTab({
                 )}
               </div>
             </div>
-          </section>
-
-          {/* Dernières dépenses courantes (sans factures fixes, ni SPF, ni virements) */}
-          <section className="apple-card p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="text-[16px] font-semibold tracking-tight">Dernières dépenses</h2>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Vie courante (hors factures &amp; SPF)
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenMonthlyHistory ? onOpenMonthlyHistory() : onNavigate("accounts")
-                }
-                className="text-[13px] font-semibold text-[var(--brand-strong)]"
-              >
-                Dépenses par mois →
-              </button>
-            </div>
-
-            {recentExpenses.length === 0 ? (
-              <p className="py-5 text-center text-[13px] text-[var(--text-muted)]">
-                Aucune dépense courante encodée pour le moment.
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {recentExpenses.map((tx) => {
-                  const cat = getCategoryMeta(tx.category);
-                  const acc = data.accounts.find((a) => a.id === tx.account_id);
-                  return (
-                    <div key={tx.id} className="flex items-center gap-3 py-3">
-                      <span
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]"
-                        style={{ color: tx.kind === "transfer" ? "var(--blue)" : cat.color }}
-                      >
-                        {tx.kind === "transfer" ? (
-                          <ArrowRightLeft className="h-4.5 w-4.5" />
-                        ) : (
-                          <CategoryIcon category={tx.category} className="h-4.5 w-4.5" />
-                        )}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
-                          {tx.title}
-                        </p>
-                        <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                          {acc?.name ?? "Compte"} · {formatShortDate(tx.occurred_on)}
-                          {tx.notes ? ` · ${tx.notes}` : ""}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 whitespace-nowrap text-[15px] font-semibold tabular-nums ${
-                          tx.kind === "income"
-                            ? "text-[var(--green)]"
-                            : tx.kind === "transfer"
-                              ? "text-[var(--blue)]"
-                              : "text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {tx.kind === "income" ? "+" : tx.kind === "expense" ? "−" : ""}
-                        {formatEur(tx.amount)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </section>
         </>
       ) : (

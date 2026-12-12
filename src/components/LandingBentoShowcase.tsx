@@ -16,18 +16,24 @@ import {
 } from "lucide-react";
 
 const PROJECTION_BARS = [
-  { m: "Jan", h: 66, free: 620, alert: false },
-  { m: "Fév", h: 72, free: 650, alert: true },
-  { m: "Mar", h: 64, free: 610, alert: false },
-  { m: "Avr", h: 76, free: 680, alert: true },
-  { m: "Mai", h: 82, free: 740, alert: false },
-  { m: "Juin", h: 85, free: 760, alert: false },
-  { m: "Juil", h: 78, free: 710, alert: false },
-  { m: "Août", h: 80, free: 725, alert: true },
-  { m: "Sep", h: 70, free: 640, alert: false },
-  { m: "Oct", h: 74, free: 675, alert: false },
-  { m: "Nov", h: 84, free: 755, alert: false },
-  { m: "Déc", h: 90, free: 810, alert: true },
+  { m: "Jan", full: "Janvier", h: 66, free: 620, alert: null },
+  { m: "Fév", full: "Février", h: 72, free: 650, alert: "Eau · 120 € prêts" },
+  { m: "Mar", full: "Mars", h: 64, free: 610, alert: null },
+  { m: "Avr", full: "Avril", h: 76, free: 680, alert: "Assurance auto · 540 € prêts" },
+  { m: "Mai", full: "Mai", h: 82, free: 740, alert: null },
+  { m: "Juin", full: "Juin", h: 85, free: 760, alert: null },
+  { m: "Juil", full: "Juillet", h: 78, free: 710, alert: null },
+  { m: "Août", full: "Août", h: 80, free: 725, alert: "Entretien · 180 € prêts" },
+  { m: "Sep", full: "Septembre", h: 70, free: 640, alert: null },
+  { m: "Oct", full: "Octobre", h: 74, free: 675, alert: null },
+  { m: "Nov", full: "Novembre", h: 84, free: 755, alert: null },
+  { m: "Déc", full: "Décembre", h: 90, free: 810, alert: "Taxe locale · 190 € prêts" },
+];
+
+const MINI_BANK_CARDS = [
+  { name: "Belfius", last4: "3910", bg: "linear-gradient(135deg,#C8102E 0%,#6B0819 100%)" },
+  { name: "Revolut", last4: "8842", bg: "linear-gradient(135deg,#0075EB 0%,#082F5E 100%)" },
+  { name: "BoursoBank", last4: "4127", bg: "linear-gradient(135deg,#1E293B 0%,#0B0F17 100%)" },
 ];
 
 const SUPPORTED_BANKS = [
@@ -48,6 +54,16 @@ export function LandingBentoShowcase() {
 
   // Micro-interaction Carte 2 : simuler un rapatriement 1 clic avec Annuler
   const [repatriated, setRepatriated] = useState(false);
+
+  // Micro-interaction Carte 3 : explorer n'importe quel mois de la projection 12 mois
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState(3);
+  const activeMonth = PROJECTION_BARS[selectedMonthIdx] ?? PROJECTION_BARS[3];
+
+  const handleSpotlightMove = (e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
 
   const bankSolde = billPaid ? 1090 : 1240;
   const remainingFixes = billPaid ? 130 : 280;
@@ -72,7 +88,10 @@ export function LandingBentoShowcase() {
       {/* Grille Bento asymétrique 6 cartes */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* CARTE 1 (Large 7 cols) : Disponible réel & étanchéité par compte */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-7">
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-7"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-500/10 px-3 py-1 text-[11px] font-semibold text-teal-300">
@@ -149,7 +168,10 @@ export function LandingBentoShowcase() {
         </article>
 
         {/* CARTE 2 (5 cols) : Lissage annuel & Rapatriement 1 clic */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5">
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5"
+        >
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-300">
               <CalendarRange className="h-3.5 w-3.5" /> Lissage & Rapatriement
@@ -215,8 +237,11 @@ export function LandingBentoShowcase() {
           </div>
         </article>
 
-        {/* CARTE 3 (6 cols) : Projection 12 mois, Santé 50/30/20 & Épargne intelligente */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6">
+        {/* CARTE 3 (6 cols) : Projection 12 mois interactive, Santé 50/30/20 & Épargne intelligente */}
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">
@@ -230,29 +255,60 @@ export function LandingBentoShowcase() {
               Anticipe toute ton année mois par mois, sans jamais toucher ton plancher.
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-300">
-              Visualise tes 12 prochains mois, ton diagnostic de santé budgétaire (score sur 100 et
-              règle 50/30/20) et une épargne intelligente qui protège toujours ton plancher de vie
-              courante.
+              Survole ou touche un mois ci-dessous : visualise ton reste à vivre futur, tes
+              provisions à rapatrier, ton score sur 100 et la règle 50/30/20.
             </p>
           </div>
 
           <div className="mt-5 space-y-3 rounded-[20px] border border-white/10 bg-black/35 p-4">
-            <div className="flex items-end justify-between gap-1.5 h-20 pt-2">
-              {PROJECTION_BARS.map((bar) => (
-                <div key={bar.m} className="flex flex-1 flex-col items-center gap-1">
-                  <div className="relative flex h-14 w-full items-end justify-center">
-                    <div
-                      style={{ height: `${bar.h}%` }}
-                      className={`w-full max-w-[16px] rounded-t-md transition-all ${
-                        bar.alert
-                          ? "bg-gradient-to-t from-teal-500/80 to-amber-300"
-                          : "bg-gradient-to-t from-teal-600/70 to-teal-300/90"
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] tabular-nums">
+              <span className="font-semibold text-white">
+                {activeMonth.full} ·{" "}
+                <span className="text-teal-300">{activeMonth.free} € libres</span>
+              </span>
+              {activeMonth.alert ? (
+                <span className="rounded-full border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                  ↙ {activeMonth.alert}
+                </span>
+              ) : (
+                <span className="text-[10.5px] text-slate-400">Aucune grosse échéance</span>
+              )}
+            </div>
+
+            <div className="flex h-22 items-end justify-between gap-1 pt-2">
+              {PROJECTION_BARS.map((bar, idx) => {
+                const isSelected = idx === selectedMonthIdx;
+                return (
+                  <button
+                    key={bar.m}
+                    type="button"
+                    onMouseEnter={() => setSelectedMonthIdx(idx)}
+                    onClick={() => setSelectedMonthIdx(idx)}
+                    aria-label={`Inspecter ${bar.full} : ${bar.free} € libres`}
+                    className="group flex flex-1 flex-col items-center gap-1 focus:outline-none"
+                  >
+                    <div className="relative flex h-14 w-full items-end justify-center">
+                      <div
+                        style={{ height: `${bar.h}%` }}
+                        className={`w-full max-w-[16px] rounded-t-md transition-transform duration-200 ${
+                          isSelected
+                            ? "scale-y-105 bg-gradient-to-t from-teal-400 to-emerald-200 shadow-[0_0_16px_rgba(45,212,191,0.55)]"
+                            : bar.alert
+                              ? "bg-gradient-to-t from-teal-500/70 to-amber-300/90 opacity-75 group-hover:opacity-100"
+                              : "bg-gradient-to-t from-teal-600/60 to-teal-300/75 opacity-60 group-hover:opacity-100"
+                        }`}
+                      />
+                    </div>
+                    <span
+                      className={`text-[9px] font-semibold ${
+                        isSelected ? "text-teal-200" : "text-slate-400"
                       }`}
-                    />
-                  </div>
-                  <span className="text-[9px] font-medium text-slate-400">{bar.m}</span>
-                </div>
-              ))}
+                    >
+                      {bar.m}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div className="grid grid-cols-3 gap-2 border-t border-white/8 pt-3 text-[11px] tabular-nums">
               <div>
@@ -272,7 +328,10 @@ export function LandingBentoShowcase() {
         </article>
 
         {/* CARTE 4 (6 cols) : Import CSV intelligent, Cartes bancaires & Modularité */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6">
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-[11px] font-semibold text-indigo-300">
@@ -286,19 +345,40 @@ export function LandingBentoShowcase() {
               Importe tes relevés CSV en 5 secondes, sans jamais donner tes mots de passe.
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-300">
-              Encode tes achats au fil de l&apos;eau ou dépose un relevé CSV de ta banque : Ankora
-              détecte les doublons, catégorise tes commerçants et personnalise tes cartes bancaires
-              (banques belges, françaises et néobanques européennes).
+              Encode tes achats en 3 s ou dépose un relevé CSV de ta banque : Ankora mémorise tes
+              commerçants localement, filtre les doublons et habille tes cartes bancaires à tes
+              couleurs.
             </p>
           </div>
 
           <div className="mt-5 space-y-3 rounded-[20px] border border-white/10 bg-black/35 p-4">
+            {/* Aperçu mini cartes bancaires métallisées */}
+            <div className="grid grid-cols-3 gap-2">
+              {MINI_BANK_CARDS.map((card) => (
+                <div
+                  key={card.name}
+                  style={{ background: card.bg }}
+                  className="rounded-xl border border-white/15 p-2.5 shadow-lg transition-transform duration-200 hover:-translate-y-0.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="h-3 w-4 rounded-[3px] bg-gradient-to-br from-amber-200 via-yellow-300 to-amber-500 opacity-90" />
+                    <span className="text-[9px] font-bold tracking-wide text-white/85">
+                      {card.name}
+                    </span>
+                  </div>
+                  <p className="mt-3 font-mono text-[9.5px] tracking-widest text-white/75">
+                    •••• {card.last4}
+                  </p>
+                </div>
+              ))}
+            </div>
+
             <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2 text-[11.5px]">
-              <span className="flex items-center gap-2 font-semibold text-teal-200">
-                <CreditCard className="h-4 w-4 text-teal-300" />
+              <span className="flex items-center gap-2 truncate font-semibold text-teal-200">
+                <CreditCard className="h-4 w-4 shrink-0 text-teal-300" />
                 releve_banque.csv · 34 opérations détectées
               </span>
-              <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+              <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                 0 doublon
               </span>
             </div>
@@ -306,7 +386,7 @@ export function LandingBentoShowcase() {
               {SUPPORTED_BANKS.map((bank) => (
                 <span
                   key={bank}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-medium text-slate-300"
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-medium text-slate-300"
                 >
                   {bank}
                 </span>
@@ -316,7 +396,10 @@ export function LandingBentoShowcase() {
         </article>
 
         {/* CARTE 5 (5 cols) : Vélocité du mois & Enveloppes souples */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5">
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5"
+        >
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/10 px-3 py-1 text-[11px] font-semibold text-sky-300">
               <TrendingDown className="h-3.5 w-3.5" /> Vélocité & Enveloppes
@@ -386,7 +469,10 @@ export function LandingBentoShowcase() {
         </article>
 
         {/* CARTE 6 (Large 7 cols) : Modules fiscaux belges OPTIONNELS en 1 clic */}
-        <article className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-7">
+        <article
+          onMouseMove={handleSpotlightMove}
+          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-7"
+        >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-300">

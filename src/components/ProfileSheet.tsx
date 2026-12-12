@@ -878,6 +878,52 @@ export function ProfileSheet({
                 https://ankora.be/bienvenue
               </p>
             </div>
+
+            {/* Raccourci / Widget écran verrouillé (Saisie Express 3 s) */}
+            <div className="apple-card space-y-2.5 p-4">
+              <div className="flex items-start justify-between gap-2.5">
+                <div>
+                  <p className="text-[14px] font-semibold">
+                    Widget écran verrouillé · Saisie Express (3 s)
+                  </p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
+                    Ouvre directement le pavé express sans charger tout le tableau de bord. Sur
+                    iPhone, crée un Raccourci Apple vers{" "}
+                    <code className="font-mono text-[11px] text-[var(--brand-strong)]">
+                      ankora.be/express
+                    </code>{" "}
+                    et épingle-le sur ton écran verrouillé ou d&apos;accueil.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href="/express"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-2 text-[12.5px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98]"
+                >
+                  Ouvrir Saisie Express
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url =
+                      typeof window !== "undefined" && window.location.hostname === "localhost"
+                        ? `${window.location.origin}/express`
+                        : "https://ankora.be/express";
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      flashSaved("Lien widget /express copié !");
+                    } catch {
+                      flashSaved("Lien : https://ankora.be/express");
+                    }
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.98]"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
+                  Copier /express
+                </button>
+              </div>
+            </div>
           </form>
         )}
 

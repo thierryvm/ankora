@@ -14,6 +14,7 @@ import {
   AlertCircle,
   WifiOff,
   RefreshCw,
+  CreditCard,
 } from "lucide-react";
 import { formatEur } from "@/lib/budget";
 import {
@@ -59,6 +60,7 @@ import type {
 } from "@/lib/types";
 
 type TabKey = "overview" | "bills" | "accounts" | "commitments";
+type NavTabId = TabKey | "expenses";
 
 interface AnkoraAppProps {
   initialData: BootstrapPayload;
@@ -516,14 +518,33 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     }
   }, [showBelgianTaxTab, activeTab]);
 
-  const navItems: { id: TabKey; label: string; icon: typeof LayoutGrid }[] = [
+  const navItems: { id: NavTabId; label: string; icon: typeof LayoutGrid }[] = [
     { id: "overview", label: "Accueil", icon: LayoutGrid },
     { id: "bills", label: "Factures", icon: ReceiptText },
     { id: "accounts", label: "Comptes", icon: Wallet },
-    ...(showBelgianTaxTab
-      ? [{ id: "commitments" as TabKey, label: "SPF & Impôts", icon: Landmark }]
-      : []),
+    showBelgianTaxTab
+      ? { id: "commitments", label: "SPF & Impôts", icon: Landmark }
+      : { id: "expenses", label: "Dépenses", icon: CreditCard },
   ];
+
+  const activeNavId: NavTabId =
+    !showBelgianTaxTab && activeTab === "accounts" && accountsSubView === "history"
+      ? "expenses"
+      : activeTab;
+
+  const handleSelectNav = (id: NavTabId) => {
+    if (id === "expenses") {
+      setActiveTab("accounts");
+      setAccountsSubView("history");
+      return;
+    }
+    if (id === "accounts") {
+      setActiveTab("accounts");
+      setAccountsSubView("accounts");
+      return;
+    }
+    setActiveTab(id);
+  };
 
   return (
     <div className="ankora-ambient min-h-dvh text-[var(--text-primary)]">
@@ -553,12 +574,12 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             <nav className="mt-8 space-y-1.5">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const active = activeTab === item.id;
+                const active = activeNavId === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => handleSelectNav(item.id)}
                     className={`flex w-full items-center gap-3 rounded-[16px] px-3.5 py-2.5 text-[14px] font-medium transition ${
                       active
                         ? "border border-[var(--brand)]/25 bg-[var(--brand-soft)] text-[var(--brand-strong)] shadow-sm"
@@ -624,7 +645,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                       : activeTab === "bills"
                         ? "Factures & Lissage"
                         : activeTab === "accounts"
-                          ? "Comptes & Dépenses"
+                          ? accountsSubView === "history"
+                            ? "Dépenses par mois"
+                            : "Comptes & Projets"
                           : "Engagements & Impôts"}
                   </h1>
                   <p className="truncate text-[11px] font-medium text-[var(--text-secondary)]">
@@ -1009,6 +1032,17 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => {
+                  setRecentTxToast(null);
+                  setActiveTab("accounts");
+                  setAccountsSubView("history");
+                }}
+                className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] transition active:scale-95"
+              >
+                Voir
+              </button>
+              <button
+                type="button"
                 onClick={async () => {
                   const id = recentTxToast.id;
                   setRecentTxToast(null);
@@ -1018,13 +1052,6 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Annuler
               </button>
-              <button
-                type="button"
-                onClick={() => setRecentTxToast(null)}
-                className="rounded-full px-2 py-1 text-[12px] text-[var(--text-muted)]"
-              >
-                OK
-              </button>
             </div>
           </div>
         </div>
@@ -1033,8 +1060,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       {/* Dock flottant iOS 26 Liquid Glass avec effet loupe glissante au doigt */}
       <LiquidGlassDock
         items={navItems}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        activeTab={activeNavId}
+        onSelectTab={handleSelectNav}
         onQuickAdd={() => setQuickOpen(true)}
       />
 
