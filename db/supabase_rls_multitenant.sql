@@ -29,7 +29,13 @@ CREATE INDEX IF NOT EXISTS idx_category_budgets_user_id ON category_budgets(user
 CREATE INDEX IF NOT EXISTS idx_savings_goals_user_id ON savings_goals(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_feedback_user_id ON user_feedback(user_id);
 
--- 4. Activation stricte du Row Level Security (ENABLE + FORCE) sur TOUTES les tables
+-- 4. Activation stricte du Row Level Security (ENABLE + FORCE) sur TOUTES les tables (métiers + authentification)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+ALTER TABLE user_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_sessions FORCE ROW LEVEL SECURITY;
+ALTER TABLE user_passkeys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_passkeys FORCE ROW LEVEL SECURITY;
 ALTER TABLE app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app_settings FORCE ROW LEVEL SECURITY;
 ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
@@ -50,38 +56,62 @@ ALTER TABLE user_feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_feedback FORCE ROW LEVEL SECURITY;
 
 -- 5. Politiques d'étanchéité totale (InitPlan optimisé avec (select auth.uid()))
+-- Tables d'authentification : strictement privées (0 accès anonyme PostgREST)
+DROP POLICY IF EXISTS "users_own_profile" ON users;
+CREATE POLICY "users_own_profile" ON users
+  FOR SELECT USING ((select auth.uid()) = id);
+
+DROP POLICY IF EXISTS "users_own_sessions" ON user_sessions;
+CREATE POLICY "users_own_sessions" ON user_sessions
+  FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "users_own_passkeys" ON user_passkeys;
+CREATE POLICY "users_own_passkeys" ON user_passkeys
+  FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
+
+DROP POLICY IF EXISTS "users_own_settings" ON app_settings;
 CREATE POLICY "users_own_settings" ON app_settings
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_accounts" ON accounts;
 CREATE POLICY "users_own_accounts" ON accounts
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_recurring" ON recurring_items;
 CREATE POLICY "users_own_recurring" ON recurring_items
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_commitments" ON commitments;
 CREATE POLICY "users_own_commitments" ON commitments
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_commitment_phases" ON commitment_phases;
 CREATE POLICY "users_own_commitment_phases" ON commitment_phases
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_transactions" ON transactions;
 CREATE POLICY "users_own_transactions" ON transactions
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_category_budgets" ON category_budgets;
 CREATE POLICY "users_own_category_budgets" ON category_budgets
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_own_savings_goals" ON savings_goals;
 CREATE POLICY "users_own_savings_goals" ON savings_goals
   FOR ALL USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
 
 -- Un utilisateur lambda lit et crée UNIQUEMENT ses propres retours (jamais ceux des autres, jamais de modification de statut/réponse)
+DROP POLICY IF EXISTS "users_read_own_feedback" ON user_feedback;
 CREATE POLICY "users_read_own_feedback" ON user_feedback
   FOR SELECT USING ((select auth.uid()) = user_id);
 
+DROP POLICY IF EXISTS "users_create_own_feedback" ON user_feedback;
 CREATE POLICY "users_create_own_feedback" ON user_feedback
   FOR INSERT WITH CHECK ((select auth.uid()) = user_id);
 
 -- Seul le compte administrateur (users.is_admin = TRUE) voit tous les retours, change le statut et répond
+DROP POLICY IF EXISTS "admins_manage_all_feedback" ON user_feedback;
 CREATE POLICY "admins_manage_all_feedback" ON user_feedback
   FOR ALL USING (
     EXISTS (

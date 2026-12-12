@@ -236,7 +236,7 @@ export const TAX_CATEGORIES: TaxCategoryMeta[] = [
     shortLabel: "Assurance-vie",
     ceiling: 2450,
     benefitRate: 0.3,
-    hint: "Assurance-vie individuelle (Branche 21/23) cumulable avec l'épargne-pension. 30 % jusqu'à 2 450 € (max 6 % du revenu net + 183,60 €).",
+    hint: "Assurance-vie individuelle (Branche 21/23) cumulable avec l'épargne-pension. 30 % jusqu'à 2 450 € (max 6 % du revenu net + 183,60 €), sous réserve que le panier fiscal ne soit pas déjà saturé par un crédit hypothécaire.",
     taxOnWebCode: "Cadre IX — 1353 / 2353",
     copyCode: "1353",
     ficheRef: "Fiche 281.61",

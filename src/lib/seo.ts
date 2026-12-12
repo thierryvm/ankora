@@ -3,47 +3,52 @@ export const SITE_URL = "https://ankora.be";
 export const SITE_NAME = "Ankora";
 
 export const SITE_TITLE =
-  "Ankora — Vrai disponible, lissage factures & impôts";
+  "Ankora — Application francophone de budget, vrai disponible & lissage de factures (Belgique, France, Europe)";
 
 export const SITE_DESCRIPTION =
-  "Ta banque montre le passé. Ankora révèle ce qui est déjà engagé : factures fixes, lissage annuel, SPF & Tax-on-web. Gratuit, privé et chiffré en UE.";
+  "Ankora est l'application francophone de gestion budgétaire (Belgique, France, Luxembourg, Suisse) qui calcule votre vrai disponible, lisse vos factures annuelles et projette vos 12 prochains mois, sans connexion bancaire. Modules fiscaux belges SPF Finances & Tax-on-web en option.";
 
 export const SITE_KEYWORDS = [
   "Ankora",
-  "gestion budgétaire Belgique",
-  "application budget Belgique",
+  "application budget francophone",
+  "gestion budgétaire Belgique France Luxembourg Suisse",
+  "vrai disponible",
   "reste à vivre",
-  "disponible réel",
   "lissage factures annuelles",
-  "budget mensuel Belgique",
+  "projection budget 12 mois",
+  "règle 50 30 20",
+  "import relevé bancaire CSV sans banque",
+  "application budget gratuite sans connexion bancaire",
+  "alternative YNAB francophone",
   "plan apurement SPF Finances",
   "suivi fiscal Tax-on-web",
-  "alternative YNAB Belgique",
-  "application budget gratuite sans banque",
-  "épargne par projets",
-  "enveloppes budgétaires",
-  "PWA budget iPhone",
+  "auditeur déclaration MyMinfin PDF",
+  "PWA budget iPhone Android",
 ];
 
 export const LANDING_FAQ_ITEMS = [
   {
     q: "Combien coûte Ankora ?",
-    a: "Rien. Ankora est 100 % gratuit, sans publicité et sans revente de données. Toutes les fonctionnalités — multi-comptes, lissage des grosses factures, suivi SPF Finances & Tax-on-web, enveloppes souples et projets d'épargne — sont accessibles sans abonnement caché.",
+    a: "Le cœur d'Ankora est 100 % gratuit, sans publicité et sans revente de données. Ankora est un projet indépendant à faible coût d'infrastructure, sans investisseurs ni régie publicitaire : le suivi multi-comptes, le vrai disponible, le lissage des factures annuelles, l'import CSV et la projection 12 mois sont librement accessibles, tout en laissant la porte ouverte à d'éventuelles options avancées plus tard.",
   },
   {
-    q: "Pourquoi utiliser Ankora alors que j'ai déjà l'app de ma banque ?",
-    a: "L'app de ta banque affiche ce qui est déjà sorti, pas ce qui est déjà promis. Elle ne te prévient pas que l'assurance du 15, ta taxe de circulation annuelle ou ton plan SPF sont déjà engagés. Ankora calcule en direct ton vrai disponible du jour, compte par compte.",
+    q: "Dans quels pays francophones peut-on utiliser Ankora ?",
+    a: "Ankora est une application 100 % francophone utilisable partout en Europe francophone (Belgique, France, Luxembourg, Suisse) et au-delà. Son cœur budgétaire universel fonctionne avec toutes les banques et néobanques (Revolut, N26, Wise, Belfius, BNP Paribas, ING, BoursoBank, Crédit Agricole…), et les modules fiscaux belges (SPF Finances, Tax-on-web, audit PDF MyMinfin) sont optionnels et activables en un clic.",
+  },
+  {
+    q: "Pourquoi utiliser Ankora alors que j'ai déjà l'application de ma banque ?",
+    a: "Une application bancaire affiche ce qui est déjà sorti, alors qu'Ankora révèle en direct ce qui est déjà engagé. En déduisant d'avance vos factures fixes à venir, vos provisions mensuelles lissées et votre épargne protégée, Ankora calcule votre vrai disponible du jour compte par compte.",
   },
   {
     q: "Dois-je connecter mes identifiants bancaires ?",
-    a: "Jamais. Ankora ne demande aucun mot de passe bancaire et ne fait aucun scraping bancaire. Tu gardes un contrôle total : encodage rapide en 3 secondes ou import de relevé quand tu le décides.",
+    a: "Non, Ankora ne demande jamais vos identifiants bancaires et n'utilise aucun agrégateur PSD2 tiers. Vous encodez vos dépenses en 3 secondes ou importez vos relevés bancaires CSV en quelques secondes ; la saisie d'un IBAN est 100 % facultative et sert uniquement à faciliter vos virements entre comptes.",
   },
   {
-    q: "Ankora donne-t-il des conseils financiers ou de placement ?",
-    a: "Non. Ankora est un outil personnel d'organisation et de clarté budgétaire : séparation de tes comptes, lissage de tes factures annuelles et projection de tes mois à venir. Tu restes seul décisionnaire de ton argent.",
+    q: "Où sont hébergées mes données et comment mon compte est-il protégé ?",
+    a: "Vos données sont hébergées en Union européenne dans un espace strictement isolé par utilisateur et chiffré en AES-256-GCM au repos. Vous pouvez sécuriser l'accès par clé d'accès Passkey (Face ID, empreinte, Windows Hello) et double authentification (2FA), et exporter ou supprimer toutes vos données RGPD en un clic.",
   },
   {
-    q: "Où sont hébergées mes données et comment sont-elles protégées ?",
-    a: "Tes données sont hébergées en Union européenne dans un espace strictement isolé par utilisateur. Tes numéros IBAN sont chiffrés en AES-256-GCM au repos, ta connexion est chiffrée de bout en bout, et tu peux exporter ou supprimer toutes tes données en un clic (RGPD).",
+    q: "Ankora donne-t-il des conseils financiers ou fiscaux ?",
+    a: "Non, Ankora est exclusivement un outil personnel d'organisation et de clarté budgétaire. Il ne vend aucun crédit, ne donne aucun conseil de placement et ses modules fiscaux belges optionnels ne remplacent jamais un comptable ni la vérification officielle sur MyMinfin.",
   },
 ] as const;

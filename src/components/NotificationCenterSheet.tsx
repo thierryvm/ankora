@@ -21,6 +21,8 @@ import {
   formatEur,
   formatShortDate,
   getLocalYearMonth,
+  isDailyLivingExpense,
+  round2,
 } from "@/lib/budget";
 import type { BootstrapPayload } from "@/lib/types";
 
@@ -150,6 +152,43 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
     });
   }
 
+  // 3b. Rituel positif du dimanche (bilan hebdomadaire bienveillant)
+  const nowDate = new Date();
+  const daysInMonth = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0).getDate();
+  const livingBudget = summary.recommendedTransferToDaily;
+  if (livingBudget > 0) {
+    const spentThisMonth = round2(
+      data.transactions
+        .filter(
+          (tx) =>
+            tx.occurred_on.startsWith(currentYm) &&
+            isDailyLivingExpense(tx, data.recurringItems, data.commitments)
+        )
+        .reduce((sum, tx) => sum + tx.amount, 0)
+    );
+    const expectedToday = round2((livingBudget / daysInMonth) * Math.max(1, todayDay));
+    const remainingFree = round2(Math.max(0, livingBudget - spentThisMonth));
+    const diffPct =
+      expectedToday > 0
+        ? Math.round(((expectedToday - spentThisMonth) / expectedToday) * 100)
+        : 0;
+    const weekNumber = Math.ceil(todayDay / 7);
+    items.push({
+      id: `notif-sunday-ritual-${currentYm}-w${weekNumber}`,
+      priority: "info",
+      kind: "savings",
+      title: "Rituel du dimanche · Bilan de la semaine",
+      message:
+        diffPct >= 0
+          ? `Bravo : tu es ${diffPct} % sous ton rythme prévu et il te reste ${formatEur(remainingFree)} libres pour profiter du mois.`
+          : `Point calme de la semaine : il te reste ${formatEur(remainingFree)} libres sur ton budget vie courante (${Math.abs(diffPct)} % au-dessus du rythme moyen).`,
+      amount: remainingFree,
+      dueLabel: "Bilan hebdo",
+      actionLabel: "Voir mes dépenses",
+      navigateTab: "accounts",
+    });
+  }
+
   // 4. Retours utilisateurs : l'admin reçoit tous les tickets ouverts ; un utilisateur lambda est notifié uniquement quand l'admin lui répond
   const isAdmin = Boolean(data.user?.is_admin);
   const viewerEmail = (data.user?.email || "").trim().toLowerCase();
@@ -226,6 +265,33 @@ export function NotificationCenterSheet({
   const [pushState, setPushState] = useState<"unknown" | "unsupported" | "default" | "granted" | "denied">("unknown");
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [sundayRitualEnabled, setSundayRitualEnabled] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const saved = window.localStorage.getItem("ankora_sunday_ritual_v1");
+      if (saved === "off") setSundayRitualEnabled(false);
+      else setSundayRitualEnabled(true);
+    } catch {
+      // Ignore
+    }
+  }, [open]);
+
+  const toggleSundayRitual = () => {
+    const next = !sundayRitualEnabled;
+    setSundayRitualEnabled(next);
+    try {
+      window.localStorage.setItem("ankora_sunday_ritual_v1", next ? "on" : "off");
+    } catch {
+      // Ignore
+    }
+    setPushFeedback(
+      next
+        ? "Rituel du dimanche activé : tu recevras un bilan positif chaque dimanche."
+        : "Rituel du dimanche désactivé."
+    );
+  };
 
   const isHttpsOrLocal = useMemo(() => {
     if (typeof window === "undefined") return true;
@@ -340,6 +406,34 @@ export function NotificationCenterSheet({
               ? "Envoyer une notification de test"
               : "Activer les notifications push"}
           </button>
+
+          {/* Option Rituel positif du dimanche */}
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                Rituel du dimanche (bilan positif)
+              </p>
+              <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                Un rappel hebdomadaire bienveillant avec ton rythme et ton reste libre.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={sundayRitualEnabled}
+              aria-label="Activer le rituel positif du dimanche"
+              onClick={toggleSundayRitual}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-[var(--border-strong)] transition-colors ${
+                sundayRitualEnabled ? "bg-[var(--brand)]" : "bg-[var(--bg-control-strong)]"
+              }`}
+            >
+              <span
+                className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow transition-transform ${
+                  sundayRitualEnabled ? "translate-x-[21px]" : "translate-x-[3px]"
+                }`}
+              />
+            </button>
+          </div>
         </div>
 
         {/* Liste des notifications intelligentes */}
@@ -395,7 +489,7 @@ export function NotificationCenterSheet({
                             ? "bg-[var(--gold-soft)] text-[var(--gold)]"
                             : notif.priority === "soon"
                               ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                              : "bg-white/[0.06] text-[var(--text-secondary)]"
+                              : "bg-[var(--bg-control)] text-[var(--text-secondary)]"
                         }`}
                       >
                         <Icon className="h-4 w-4" />

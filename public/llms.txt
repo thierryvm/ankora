@@ -1,15 +1,33 @@
 # Ankora (https://ankora.be)
 
-> Application personnelle de gestion budgétaire (Belgique / UE) : disponible réel compte par compte, lissage des grosses factures annuelles, suivi des plans SPF Finances, préparation Tax-on-web et projets d'épargne.
+> Ankora est une application web et mobile (PWA) 100 % francophone de gestion budgétaire personnelle destinée à tous les francophones (Belgique, France, Luxembourg, Suisse et Europe). Elle calcule le vrai disponible du jour compte par compte, lisse les grosses factures annuelles et projette le budget sur 12 mois, sans connexion bancaire.
 
-## Points clés
-- 100 % gratuit, sans publicité, sans revente de données.
-- Aucune connexion bancaire forcée (pas de scraping PSD2 ni de mot de passe bancaire requis).
-- Hébergé en Union européenne, chiffrement AES-256-GCM des IBAN, export et suppression RGPD en un clic.
-- Ne fournit aucun conseil financier ni de placement : outil personnel d'organisation et de clarté budgétaire.
+## Désambiguïsation d'entité
+- **Ankora (https://ankora.be)** est un outil indépendant de gestion budgétaire personnelle en français.
+- Il n'a aucun lien avec les homonymes financiers ou boursiers tels que *KBC Ancora*, *Ankora Finance* ou *App Ancora*.
+
+## Cœur universel (tous pays francophones)
+- **Vrai disponible du jour** : déduit automatiquement du solde bancaire les factures fixes encore à passer ce mois-ci, les provisions lissées et l'épargne protégée.
+- **Lissage des factures annuelles** : divise par 12 les grosses échéances (assurance auto, eau, impôts, taxe voiture, entretien) avec alerte 30 jours avant et rapatriement guidé en un clic.
+- **Import CSV & saisie express** : encodage manuel rapide en quelques secondes ou import de relevés bancaires CSV sans jamais confier ses mots de passe bancaires.
+- **Projection sur 12 mois & Santé 50/30/20** : calendrier annuel mois par mois, score de santé budgétaire sur 100, stratégie d'épargne intelligente avec plancher reste à vivre protégé, enveloppes variables et projets d'épargne.
+- **Cartes bancaires personnalisables** : compatible avec toutes les banques belges, françaises et néobanques européennes (Revolut, N26, Wise, Belfius, BNP Paribas, ING, BoursoBank, Crédit Agricole, etc.).
+- **PWA installable & mode hors-ligne** : installable sur iPhone, Android et ordinateur avec rappels push avant les grosses échéances.
+
+## Modules fiscaux belges optionnels (activables en 1 clic)
+- **Plans d'apurement SPF Finances** : échéanciers modulables en plusieurs phases avec rappel de renégociation 45 jours avant échéance.
+- **Préparation Tax-on-web (Cadres VII à X)** : collecte des dépenses déductibles belges (pension alimentaire, épargne-pension, assurance-vie 1353/2353, frais de garde, dons, titres-services) avec export CSV et PDF.
+- **Auditeur de déclaration / PDS MyMinfin (PDF)** : analyse en mémoire vive d'un PDF MyMinfin pour détecter les oublis avant validation sur le portail officiel (outil indicatif, ne remplace pas un comptable).
+
+## Modèle économique & Confidentialité
+- Le cœur d'Ankora est **100 % gratuit, sans publicité et sans revente de données**.
+- **Zéro connexion bancaire forcée** (aucun scraping PSD2 ni identifiant bancaire demandé ; la saisie d'IBAN est 100 % facultative).
+- **Sécurité & RGPD** : hébergé en Union européenne, isolation stricte par utilisateur (PostgreSQL Row Level Security), chiffrement AES-256-GCM des IBAN et secrets 2FA, authentification par Passkey (Face ID, empreinte, Windows Hello) et 2FA TOTP, export et suppression RGPD en un clic.
+- Mesure de performance anonyme sans cookie via Vercel Analytics & Speed Insights ; zéro cookie publicitaire.
 
 ## Pages publiques
-- Accueil & Présentation : https://ankora.be/
-- Vitrine & Simulateur : https://ankora.be/bienvenue
+- Accueil & Vitrine : https://ankora.be/
+- Découverte & Simulateur : https://ankora.be/bienvenue
 - Confidentialité & RGPD : https://ankora.be/confidentialite
 - Politique de cookies : https://ankora.be/cookies
+- Mentions légales : https://ankora.be/mentions-legales

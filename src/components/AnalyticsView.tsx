@@ -17,6 +17,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { CategoryIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
+import { InfoTooltip } from "./InfoTooltip";
 import {
   computeMonthlySummary,
   formatEur,
@@ -125,15 +126,39 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     [data]
   );
 
-  // Palette sobre et élégante (Apple Health / Linear muted)
-  const palette = {
-    sage: "#5eead4",       // vert d'eau doux
-    teal: "#2dd4bf",       // sarcelle apaisée
-    slateBlue: "#7aa2f7",  // bleu ardoise subtil
-    warmSand: "#d4a853",   // or mat discret
-    softCoral: "#e07a7a",  // corail feutré (jamais néon)
-    mutedSlate: "#94a3b8", // gris bleuté
+  // Palette adaptée au thème : Dark Mode inchangé, Light Mode WCAG AA haute lisibilité
+  const isLight = data.settings.theme === "light";
+  const palette = isLight
+    ? {
+        sage: "#047857",       // Emerald 700 (5.48:1 sur blanc)
+        teal: "#047857",       // Emerald 700
+        slateBlue: "#1d4ed8",  // Blue 700 (6.7:1 sur blanc)
+        warmSand: "#b45309",   // Amber 700 (5.02:1 sur blanc)
+        softCoral: "#b91c1c",  // Red 700 (6.47:1 sur blanc)
+        mutedSlate: "#475569", // Slate 600 (7.0:1 sur blanc)
+      }
+    : {
+        sage: "#5eead4",       // vert d'eau doux
+        teal: "#2dd4bf",       // sarcelle apaisée
+        slateBlue: "#7aa2f7",  // bleu ardoise subtil
+        warmSand: "#d4a853",   // or mat discret
+        softCoral: "#e07a7a",  // corail feutré (jamais néon)
+        mutedSlate: "#94a3b8", // gris bleuté
+      };
+
+  const adaptAccent = (hex: string | null | undefined, fallback: string) => {
+    const raw = (hex || fallback).toLowerCase();
+    if (!isLight) return raw;
+    if (raw === "#5eead4" || raw === "#2dd4bf" || raw === "#30d158") return "#047857";
+    if (raw === "#7aa2f7" || raw === "#0a84ff") return "#1d4ed8";
+    if (raw === "#d4a853" || raw === "#ffd60a") return "#b45309";
+    if (raw === "#e07a7a" || raw === "#ff453a") return "#b91c1c";
+    if (raw === "#a78bfa") return "#6d28d9";
+    return raw;
   };
+
+  const dailyAccountName =
+    data.accounts.find((a) => a.role === "daily")?.name ?? "Compte quotidien";
 
   // Calcul du Score de Santé Financière (0..100) + points forts / alertes
   const health = useMemo(() => {
@@ -365,7 +390,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
       <section className="apple-hero p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-control)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)]">
               <Activity className="h-3.5 w-3.5" style={{ color: health.accent }} />
               Diagnostic Ankora
             </div>
@@ -410,7 +435,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2">
-          <div className="space-y-2 rounded-[16px] border border-white/[0.06] bg-white/[0.025] p-3.5">
+          <div className="space-y-2 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3.5">
             <p
               className="flex items-center gap-1.5 text-[12px] font-semibold"
               style={{ color: palette.sage }}
@@ -430,7 +455,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             </ul>
           </div>
 
-          <div className="space-y-2 rounded-[16px] border border-white/[0.06] bg-white/[0.025] p-3.5">
+          <div className="space-y-2 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3.5">
             <p
               className="flex items-center gap-1.5 text-[12px] font-semibold"
               style={{ color: palette.warmSand }}
@@ -457,13 +482,19 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.04]">
+              <span className="flex h-7 w-7 items-center justify-center rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-control)]">
                 <TrendingUp className="h-3.5 w-3.5" style={{ color: velocityAccent }} />
               </span>
               <div>
-                <h3 className="text-[14px] font-semibold tracking-tight">Vélocité du mois</h3>
+                <h3 className="flex items-center gap-1.5 text-[14px] font-semibold tracking-tight">
+                  <span>Vélocité du mois</span>
+                  <InfoTooltip
+                    label="Vélocité du mois"
+                    text="Ton rythme réel de dépense jour après jour, comparé à la ligne idéale pour terminer le mois confortablement."
+                  />
+                </h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Jour {velocity.today} sur {velocity.daysInMonth} · dépenses courantes vs reste à vivre
+                  Jour {velocity.today} sur {velocity.daysInMonth} · ton rythme de dépense face au budget libre
                 </p>
               </div>
             </div>
@@ -590,7 +621,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                 x2={activePoint.x}
                 y1={16}
                 y2={velocity.chartBottom}
-                stroke="rgba(255,255,255,0.14)"
+                stroke={isLight ? "rgba(15,23,42,0.22)" : "rgba(255,255,255,0.14)"}
                 strokeWidth="1"
                 strokeDasharray="2 3"
               />
@@ -611,7 +642,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                   cy={activePoint.y}
                   r="3.5"
                   fill={velocityAccent}
-                  stroke="#0b0f17"
+                  stroke={isLight ? "#ffffff" : "#0b0f17"}
                   strokeWidth="1.5"
                 />
               </g>
@@ -698,7 +729,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               const remaining = round2(b.monthly_limit - spent);
               const meta = getCategoryMeta(b.category);
               const barColor =
-                pct > 100 ? palette.softCoral : pct >= 85 ? palette.warmSand : b.color || palette.sage;
+                pct > 100
+                  ? palette.softCoral
+                  : pct >= 85
+                    ? palette.warmSand
+                    : adaptAccent(b.color, palette.sage);
 
               return (
                 <div
@@ -768,7 +803,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                     </div>
                   </div>
 
-                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
                     <div
                       style={{
                         width: `${Math.max(0, Math.min(100, pct))}%`,
@@ -807,7 +842,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               amount: summary.monthlyFixedBills + summary.monthlySmoothedProvisions,
             },
             {
-              label: "Vie courante (Revolut)",
+              label: `Vie courante (${dailyAccountName})`,
               actual: wantsPct,
               target: 30,
               color: palette.slateBlue,
@@ -832,18 +867,18 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                   </span>
                 </span>
               </div>
-              <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+              <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
                 <div
                   style={{
                     width: `${Math.min(100, row.actual)}%`,
                     backgroundColor: row.color,
-                    opacity: 0.85,
+                    opacity: 0.9,
                   }}
                   className="h-full rounded-full transition-all duration-500"
                 />
                 <span
                   style={{ left: `${row.target}%` }}
-                  className="absolute inset-y-0 w-[1.5px] bg-white/40"
+                  className="absolute inset-y-0 w-[1.5px] bg-[var(--text-muted)]/60"
                 />
               </div>
             </div>
@@ -856,7 +891,13 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4" style={{ color: palette.sage }} />
-            <h3 className="text-[14.5px] font-semibold">Patrimoine net réel</h3>
+            <h3 className="flex items-center gap-1.5 text-[14.5px] font-semibold">
+              <span>Patrimoine net réel</span>
+              <InfoTooltip
+                label="Patrimoine net réel"
+                text="Total de tes liquidités disponibles sur tous tes comptes, moins tes engagements ou crédits restants."
+              />
+            </h3>
           </div>
           <span
             className="display-figure text-[20px] font-semibold tabular-nums"
@@ -872,12 +913,12 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               <span className="text-[var(--text-secondary)]">Liquidités cumulées</span>
               <strong style={{ color: palette.sage }}>{formatEur(summary.totalNetWorth)}</strong>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
               <div
                 style={{
                   width: `${Math.max(0, Math.min(100, Math.round((summary.totalNetWorth / liquidVsDebtMax) * 100)))}%`,
                   backgroundColor: palette.sage,
-                  opacity: 0.8,
+                  opacity: 0.85,
                 }}
                 className="h-full rounded-full"
               />
@@ -891,7 +932,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                 −{formatEur(summary.totalCommitmentsRemaining)}
               </strong>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
               <div
                 style={{
                   width: `${Math.max(0, Math.min(100, Math.round((summary.totalCommitmentsRemaining / liquidVsDebtMax) * 100)))}%`,

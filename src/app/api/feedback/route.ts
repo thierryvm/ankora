@@ -9,6 +9,7 @@ import {
   requireApiUser,
   safeApiErrorMessage,
 } from "@/lib/db";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/rate-limit";
 
 const CreateFeedbackSchema = z.object({
   kind: z.enum(["bug", "suggestion", "coherence", "question"]),
@@ -28,6 +29,14 @@ export async function POST(request: Request) {
   try {
     const auth = await requireApiUser();
     if (!auth.ok) return auth.response;
+
+    const rlKey = `feedback:${auth.user.id}:${extractClientIp(request)}`;
+    if (checkSlidingRateLimit(rlKey, 10, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: "Trop de retours envoyés. Réessayez dans quelques minutes." },
+        { status: 429 }
+      );
+    }
 
     const body = CreateFeedbackSchema.parse(await request.json());
     const authorEmail = auth.user.email || body.user_email.trim();

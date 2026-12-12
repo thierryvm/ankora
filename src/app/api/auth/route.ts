@@ -191,8 +191,11 @@ export async function POST(request: Request) {
         const existing = await pool.query("SELECT id FROM users WHERE LOWER(email) = $1", [email]);
         if (existing.rows.length > 0) {
           return NextResponse.json(
-            { error: "Un compte existe déjà avec cet e-mail." },
-            { status: 409 }
+            {
+              error:
+                "Impossible de finaliser l'inscription avec cette adresse. Si vous avez déjà un compte, connectez-vous.",
+            },
+            { status: 400, headers: NO_STORE_HEADERS }
           );
         }
         const inserted = await pool.query(
@@ -218,7 +221,7 @@ export async function POST(request: Request) {
           is_admin: isAdminEmail(email),
           passkey_enabled: false,
           mfa_enabled: false,
-          enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
+          enabled_modules: { taxes: false, commitments: false, lissage: true, csvImport: true },
         };
       }
 

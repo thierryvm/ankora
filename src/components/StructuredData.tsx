@@ -10,27 +10,31 @@ export function StructuredData() {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: SITE_NAME,
+    alternateName: "Ankora Budget",
     applicationCategory: "FinanceApplication",
     operatingSystem: "Web, iOS, Android",
-    inLanguage: "fr-BE",
+    inLanguage: "fr",
     url: SITE_URL,
     description: SITE_DESCRIPTION,
-    areaServed: {
-      "@type": "Country",
-      name: "Belgium",
-    },
+    areaServed: [
+      { "@type": "Country", name: "Belgium" },
+      { "@type": "Country", name: "France" },
+      { "@type": "Country", name: "Luxembourg" },
+      { "@type": "Country", name: "Switzerland" },
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "EUR",
+      description: "Cœur d'Ankora 100 % gratuit, sans publicité et sans revente de données.",
     },
     featureList: [
-      "Disponible réel aujourd'hui isolé compte par compte",
-      "Lissage automatique des grosses factures annuelles avec alerte à 30 jours",
-      "Suivi des plans d'apurement SPF Finances renégociables",
-      "Préparation fiscale belge Tax-on-web avec export CSV et PDF",
-      "Enveloppes budgétaires souples, courbe de vélocité et projets d'épargne",
-      "Aucune connexion bancaire forcée, chiffrement AES-256-GCM, hébergement UE",
+      "Vrai disponible du jour calculé compte par compte après déduction des factures engagées",
+      "Lissage automatique des grosses factures annuelles (assurance, eau, impôts, taxe voiture) avec alerte à 30 jours",
+      "Import de relevés bancaires CSV en quelques secondes et saisie express sans identifiants bancaires",
+      "Projection budgétaire mois par mois sur 12 mois et diagnostic de santé 50/30/20",
+      "Modules fiscaux belges optionnels en 1 clic : plans SPF Finances, Tax-on-web et auditeur PDF MyMinfin",
+      "Application installable PWA avec rappels push, mode hors-ligne, Passkey, 2FA et chiffrement AES-256-GCM en UE",
     ],
   };
 
@@ -38,8 +42,9 @@ export function StructuredData() {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: SITE_NAME,
+    alternateName: "Ankora — Budget francophone",
     url: SITE_URL,
-    inLanguage: "fr-BE",
+    inLanguage: "fr",
     description: SITE_DESCRIPTION,
   };
 

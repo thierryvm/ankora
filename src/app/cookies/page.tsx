@@ -37,7 +37,7 @@ export default function CookiesPage() {
           </div>
           <p className="mt-4 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
             Chez Ankora, la gestion de votre budget personnel reste strictement privée. Nous n&apos;installons{" "}
-            <strong className="text-[var(--text-primary)]">aucun cookie publicitaire, analytique ou de suivi tiers</strong>{" "}
+            <strong className="text-[var(--text-primary)]">aucun cookie publicitaire ni de suivi tiers</strong>{" "}
             (pas de Google Analytics, pas de Meta Pixel, pas de régie publicitaire).
           </p>
         </header>
@@ -77,10 +77,25 @@ export default function CookiesPage() {
           <section className="apple-card space-y-2.5 p-5">
             <h2 className="flex items-center gap-2 text-[15px] font-bold">
               <CheckCircle2 className="h-4 w-4 text-[var(--green)]" />
-              2. Stockage local navigateur (préférences d&apos;interface)
+              2. Mesure technique anonyme sans cookie (Vercel Analytics &amp; Speed Insights)
             </h2>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              Votre appareil enregistre uniquement deux préférences locales non transmises à des tiers :
+              Pour vérifier que l&apos;application reste rapide et stable sur mobile et ordinateur, Ankora utilise{" "}
+              <strong className="text-[var(--text-primary)]">Vercel Analytics</strong> et{" "}
+              <strong className="text-[var(--text-primary)]">Vercel Speed Insights</strong>. Ces outils fonctionnent{" "}
+              <strong className="text-[var(--text-primary)]">sans aucun cookie</strong>, sans stockage local de suivi,
+              sans empreinte persistante et sans donnée personnelle ou financière : seules des métriques techniques
+              agrégées (temps de chargement, pages publiques visitées, type d&apos;appareil) sont mesurées.
+            </p>
+          </section>
+
+          <section className="apple-card space-y-2.5 p-5">
+            <h2 className="flex items-center gap-2 text-[15px] font-bold">
+              <CheckCircle2 className="h-4 w-4 text-[var(--green)]" />
+              3. Stockage local navigateur (préférences &amp; mode hors-ligne)
+            </h2>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              Votre appareil enregistre uniquement des préférences locales non transmises à des tiers :
             </p>
             <ul className="list-disc space-y-1 pl-5 text-[13px] text-[var(--text-secondary)]">
               <li>
@@ -89,13 +104,16 @@ export default function CookiesPage() {
               <li>
                 <code className="text-[12px]">ankora_dismissed_notifs_v1</code> : mémorise les rappels que vous avez marqués comme lus dans votre centre de notifications.
               </li>
+              <li>
+                <code className="text-[12px]">IndexedDB (mode hors-ligne PWA)</code> : cache local temporaire pour consulter votre budget sans réseau, automatiquement vidé lors de la déconnexion.
+              </li>
             </ul>
           </section>
 
           <section className="apple-card space-y-2.5 p-5">
             <h2 className="flex items-center gap-2 text-[15px] font-bold">
               <ShieldCheck className="h-4 w-4 text-[var(--brand-strong)]" />
-              3. Vos droits & contrôle
+              4. Vos droits & contrôle
             </h2>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               Vous pouvez à tout moment supprimer le cookie de session en cliquant sur{" "}

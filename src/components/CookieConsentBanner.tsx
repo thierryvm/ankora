@@ -47,13 +47,14 @@ export function CookieConsentBanner() {
             </span>
             <div>
               <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Zéro cookie publicitaire · RGPD Belgique / UE
+                Zéro cookie publicitaire · RGPD Europe
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 Ankora utilise uniquement un cookie technique{" "}
                 <strong className="text-[var(--text-primary)]">strictement nécessaire</strong> à
-                votre session sécurisée et chiffrée. Aucun traceur publicitaire ni revente de
-                données.
+                votre session chiffrée, ainsi qu&apos;une mesure de performance{" "}
+                <strong className="text-[var(--text-primary)]">sans cookie</strong> (anonyme).
+                Aucun traceur publicitaire ni revente de données.
               </p>
             </div>
           </div>
@@ -83,9 +84,21 @@ export function CookieConsentBanner() {
             </p>
             <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
               <span className="font-semibold text-[var(--text-primary)]">
-                Publicité, analytique tiers & profilage
+                Performance & trafic anonymes (Vercel)
               </span>
-              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+              <span className="rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                Sans cookie
+              </span>
+            </div>
+            <p>
+              Mesure anonyme de vitesse et de disponibilité (Vercel Analytics &amp; Speed Insights)
+              sans aucun cookie déposé ni suivi inter-sites.
+            </p>
+            <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
+              <span className="font-semibold text-[var(--text-primary)]">
+                Publicité & profilage tiers
+              </span>
+              <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                 Aucun (0)
               </span>
             </div>

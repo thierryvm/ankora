@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 import { requireApiUser } from "@/lib/db";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/rate-limit";
 import { parseMyMinfinText } from "@/lib/tax-audit";
 
 export const runtime = "nodejs";
@@ -11,6 +12,14 @@ const MAX_PDF_BYTES = 8 * 1024 * 1024; // 8 Mo
 export async function POST(req: Request) {
   const auth = await requireApiUser();
   if (!auth.ok) return auth.response;
+
+  const rlKey = `tax-audit:${auth.user.id}:${extractClientIp(req)}`;
+  if (checkSlidingRateLimit(rlKey, 15, 15 * 60 * 1000)) {
+    return NextResponse.json(
+      { error: "Trop d'analyses PDF en peu de temps. Patientez quelques minutes." },
+      { status: 429 }
+    );
+  }
 
   try {
     const contentType = req.headers.get("content-type") || "";

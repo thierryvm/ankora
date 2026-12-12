@@ -41,6 +41,7 @@ import {
 import { QuickExpenseSheet } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
+import { OnboardingWizardModal } from "./OnboardingWizardModal";
 import {
   NotificationCenterSheet,
   buildSmartNotifications,
@@ -70,6 +71,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const navHydratedRef = useRef(false);
   const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
   const [quickOpen, setQuickOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
     "profile" | "accounts" | "app" | "security" | "feedback"
@@ -257,6 +259,32 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   }, [offlineInfoToast]);
 
   const userId = data.user?.id ?? "local";
+
+  // Assistant d'onboarding 3 étapes : affiché uniquement au premier lancement d'un espace vierge
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!data.user?.id) return;
+    if (data.recurringItems.length > 0 || data.transactions.length > 0) return;
+    try {
+      const doneKey = `ankora_onboarding_done_v1_${data.user.id}`;
+      if (!window.localStorage.getItem(doneKey)) {
+        setOnboardingOpen(true);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [data.user?.id, data.recurringItems.length, data.transactions.length]);
+
+  const closeOnboarding = () => {
+    setOnboardingOpen(false);
+    if (typeof window !== "undefined" && data.user?.id) {
+      try {
+        window.localStorage.setItem(`ankora_onboarding_done_v1_${data.user.id}`, "1");
+      } catch {
+        // Ignore
+      }
+    }
+  };
 
   // Sauvegarde d'un instantané chiffré localement dans IndexedDB pour consultation hors-ligne
   useEffect(() => {
@@ -477,11 +505,24 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     .toUpperCase()
     .slice(0, 2);
 
+  const showBelgianTaxTab =
+    data.user?.enabled_modules
+      ? Boolean(data.user.enabled_modules.commitments || data.user.enabled_modules.taxes)
+      : true;
+
+  useEffect(() => {
+    if (!showBelgianTaxTab && activeTab === "commitments") {
+      setActiveTab("overview");
+    }
+  }, [showBelgianTaxTab, activeTab]);
+
   const navItems: { id: TabKey; label: string; icon: typeof LayoutGrid }[] = [
     { id: "overview", label: "Accueil", icon: LayoutGrid },
     { id: "bills", label: "Factures", icon: ReceiptText },
     { id: "accounts", label: "Comptes", icon: Wallet },
-    { id: "commitments", label: "SPF & Impôts", icon: Landmark },
+    ...(showBelgianTaxTab
+      ? [{ id: "commitments" as TabKey, label: "SPF & Impôts", icon: Landmark }]
+      : []),
   ];
 
   return (
@@ -504,7 +545,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <div>
                 <p className="text-[18px] font-bold tracking-tight">{data.settings.app_name}</p>
                 <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                  Budget · Lissage · Impôts
+                  {showBelgianTaxTab ? "Budget · Lissage · Impôts" : "Budget · Lissage · Projection"}
                 </p>
               </div>
             </button>
@@ -563,8 +604,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
         {/* Contenu principal mobile-first */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Header Apple translucide respectant strictement la Safe Area iOS (encoche / Dynamic Island) */}
-          <header className="apple-glass safe-pt sticky top-0 z-30 border-b px-4 pb-3.5 sm:px-6 lg:px-8">
+          {/* Header opaque au défilement respectant la Safe Area iOS (encoche / Dynamic Island) */}
+          <header className="ankora-sticky-header safe-pt sticky top-0 z-40 px-4 pb-3.5 sm:px-6 lg:px-8">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
               <button
                 type="button"
@@ -610,7 +651,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 >
                   <Bell className="h-4.5 w-4.5" />
                   {unreadNotifCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[10px] font-bold text-slate-950 shadow">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[10px] font-bold text-white shadow">
                       {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
                     </span>
                   )}
@@ -1067,6 +1108,16 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         onOpenFeedback={() => {
           setProfileInitialTab("feedback");
           setProfileOpen(true);
+        }}
+      />
+
+      {/* Assistant d'onboarding rapide en 3 étapes (nouveaux espaces vierges) */}
+      <OnboardingWizardModal
+        open={onboardingOpen}
+        accounts={data.accounts}
+        onClose={closeOnboarding}
+        onCreateRecurring={async (payload) => {
+          await mutate("/api/recurring", "POST", payload);
         }}
       />
 
