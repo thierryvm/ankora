@@ -375,11 +375,11 @@ p {
   inset: 0;
   opacity: 0;
   background: radial-gradient(
-    420px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(45, 212, 191, 0.14),
-    transparent 60%
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(45, 212, 191, 0.055),
+    transparent 65%
   );
-  transition: opacity 260ms ease;
+  transition: opacity 220ms ease;
 }
 
 .ankora-bento-card:hover::before {
@@ -464,20 +464,13 @@ p {
   transform: translateY(0);
 }
 
-/* Perspective douce pour l'iPhone vitrine */
+/* Châssis iPhone droit et fidèle à l'application réelle (aucune torsion 3D) */
 .ankora-phone-stage {
-  perspective: 1200px;
+  position: relative;
 }
 
 .ankora-phone-tilt {
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  transform-style: preserve-3d;
-}
-
-@media (hover: hover) {
-  .ankora-phone-stage:hover .ankora-phone-tilt {
-    transform: rotateY(-3deg) rotateX(2deg) translateY(-4px);
-  }
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes ankoraFloat {

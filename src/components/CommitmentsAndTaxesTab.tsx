@@ -907,10 +907,10 @@ export function CommitmentsAndTaxesTab({
                 </span>
                 <div className="min-w-0">
                   <p className="text-[13px] font-bold text-[var(--text-primary)]">
-                    Auditer ma déclaration / PDS MyMinfin (PDF)
+                    Auditer ma déclaration ou PDS MyMinfin (PDF)
                   </p>
                   <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                    Détecte les oublis (ex. pension alimentaire 1390), corrige et réexporte le PDF prêt à recopier
+                    Proposition de déclaration simplifiée (PDS) ou complète · Comparaison multi-années &amp; régularisation
                   </p>
                 </div>
               </div>

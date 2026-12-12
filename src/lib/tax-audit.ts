@@ -295,6 +295,204 @@ export function buildTaxAuditRows(
   });
 }
 
+export interface RegularizationSummary {
+  declaredBenefit: number;
+  correctedBenefit: number;
+  netDelta: number; // > 0 : en votre faveur (remboursement/réduction) ; < 0 : en votre défaveur
+  direction: "favorable" | "unfavorable" | "neutral";
+  headline: string;
+  detail: string;
+}
+
+export interface BelgianRectificationStatus {
+  incomeYear: number;
+  assessmentYear: number;
+  level: "direct" | "reclamation_1y" | "degrevement_5y" | "expired";
+  badge: string;
+  explanation: string;
+}
+
+export interface MultiYearDocument {
+  id: string;
+  fileName: string;
+  incomeYear: number;
+  parsed: MyMinfinParseResult;
+}
+
+export interface MultiYearAnomaly {
+  categoryCode: string;
+  label: string;
+  copyCode: string;
+  previousYear: number;
+  previousAmount: number;
+  targetYear: number;
+  targetAmount: number;
+  severity: "missing" | "drop";
+  message: string;
+  rectification: BelgianRectificationStatus;
+}
+
+/**
+ * Estime la régularisation fiscale potentielle (dans un sens ou dans l'autre)
+ * entre les montants lus sur MyMinfin et les montants corrigés.
+ */
+export function computeRegularizationSummary(
+  rows: TaxAuditRow[],
+  year: number
+): RegularizationSummary {
+  let declaredBenefit = 0;
+  let correctedBenefit = 0;
+  let alimonyDeltaBase = 0;
+
+  for (const row of rows) {
+    const before = estimateTaxCategoryBenefit(row.meta.code, row.declaredAmount, year);
+    const after = estimateTaxCategoryBenefit(row.meta.code, row.correctedAmount, year);
+    declaredBenefit = round2(declaredBenefit + before.estimatedSaving);
+    correctedBenefit = round2(correctedBenefit + after.estimatedSaving);
+
+    if (row.meta.code === "pension_alimentaire") {
+      // Estimation prudente au taux marginal médian belge (40 %) sur la quotité déductible
+      const rate = year <= 2024 ? 0.8 : year === 2025 ? 0.7 : year === 2026 ? 0.6 : 0.5;
+      alimonyDeltaBase = round2(
+        alimonyDeltaBase + (row.correctedAmount - row.declaredAmount) * rate * 0.4
+      );
+    }
+  }
+
+  const netDelta = round2(correctedBenefit - declaredBenefit + alimonyDeltaBase);
+  if (netDelta > 1) {
+    return {
+      declaredBenefit,
+      correctedBenefit,
+      netDelta,
+      direction: "favorable",
+      headline: `Régularisation estimée en votre faveur : +${formatEur(netDelta)}`,
+      detail:
+        "Économie d'impôt ou remboursement supplémentaire estimé (hors additionnels communaux et hors plafonds spécifiques de votre situation). Vérifiez toujours le calcul exact dans Tax-Calc sur MyMinfin.",
+    };
+  }
+  if (netDelta < -1) {
+    return {
+      declaredBenefit,
+      correctedBenefit,
+      netDelta,
+      direction: "unfavorable",
+      headline: `Attention : impact estimé en votre défaveur (${formatEur(netDelta)})`,
+      detail:
+        "La baisse d'une rubrique déjà pré-remplie réduirait votre avantage fiscal. Vérifiez vos fiches 281 et attestations officielles avant de diminuer un montant sur MyMinfin.",
+    };
+  }
+  return {
+    declaredBenefit,
+    correctedBenefit,
+    netDelta: 0,
+    direction: "neutral",
+    headline: "Régularisation neutre (aucun écart chiffré estimé)",
+    detail:
+      "Les réductions directes estimées sont identiques avant et après audit. Contrôlez tout de même vos justificatifs (fiches 281) et les rubriques non chiffrées automatiquement.",
+  };
+}
+
+/**
+ * Évalue la recevabilité indicative d'une rectification ou réclamation selon le droit fiscal belge (CIR 92).
+ */
+export function getBelgianRectificationWindow(
+  incomeYear: number,
+  currentCalendarYear = new Date().getFullYear()
+): BelgianRectificationStatus {
+  const assessmentYear = incomeYear + 1;
+  const ageYears = currentCalendarYear - assessmentYear;
+
+  if (ageYears <= 0) {
+    return {
+      incomeYear,
+      assessmentYear,
+      level: "direct",
+      badge: "Modifiable sur Tax-on-web",
+      explanation: `Revenus ${incomeYear} (ex. ${assessmentYear}) : modification directe possible sur MyMinfin avant la date limite légale (1 seule modification en ligne via Tax-on-web).`,
+    };
+  }
+  if (ageYears === 1) {
+    return {
+      incomeYear,
+      assessmentYear,
+      level: "reclamation_1y",
+      badge: "Réclamation 1 an (art. 371)",
+      explanation: `Revenus ${incomeYear} (ex. ${assessmentYear}) : si votre Avertissement-Extrait de Rôle (AER) date de moins d'un an (+ 3 jours ouvrables), une réclamation officielle via MyMinfin est généralement encore recevable.`,
+    };
+  }
+  if (ageYears <= 5) {
+    return {
+      incomeYear,
+      assessmentYear,
+      level: "degrevement_5y",
+      badge: "Dégrèvement d'office (≤ 5 ans)",
+      explanation: `Revenus ${incomeYear} (ex. ${assessmentYear}) : délai de réclamation ordinaire probablement dépassé, mais un dégrèvement d'office (art. 376 CIR 92, jusqu'à 5 ans) peut parfois s'appliquer en cas d'erreur matérielle, double emploi ou fait nouveau probant — à vérifier avec un comptable ou le SPF.`,
+    };
+  }
+  return {
+    incomeYear,
+    assessmentYear,
+    level: "expired",
+    badge: "Délai ordinaire prescrit",
+    explanation: `Revenus ${incomeYear} (ex. ${assessmentYear}) : au-delà de 5 ans, la rectification ordinaire est en principe prescrite.`,
+  };
+}
+
+/**
+ * Compare 2 ou 3 déclarations PDF MyMinfin entre années consécutives pour repérer
+ * une déduction oubliée d'une année sur l'autre et indiquer la recevabilité légale.
+ */
+export function buildMultiYearComparison(docs: MultiYearDocument[]): MultiYearAnomaly[] {
+  if (docs.length < 2) return [];
+  const sorted = [...docs].sort((a, b) => a.incomeYear - b.incomeYear);
+  const anomalies: MultiYearAnomaly[] = [];
+  const metaByCode = new Map(TAX_CATEGORIES.map((c) => [c.code, c]));
+
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const curr = sorted[i];
+    const rectStatus = getBelgianRectificationWindow(curr.incomeYear);
+
+    for (const [catCode, prevAmt] of Object.entries(prev.parsed.byCategory)) {
+      if (prevAmt <= 0 || catCode === "impots_versements") continue;
+      const currAmt = round2(curr.parsed.byCategory[catCode] ?? 0);
+      const meta = metaByCode.get(catCode);
+      if (!meta) continue;
+
+      if (currAmt === 0) {
+        anomalies.push({
+          categoryCode: catCode,
+          label: meta.label,
+          copyCode: meta.copyCode,
+          previousYear: prev.incomeYear,
+          previousAmount: prevAmt,
+          targetYear: curr.incomeYear,
+          targetAmount: 0,
+          severity: "missing",
+          message: `Présent en ${prev.incomeYear} (${formatEur(prevAmt)}), totalement absent en ${curr.incomeYear} (code ${meta.copyCode}). Oubli probable ?`,
+          rectification: rectStatus,
+        });
+      } else if (currAmt < prevAmt * 0.65 && prevAmt - currAmt >= 100) {
+        anomalies.push({
+          categoryCode: catCode,
+          label: meta.label,
+          copyCode: meta.copyCode,
+          previousYear: prev.incomeYear,
+          previousAmount: prevAmt,
+          targetYear: curr.incomeYear,
+          targetAmount: currAmt,
+          severity: "drop",
+          message: `Forte baisse entre ${prev.incomeYear} (${formatEur(prevAmt)}) et ${curr.incomeYear} (${formatEur(currAmt)}) sur le code ${meta.copyCode}. Vérifiez qu'aucune pièce ne manque.`,
+          rectification: rectStatus,
+        });
+      }
+    }
+  }
+
+  return anomalies;
+}
+
 export const SAMPLE_PDS_TEXT = `SPF FINANCES — Proposition de déclaration simplifiée (PDS)
 Exercice d'imposition 2027 — Revenus de l'année 2026
 Cadre IV — Traitements et salaires

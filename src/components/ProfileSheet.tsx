@@ -924,6 +924,27 @@ export function ProfileSheet({
                 </button>
               </div>
             </div>
+
+            {/* Clause de vérification & signalement d'anomalie */}
+            <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">
+                Données indicatives &amp; droit à la vérification
+              </p>
+              <p className="mt-1">
+                Ankora fait son maximum pour afficher des calculs fiables à partir des données que
+                vous encodez, mais aucun outil informatique n&apos;est à l&apos;abri d&apos;une
+                erreur. Ces chiffres restent purement indicatifs (aucun conseil financier ni fiscal)
+                : vérifiez toujours vos soldes bancaires et documents officiels.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSubTab("feedback")}
+                className="mt-2 inline-flex items-center gap-1.5 font-semibold text-[var(--brand-strong)] hover:underline"
+              >
+                <MessageSquarePlus className="h-3.5 w-3.5" />
+                Signaler un bug, une incohérence ou une idée →
+              </button>
+            </div>
           </form>
         )}
 

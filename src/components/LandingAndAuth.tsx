@@ -1218,6 +1218,12 @@ export function LandingAndAuth({
             </a>
           </div>
         </div>
+        <p className="mx-auto mt-4 max-w-6xl border-t border-white/[0.06] px-4 pt-4 text-center text-[11px] leading-relaxed text-slate-400 sm:px-6 sm:text-left">
+          Ankora est un outil personnel d&apos;organisation budgétaire fourni à titre purement
+          indicatif (aucun conseil financier, bancaire ou fiscal). Vérifiez toujours vos soldes
+          réels auprès de votre banque et vos plafonds officiels avant toute décision ou
+          déclaration.
+        </p>
       </footer>
 
       {/* MODALE CONNEXION / INSCRIPTION — calée sur visualViewport (toujours au-dessus du clavier iOS) */}

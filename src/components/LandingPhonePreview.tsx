@@ -58,7 +58,7 @@ export function LandingPhonePreview() {
       />
 
       {/* Pilule d'alerte lissage ancrée proprement au-dessus du téléphone (zéro chevauchement) */}
-      <div className="ankora-float relative z-20 mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-400/30 bg-[#0d1218]/92 px-3.5 py-2 shadow-[0_14px_34px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl">
+      <div className="relative z-20 mb-3 flex items-center justify-between gap-2.5 rounded-2xl border border-teal-400/25 bg-[#0d1218]/92 px-3.5 py-2 shadow-xl backdrop-blur-xl">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
             <BellRing className="h-3.5 w-3.5" />
@@ -73,21 +73,7 @@ export function LandingPhonePreview() {
         </span>
       </div>
 
-      {/* Badge flottant latéral gauche (grands écrans uniquement, zéro chevauchement mobile) */}
-      <div
-        aria-hidden="true"
-        className="ankora-float-delayed pointer-events-none absolute -left-16 top-[44%] z-20 hidden items-center gap-2 rounded-2xl border border-emerald-400/30 bg-[#0c1118]/92 px-3 py-2 shadow-2xl backdrop-blur-xl xl:flex"
-      >
-        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
-          <Sparkles className="h-3.5 w-3.5" />
-        </span>
-        <div className="text-left">
-          <p className="text-[10.5px] font-bold text-white">Saisie 3 sec</p>
-          <p className="text-[9.5px] text-slate-400">Courses · −34,50 €</p>
-        </div>
-      </div>
-
-      {/* Châssis iPhone Titane avec perspective 3D douce au survol */}
+      {/* Châssis iPhone Titane droit et fidèle à l'application réelle */}
       <div className="ankora-phone-tilt ankora-phone-chassis relative z-10 rounded-[46px] p-[10px]">
         <div className="relative overflow-hidden rounded-[37px] border border-white/10 bg-[#07090d]">
           {/* Barre de statut iOS + Dynamic Island */}
