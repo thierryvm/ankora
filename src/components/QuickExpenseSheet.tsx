@@ -12,6 +12,9 @@ import {
   AlertCircle,
   X,
   RotateCcw,
+  Pencil,
+  Trash2,
+  Check,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { CategoryIcon } from "./CategoryIcon";
@@ -48,6 +51,38 @@ interface QuickExpenseSheetProps {
 }
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
+const CATEGORY_PREFS_KEY = "ankora_category_prefs_v1";
+
+interface CategoryPrefs {
+  added: string[];
+  renamed: Record<string, string>;
+  hidden: string[];
+}
+
+function loadCategoryPrefs(): CategoryPrefs {
+  if (typeof window === "undefined") return { added: [], renamed: {}, hidden: [] };
+  try {
+    const raw = window.localStorage.getItem(CATEGORY_PREFS_KEY);
+    if (!raw) return { added: [], renamed: {}, hidden: [] };
+    const parsed = JSON.parse(raw) as Partial<CategoryPrefs>;
+    return {
+      added: Array.isArray(parsed.added) ? parsed.added.filter((v) => typeof v === "string") : [],
+      renamed: parsed.renamed && typeof parsed.renamed === "object" ? parsed.renamed : {},
+      hidden: Array.isArray(parsed.hidden) ? parsed.hidden.filter((v) => typeof v === "string") : [],
+    };
+  } catch {
+    return { added: [], renamed: {}, hidden: [] };
+  }
+}
+
+function saveCategoryPrefs(prefs: CategoryPrefs): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CATEGORY_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 export function QuickExpenseSheet({
   open,
@@ -80,10 +115,25 @@ export function QuickExpenseSheet({
   const [receiptLabel, setReceiptLabel] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [creatingCat, setCreatingCat] = useState(false);
+  const [managingCats, setManagingCats] = useState(false);
+  const [editingCatKey, setEditingCatKey] = useState<string | null>(null);
+  const [editingCatLabel, setEditingCatLabel] = useState("");
   const [newCatName, setNewCatName] = useState("");
-  const [customCategories, setCustomCategories] = useState<string[]>([]);
+  const [catPrefs, setCatPrefs] = useState<CategoryPrefs>({ added: [], renamed: {}, hidden: [] });
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCatPrefs(loadCategoryPrefs());
+  }, [open]);
+
+  const updateCatPrefs = (updater: (prev: CategoryPrefs) => CategoryPrefs) => {
+    setCatPrefs((prev) => {
+      const next = updater(prev);
+      saveCategoryPrefs(next);
+      return next;
+    });
+  };
 
   // S'assurer que le compte sélectionné existe toujours quand les comptes chargent/changent
   useEffect(() => {
@@ -101,20 +151,39 @@ export function QuickExpenseSheet({
     }
   }, [open, accounts, accountId, toAccountId, defaultExpenseAccount, defaultMainAccount, defaultSavingsAccount, kind]);
 
-  // Catégories disponibles : par défaut + toutes les catégories personnalisées apprises de l'historique
+  // Catégories disponibles : par défaut (renommables & masquables) + ajoutées + apprises de l'historique
   const availableCategories = useMemo(() => {
-    const defaultIds = new Set(SMART_CATEGORIES.map((c) => c.id));
-    const extras = new Set<string>(customCategories);
-    for (const tx of transactions) {
-      if (tx.kind === "expense" && tx.category && !defaultIds.has(tx.category)) {
-        extras.add(tx.category);
-      }
+    const hiddenSet = new Set(catPrefs.hidden);
+    const list: { key: string; id: string; emoji: string; isCustom: boolean }[] = [];
+    const seenLabels = new Set<string>();
+
+    for (const c of SMART_CATEGORIES) {
+      if (hiddenSet.has(c.id)) continue;
+      const displayLabel = (catPrefs.renamed[c.id] || c.id).trim();
+      if (!displayLabel || seenLabels.has(displayLabel.toLowerCase())) continue;
+      seenLabels.add(displayLabel.toLowerCase());
+      list.push({ key: c.id, id: displayLabel, emoji: c.emoji, isCustom: false });
     }
-    return [
-      ...SMART_CATEGORIES.map((c) => ({ id: c.id, emoji: c.emoji })),
-      ...Array.from(extras).map((name) => ({ id: name, emoji: "🏷️" })),
-    ];
-  }, [transactions, customCategories]);
+
+    for (const name of catPrefs.added) {
+      if (hiddenSet.has(name)) continue;
+      const displayLabel = (catPrefs.renamed[name] || name).trim();
+      if (!displayLabel || seenLabels.has(displayLabel.toLowerCase())) continue;
+      seenLabels.add(displayLabel.toLowerCase());
+      list.push({ key: name, id: displayLabel, emoji: "🏷️", isCustom: true });
+    }
+
+    for (const tx of transactions) {
+      if (tx.kind !== "expense" || !tx.category) continue;
+      if (hiddenSet.has(tx.category)) continue;
+      const displayLabel = (catPrefs.renamed[tx.category] || tx.category).trim();
+      if (!displayLabel || seenLabels.has(displayLabel.toLowerCase())) continue;
+      seenLabels.add(displayLabel.toLowerCase());
+      list.push({ key: tx.category, id: displayLabel, emoji: "🏷️", isCustom: true });
+    }
+
+    return list;
+  }, [transactions, catPrefs]);
 
   // Apprentissage prioritaire depuis vos habitudes réelles, sinon détection intelligente BE/FR/LU/DE
   const learnedFromHistory = useMemo(() => {
@@ -396,18 +465,18 @@ export function QuickExpenseSheet({
 
           <div className="apple-card p-3.5">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {SMART_CATEGORIES.slice(0, 8).map((cat) => {
+              {availableCategories.slice(0, 8).map((cat) => {
                 const shortLabel = cat.id.split(" & ")[0];
                 return (
                   <button
-                    key={cat.id}
+                    key={cat.key}
                     type="button"
                     disabled={saving}
                     onClick={() => handleExpressCategoryTap(cat.id)}
                     className="flex flex-col items-center justify-center gap-1.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2 py-3 text-center transition hover:border-[var(--brand)] active:scale-95 disabled:opacity-50"
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
-                      <CategoryIcon category={cat.id} className="h-4.5 w-4.5" />
+                      <CategoryIcon category={cat.key} className="h-4.5 w-4.5" />
                     </span>
                     <span className="text-[11.5px] font-semibold leading-tight text-[var(--text-primary)]">
                       {expressBusyCat === cat.id ? "Envoi…" : shortLabel}
@@ -676,20 +745,36 @@ export function QuickExpenseSheet({
           </div>
         )}
 
-        {/* Grille tactile des catégories + création sur mesure */}
+        {/* Grille tactile des catégories + création, édition et suppression */}
         {kind === "expense" && (
           <div className="apple-card space-y-2.5 p-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
                 Catégorie (modifiable ou personnalisée)
               </label>
-              <button
-                type="button"
-                onClick={() => setCreatingCat((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]"
-              >
-                <Plus className="h-3 w-3" /> Nouvelle
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManagingCats((v) => !v);
+                    setEditingCatKey(null);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    managingCats
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <Pencil className="h-3 w-3" /> {managingCats ? "Terminer" : "Gérer"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatingCat((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]"
+                >
+                  <Plus className="h-3 w-3" /> Nouvelle
+                </button>
+              </div>
             </div>
 
             {creatingCat && (
@@ -706,7 +791,11 @@ export function QuickExpenseSheet({
                   onClick={() => {
                     const clean = newCatName.trim();
                     if (!clean) return;
-                    setCustomCategories((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+                    updateCatPrefs((prev) => ({
+                      ...prev,
+                      added: prev.added.includes(clean) ? prev.added : [...prev.added, clean],
+                      hidden: prev.hidden.filter((h) => h !== clean),
+                    }));
                     setManualCategory(clean);
                     setNewCatName("");
                     setCreatingCat(false);
@@ -718,12 +807,99 @@ export function QuickExpenseSheet({
               </div>
             )}
 
+            {managingCats && editingCatKey && (
+              <div className="flex items-center gap-2 rounded-[14px] border border-[var(--brand)]/35 bg-[var(--brand-soft)]/50 p-2">
+                <input
+                  type="text"
+                  value={editingCatLabel}
+                  onChange={(e) => setEditingCatLabel(e.target.value)}
+                  placeholder="Nouveau nom de catégorie"
+                  className="apple-input flex-1 px-3 py-1.5 text-[13px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean = editingCatLabel.trim();
+                    if (!clean) return;
+                    const oldName = catPrefs.renamed[editingCatKey] || editingCatKey;
+                    updateCatPrefs((prev) => ({
+                      ...prev,
+                      renamed: { ...prev.renamed, [editingCatKey]: clean },
+                    }));
+                    if (manualCategory === oldName || activeCategory === oldName) {
+                      setManualCategory(clean);
+                    }
+                    setEditingCatKey(null);
+                    setEditingCatLabel("");
+                  }}
+                  aria-label="Valider le nouveau nom"
+                  className="apple-btn-primary inline-flex h-8 items-center gap-1 rounded-[10px] px-3 text-[12px] font-semibold"
+                >
+                  <Check className="h-3.5 w-3.5" /> OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCatKey(null);
+                    setEditingCatLabel("");
+                  }}
+                  aria-label="Annuler le renommage"
+                  className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {availableCategories.map((cat) => {
                 const selected = activeCategory === cat.id;
+                if (managingCats) {
+                  return (
+                    <div
+                      key={cat.key}
+                      className="flex items-center justify-between gap-1 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-control)] px-2.5 py-2 text-[12px] font-semibold text-[var(--text-primary)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <CategoryIcon category={cat.key} className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
+                        <span className="truncate">{cat.id}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatKey(cat.key);
+                            setEditingCatLabel(cat.id);
+                          }}
+                          aria-label={`Renommer ${cat.id}`}
+                          className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--brand-strong)]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateCatPrefs((prev) => ({
+                              ...prev,
+                              added: prev.added.filter((a) => a !== cat.key),
+                              hidden: prev.hidden.includes(cat.key)
+                                ? prev.hidden
+                                : [...prev.hidden, cat.key],
+                            }));
+                            if (manualCategory === cat.id) setManualCategory(null);
+                          }}
+                          aria-label={`Supprimer ${cat.id}`}
+                          className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--red-soft)] hover:text-[var(--red)]"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </span>
+                    </div>
+                  );
+                }
                 return (
                   <button
-                    key={cat.id}
+                    key={cat.key}
                     type="button"
                     onClick={() => setManualCategory(cat.id)}
                     className={`flex items-center gap-2 rounded-[14px] border px-3 py-2 text-left text-[12px] font-semibold transition active:scale-[0.97] ${
@@ -732,12 +908,26 @@ export function QuickExpenseSheet({
                         : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
                     }`}
                   >
-                    <CategoryIcon category={cat.id} className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
+                    <CategoryIcon category={cat.key} className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
                     <span className="truncate">{cat.id}</span>
                   </button>
                 );
               })}
             </div>
+
+            {managingCats &&
+              (catPrefs.hidden.length > 0 || Object.keys(catPrefs.renamed).length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCatPrefs(() => ({ added: catPrefs.added, renamed: {}, hidden: [] }));
+                    setEditingCatKey(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                >
+                  <RotateCcw className="h-3 w-3" /> Réinitialiser les catégories par défaut
+                </button>
+              )}
           </div>
         )}
 

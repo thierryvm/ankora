@@ -19,8 +19,12 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { formatEur, round2 } from "@/lib/budget";
 import {
+  buildMultiYearComparison,
   buildTaxAuditRows,
+  computeRegularizationSummary,
+  getBelgianRectificationWindow,
   SAMPLE_PDS_TEXT,
+  type MultiYearDocument,
   type MyMinfinParseResult,
   type TaxAuditRow,
 } from "@/lib/tax-audit";
@@ -49,11 +53,22 @@ export function TaxDeclarationAuditorModal({
 
   const [parsed, setParsed] = useState<MyMinfinParseResult | null>(null);
   const [sourceFileName, setSourceFileName] = useState<string>("");
+  const [multiDocs, setMultiDocs] = useState<MultiYearDocument[]>([]);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [pdfExported, setPdfExported] = useState(false);
 
+  const multiFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const effectiveYear = parsed?.detectedIncomeYear ?? taxYear;
+  const rectificationWindow = useMemo(
+    () => getBelgianRectificationWindow(effectiveYear),
+    [effectiveYear]
+  );
+  const multiYearAnomalies = useMemo(
+    () => buildMultiYearComparison(multiDocs),
+    [multiDocs]
+  );
 
   const baseRows: TaxAuditRow[] = useMemo(() => {
     if (!parsed) return [];
@@ -98,7 +113,12 @@ export function TaxDeclarationAuditorModal({
     return { missing, modified, ok };
   }, [activeRows]);
 
-  const handleUploadPdf = async (file: File) => {
+  const regularization = useMemo(
+    () => computeRegularizationSummary(activeRows, effectiveYear),
+    [activeRows, effectiveYear]
+  );
+
+  const handleUploadPdf = async (file: File, appendToComparison = false) => {
     setError(null);
     setLoading(true);
     try {
@@ -110,9 +130,22 @@ export function TaxDeclarationAuditorModal({
         setError(json.error || "Impossible d'analyser ce fichier PDF.");
         return;
       }
-      setParsed(json.parsed as MyMinfinParseResult);
-      setSourceFileName(json.fileName || file.name);
-      setOverrides({});
+      const nextParsed = json.parsed as MyMinfinParseResult;
+      const fileName = String(json.fileName || file.name);
+      const docYear = nextParsed.detectedIncomeYear ?? taxYear;
+
+      if (!appendToComparison) {
+        setParsed(nextParsed);
+        setSourceFileName(fileName);
+        setOverrides({});
+      }
+      setMultiDocs((prev) => {
+        const filtered = prev.filter((d) => d.incomeYear !== docYear);
+        return [
+          ...filtered,
+          { id: `${docYear}-${Date.now()}`, fileName, incomeYear: docYear, parsed: nextParsed },
+        ].sort((a, b) => a.incomeYear - b.incomeYear);
+      });
     } catch {
       setError("Erreur réseau lors de l'analyse du PDF.");
     } finally {
@@ -215,6 +248,7 @@ export function TaxDeclarationAuditorModal({
   const resetAudit = () => {
     setParsed(null);
     setSourceFileName("");
+    setMultiDocs([]);
     setOverrides({});
     setError(null);
   };
@@ -223,8 +257,8 @@ export function TaxDeclarationAuditorModal({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Auditeur de déclaration MyMinfin"
-      subtitle="Importe ta PDS ou déclaration PDF · Vérifie les oublis · Exporte la version corrigée"
+      title="Auditeur fiscal MyMinfin (PDF)"
+      subtitle="Proposition de déclaration simplifiée (PDS) ou déclaration complète · Audit, régularisation & multi-années"
     >
       <div className="space-y-4">
         {!parsed ? (
@@ -275,12 +309,14 @@ export function TaxDeclarationAuditorModal({
                 </div>
                 <div>
                   <p className="text-[14.5px] font-semibold">
-                    Importe ta Proposition de déclaration simplifiée (PDS)
+                    Importe ta Proposition de déclaration simplifiée (PDS) ou ta déclaration PDF
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                    Télécharge le PDF depuis MyMinfin et dépose-le ici. Ankora compare chaque code
-                    officiel (<code>1390</code>, <code>1361</code>, <code>1353</code>,{" "}
-                    <code>1394</code>…) avec tes paiements réels.
+                    <strong>PDS = Proposition de déclaration simplifiée</strong> envoyée par le SPF
+                    Finances. Dépose 1 PDF (ou compare 2 à 3 années) pour détecter les oublis sur
+                    les codes officiels (<code>1390</code>, <code>1361</code>, <code>1353</code>,{" "}
+                    <code>1384</code>, <code>1394</code>, <code>3366</code>, <code>1258</code>…)
+                    et estimer la régularisation.
                   </p>
                 </div>
 
@@ -347,12 +383,23 @@ export function TaxDeclarationAuditorModal({
               </p>
             )}
 
-            <div className="flex items-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[11.5px] text-[var(--text-secondary)]">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--green)]" />
-              <span>
-                <strong>100 % privé :</strong> ton PDF est lu en mémoire le temps de l&apos;audit,
-                jamais enregistré sur un serveur externe ni transmis à un tiers.
-              </span>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-2.5 text-[11.5px] text-[var(--text-secondary)]">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--green)]" />
+                <span>
+                  <strong>100 % privé :</strong> ton PDF est lu en mémoire vive le temps de
+                  l&apos;audit, jamais sauvegardé sur disque ni transmis à un tiers.
+                </span>
+              </div>
+              <div className="flex items-start gap-2 rounded-[14px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-3.5 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                <span>
+                  <strong className="text-[var(--text-primary)]">À titre purement indicatif :</strong>{" "}
+                  Ankora n&apos;est pas conseiller fiscal ni expert-comptable. Un bug ou une
+                  spécificité légale reste possible : vérifie toujours tes montants et plafonds
+                  officiels sur MyMinfin avant de valider.
+                </span>
+              </div>
             </div>
           </>
         ) : (
@@ -402,6 +449,128 @@ export function TaxDeclarationAuditorModal({
                     Conforme(s) ✓
                   </p>
                 </div>
+              </div>
+
+              {/* Bloc Régularisation estimée (sens favorable ou défavorable) + Délai légal belge */}
+              <div
+                className={`mt-3 rounded-[14px] border px-3.5 py-2.5 text-[11.5px] leading-relaxed ${
+                  regularization.direction === "favorable"
+                    ? "border-[var(--green)]/35 bg-[var(--green-soft)]"
+                    : regularization.direction === "unfavorable"
+                      ? "border-[var(--red)]/35 bg-[var(--red-soft)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
+                }`}
+              >
+                <p
+                  className={`font-bold ${
+                    regularization.direction === "favorable"
+                      ? "text-[var(--green)]"
+                      : regularization.direction === "unfavorable"
+                        ? "text-[var(--red)]"
+                        : "text-[var(--text-primary)]"
+                  }`}
+                >
+                  {regularization.headline}
+                </p>
+                <p className="mt-0.5 text-[var(--text-secondary)]">{regularization.detail}</p>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[11px]">
+                <div className="min-w-0 flex-1">
+                  <span className="inline-flex rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--brand-strong)]">
+                    {rectificationWindow.badge}
+                  </span>
+                  <p className="mt-1 leading-snug text-[var(--text-secondary)]">
+                    {rectificationWindow.explanation}
+                  </p>
+                </div>
+              </div>
+
+              {/* Comparaison multi-années (2 à 3 déclarations PDF) */}
+              <div className="mt-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[12px] font-semibold text-[var(--text-primary)]">
+                      Comparaison multi-années ({multiDocs.length} PDF chargé
+                      {multiDocs.length > 1 ? "s" : ""})
+                    </p>
+                    <p className="text-[10.5px] text-[var(--text-secondary)]">
+                      Ajoute 1 ou 2 autres années (ex. 2023, 2024, 2025) pour repérer les oublis
+                      d&apos;une année sur l&apos;autre et vérifier si une rectification est encore
+                      recevable.
+                    </p>
+                  </div>
+                  <input
+                    ref={multiFileInputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadPdf(f, true);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => multiFileInputRef.current?.click()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3 py-1.5 text-[11px] font-semibold text-[var(--brand-strong)] transition active:scale-95 disabled:opacity-50"
+                  >
+                    <FileUp className="h-3 w-3" /> + Ajouter une année
+                  </button>
+                </div>
+
+                {multiDocs.length > 1 && (
+                  <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {multiDocs.map((d) => {
+                        const rect = getBelgianRectificationWindow(d.incomeYear);
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => {
+                              setParsed(d.parsed);
+                              setSourceFileName(d.fileName);
+                              setOverrides({});
+                            }}
+                            className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition ${
+                              d.incomeYear === effectiveYear
+                                ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+                            }`}
+                          >
+                            Revenus {d.incomeYear} · {rect.badge}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {multiYearAnomalies.length === 0 ? (
+                      <p className="text-[11.5px] font-medium text-[var(--green)]">
+                        ✓ Aucune déduction disparue entre les années comparées.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {multiYearAnomalies.map((an, idx) => (
+                          <div
+                            key={`${an.categoryCode}-${an.targetYear}-${idx}`}
+                            className="rounded-[11px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-2 text-[11px]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <strong className="text-[var(--text-primary)]">{an.label}</strong>
+                              <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[9.5px] font-bold text-[var(--brand-strong)]">
+                                {an.rectification.badge}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[var(--text-secondary)]">{an.message}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

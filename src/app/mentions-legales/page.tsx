@@ -89,21 +89,34 @@ export default function MentionsLegalesPage() {
           <section className="apple-card space-y-2.5 p-5">
             <h2 className="flex items-center gap-2 text-[15px] font-bold">
               <ShieldCheck className="h-4 w-4 text-[var(--green)]" />
-              3. Nature du service & Limitation de responsabilité
+              3. Caractère indicatif, exactitude des calculs &amp; limitation de responsabilité
             </h2>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               Ankora est exclusivement un outil personnel d&apos;organisation et de visualisation
               budgétaire. L&apos;application ne fournit{" "}
               <strong className="text-[var(--text-primary)]">
-                aucun conseil financier, juridique, bancaire ou d&apos;investissement
+                aucun conseil financier, juridique, bancaire, fiscal ou d&apos;investissement
               </strong>
               , et n&apos;est affiliée à aucun établissement bancaire ni au SPF Finances.
             </p>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
-              Les modules fiscaux belges optionnels (préparation Tax-on-web et auditeur PDF MyMinfin)
-              sont fournis à titre indicatif et ne remplacent pas un comptable ou fiscaliste agréé.
-              Chaque utilisateur reste seul responsable de la vérification de ses montants et plafonds
-              sur les portails officiels avant validation.
+              <strong className="text-[var(--text-primary)]">Obligation de vérification :</strong>{" "}
+              bien qu&apos;Ankora mette tout en œuvre pour fournir des calculs fiables et ajustés
+              aux informations que vous encodez, aucun logiciel n&apos;est totalement à l&apos;abri
+              d&apos;une erreur informatique, d&apos;une mauvaise interprétation ou d&apos;une
+              évolution légale. L&apos;ensemble des soldes calculés, projections 12 mois,
+              estimations d&apos;épargne et résultats fiscaux sont fournis{" "}
+              <strong className="text-[var(--text-primary)]">à titre purement indicatif</strong>{" "}
+              (obligation de moyens uniquement). Il appartient toujours à l&apos;utilisateur de
+              vérifier ses soldes réels auprès de sa banque et ses montants officiels sur MyMinfin
+              avant toute décision financière ou validation fiscale.
+            </p>
+            <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              <strong className="text-[var(--text-primary)]">Signalement d&apos;anomalie :</strong>{" "}
+              si vous constatez un bug, un écart de calcul ou une incohérence d&apos;affichage,
+              n&apos;hésitez pas à nous le signaler immédiatement via l&apos;onglet{" "}
+              <strong className="text-[var(--text-primary)]">Profil → Retours</strong> intégré à
+              l&apos;application (Bug, Idée, Cohérence UI ou Question).
             </p>
           </section>
 
