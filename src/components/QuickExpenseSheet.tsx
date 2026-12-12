@@ -67,6 +67,8 @@ export function QuickExpenseSheet({
     accounts.find((a) => a.role === "savings")?.id ?? accounts[1]?.id ?? "";
 
   const [kind, setKind] = useState<TransactionKind>("expense");
+  const [entryMode, setEntryMode] = useState<"express" | "detailed">("detailed");
+  const [expressBusyCat, setExpressBusyCat] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState("");
   const [title, setTitle] = useState("");
   const [accountId, setAccountId] = useState(defaultExpenseAccount);
@@ -268,13 +270,158 @@ export function QuickExpenseSheet({
     }
   };
 
+  const handleExpressCategoryTap = async (categoryId: string) => {
+    setErrorMsg(null);
+    const numeric = parseAmount(amountStr);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setErrorMsg("Saisis d'abord le montant en € puis touche une catégorie.");
+      return;
+    }
+    const effectiveAccountId = defaultExpenseAccount || defaultMainAccount || null;
+    setSaving(true);
+    setExpressBusyCat(categoryId);
+    try {
+      const result = await onSubmit({
+        title: title.trim() || categoryId,
+        amount: numeric,
+        kind: "expense",
+        account_id: effectiveAccountId,
+        to_account_id: null,
+        category: categoryId,
+        tax_category: null,
+        receipt_label: null,
+        occurred_on: getLocalIsoDate(),
+        notes: "",
+      });
+      if (!result.ok) {
+        setErrorMsg(result.error || "Impossible d'enregistrer l'opération. Réessayez.");
+        return;
+      }
+      setAmountStr("");
+      setTitle("");
+      setManualCategory(null);
+      setErrorMsg(null);
+      onClose();
+    } catch {
+      setErrorMsg("Connexion au serveur impossible pour le moment. Réessayez.");
+    } finally {
+      setSaving(false);
+      setExpressBusyCat(null);
+    }
+  };
+
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
       title="Nouvelle opération"
-      subtitle="Saisie mobile rapide avec catégorisation intelligente"
+      subtitle="Saisie express 3 s ou encodage détaillé"
     >
+      <div className="mb-3 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
+        <button
+          type="button"
+          onClick={() => {
+            setEntryMode("express");
+            setKind("expense");
+            setErrorMsg(null);
+          }}
+          className={`flex-1 rounded-[11px] py-1.5 transition ${
+            entryMode === "express"
+              ? "apple-segmented-active"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          ⚡ Express (3 sec)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setEntryMode("detailed");
+            setErrorMsg(null);
+          }}
+          className={`flex-1 rounded-[11px] py-1.5 transition ${
+            entryMode === "detailed"
+              ? "apple-segmented-active"
+              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          }`}
+        >
+          Détaillé
+        </button>
+      </div>
+
+      {entryMode === "express" ? (
+        <div className="space-y-4">
+          <div className="apple-hero p-4 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
+              1. Tape le montant · 2. Touche la catégorie = Validé
+            </p>
+            <div className="mt-2 flex items-center justify-center gap-1">
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                placeholder="0,00"
+                value={amountStr}
+                onChange={(e) => {
+                  setAmountStr(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="display-figure w-48 bg-transparent text-center text-[44px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              <span className="text-[24px] font-semibold text-[var(--text-muted)]">€</span>
+            </div>
+            <div className="mt-2.5 flex justify-center gap-1.5">
+              {QUICK_AMOUNTS.map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => addQuickAmount(val)}
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)] tabular-nums transition active:scale-95"
+                >
+                  +{val} €
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-[14px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--red)]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="apple-card p-3.5">
+            <p className="mb-2.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
+              Choisis une catégorie pour enregistrer instantanément :
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SMART_CATEGORIES.slice(0, 8).map((cat) => {
+                const shortLabel = cat.id.split(" & ")[0];
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleExpressCategoryTap(cat.id)}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2 py-3 text-center transition hover:border-[var(--brand)] active:scale-95 disabled:opacity-50"
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+                      <CategoryIcon category={cat.id} className="h-4.5 w-4.5" />
+                    </span>
+                    <span className="text-[11.5px] font-semibold leading-tight text-[var(--text-primary)]">
+                      {expressBusyCat === cat.id ? "Envoi…" : shortLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented Control Apple haute lisibilité */}
         <div className="apple-segmented grid grid-cols-3 text-[13px] font-semibold">
@@ -692,6 +839,7 @@ export function QuickExpenseSheet({
           {saving ? "Enregistrement..." : "Enregistrer l'opération"}
         </button>
       </form>
+      )}
     </BottomSheet>
   );
 }

@@ -1,14 +1,38 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 
 const ENC_PREFIX = "enc:v1:";
+let warnedFallback = false;
 
 function getEncryptionKey(): Buffer {
   // En production, définir impérativement ANKORA_ENCRYPTION_KEY (32+ octets aléatoires dans Vercel / serveur)
-  const raw =
-    process.env.ANKORA_ENCRYPTION_KEY ||
-    process.env.DATABASE_URL ||
-    "ankora-local-dev-key-change-in-production";
-  return createHash("sha256").update(raw).digest();
+  const explicitKey =
+    process.env.ANKORA_ENCRYPTION_KEY?.trim() ||
+    process.env.ANKORA_FIELD_ENCRYPTION_KEY?.trim();
+
+  if (explicitKey) {
+    return createHash("sha256").update(explicitKey).digest();
+  }
+
+  const dbSecret = process.env.DATABASE_URL?.trim();
+  if (dbSecret) {
+    if (process.env.NODE_ENV === "production" && !warnedFallback) {
+      warnedFallback = true;
+      console.warn(
+        "[Ankora Security] ANKORA_ENCRYPTION_KEY non définie : repli temporaire sur DATABASE_URL. Configurez ANKORA_ENCRYPTION_KEY dans Vercel."
+      );
+    }
+    return createHash("sha256").update(dbSecret).digest();
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "ANKORA_ENCRYPTION_KEY manquante en production : chiffrement AES-256 refusé."
+    );
+  }
+
+  return createHash("sha256")
+    .update("ankora-local-dev-key-change-in-production")
+    .digest();
 }
 
 /**

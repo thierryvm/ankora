@@ -446,7 +446,7 @@ export function LandingAndAuth({
   };
 
   return (
-    <div className="ankora-ambient relative min-h-dvh overflow-x-clip text-[var(--text-primary)]">
+    <div id="bienvenue" className="ankora-ambient relative min-h-dvh overflow-x-clip text-[var(--text-primary)]">
       {/* Grille architecturale ultra-discrète façon Linear / Mercury en haut de page */}
       <div
         aria-hidden="true"
@@ -463,7 +463,7 @@ export function LandingAndAuth({
                 Ankora
               </span>
               <span className="mt-0.5 block text-[10.5px] font-medium text-[var(--text-muted)]">
-                Budget · Lissage · Impôts
+                Budget · Lissage · Projection
               </span>
             </div>
           </a>
@@ -532,7 +532,7 @@ export function LandingAndAuth({
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-300" />
               </span>
-              Le relevé bancaire, corrigé · Pensé pour la Belgique
+              Application budget francophone · Belgique, France, Luxembourg, Suisse
             </div>
 
             <h1 className="text-[36px] font-extrabold leading-[1.06] tracking-[-0.03em] text-white sm:text-[52px] lg:text-[56px]">
@@ -543,10 +543,11 @@ export function LandingAndAuth({
             </h1>
 
             <p className="max-w-xl text-[15.5px] leading-relaxed text-slate-300 sm:text-[17px]">
-              Factures qui tombent le 15, taxes annuelles lissées, plan SPF Finances : Ankora
-              soustrait d&apos;avance tout ce qui est déjà promis pour afficher ton{" "}
+              Ankora est l&apos;application francophone qui soustrait à l&apos;avance tes factures
+              fixes et tes grosses dépenses annuelles lissées (assurance, eau, impôts, entretien)
+              pour afficher ton{" "}
               <strong className="font-semibold text-white">vrai disponible du jour</strong>, compte
-              par compte.
+              par compte — avec modules fiscaux belges en option.
             </p>
 
             {/* Boutons d'action */}
@@ -582,20 +583,20 @@ export function LandingAndAuth({
               {[
                 {
                   icon: Sparkles,
-                  title: "100 % gratuit",
-                  sub: "0 pub · 0 revente",
+                  title: "Cœur 100 % gratuit",
+                  sub: "Sans pub · 0 revente de données",
                   color: "text-teal-300",
                 },
                 {
                   icon: ShieldCheck,
                   title: "Sans connexion banque",
-                  sub: "Aucun mot de passe requis",
+                  sub: "Saisie 3 s ou import CSV",
                   color: "text-emerald-300",
                 },
                 {
                   icon: Lock,
-                  title: "Privé & chiffré UE",
-                  sub: "IBAN AES-256 · RGPD",
+                  title: "Passkey, 2FA & AES-256",
+                  sub: "Hébergé UE · RGPD",
                   color: "text-sky-300",
                 },
               ].map((badge) => (
@@ -690,7 +691,7 @@ export function LandingAndAuth({
                 Calcule ton vrai reste à vivre en 10 secondes
               </h2>
               <p className="mt-1.5 text-[14px] text-slate-300">
-                Choisis un profil belge ou tape directement tes chiffres au clavier pour voir
+                Choisis un profil type ou tape directement tes chiffres au clavier pour voir
                 comment Ankora répartit automatiquement ton mois sur tes 3 comptes.
               </p>
             </div>
@@ -753,7 +754,7 @@ export function LandingAndAuth({
                 {
                   id: "annual",
                   label: "Tes grosses factures annuelles (total / an)",
-                  hint: "Taxe voiture, S.W.D.E, taxes communales… divisées par 12",
+                  hint: "Assurance auto, eau, impôts, entretien… divisées par 12",
                   value: simAnnual,
                   step: 60,
                   min: 0,
@@ -957,26 +958,26 @@ export function LandingAndAuth({
             {[
               {
                 icon: Ban,
-                title: "0 connexion bancaire",
-                desc: "Tu ne donnes jamais tes identifiants bancaires. Zéro agrégateur tiers, zéro risque de fuite PSD2.",
+                title: "0 connexion bancaire · CSV",
+                desc: "Saisis tes dépenses en 3 secondes ou importe tes relevés CSV en quelques secondes, sans jamais confier tes identifiants bancaires.",
                 accent: "text-teal-300 bg-teal-500/12 border-teal-400/25",
               },
               {
-                icon: Lock,
-                title: "Chiffrement AES-256",
-                desc: "Tes numéros IBAN sont chiffrés au repos, ta session est chiffrée et ton espace est 100 % isolé.",
+                icon: Fingerprint,
+                title: "Passkey, 2FA & AES-256",
+                desc: "Connexion sans mot de passe (Face ID, empreinte, Windows Hello), double authentification 2FA et IBAN chiffrés en AES-256 (saisie d'IBAN 100 % facultative, uniquement pour faciliter tes virements entre comptes).",
                 accent: "text-emerald-300 bg-emerald-500/12 border-emerald-400/25",
               },
               {
                 icon: Globe,
                 title: "Hébergé en UE · RGPD",
-                desc: "Tes données restent en Europe. Export complet en 1 clic ou suppression définitive quand tu veux.",
+                desc: "Tes données restent isolées en Union européenne. Export complet en 1 clic ou suppression définitive quand tu veux.",
                 accent: "text-sky-300 bg-sky-500/12 border-sky-400/25",
               },
               {
                 icon: Wallet,
-                title: "Gratuit, sans pub",
-                desc: "Aucun crédit vendu, aucune publicité, aucun conseil financier déguisé. Un outil calme et honnête.",
+                title: "Cœur 100 % gratuit",
+                desc: "Le cœur d'Ankora est 100 % gratuit, sans pub et sans revente de données. Projet indépendant, sans crédit ni conseil financier déguisé.",
                 accent: "text-amber-300 bg-amber-500/12 border-amber-400/25",
               },
             ].map((item) => (
@@ -1050,15 +1051,16 @@ export function LandingAndAuth({
            ============================================================ */}
         <section className="relative overflow-hidden rounded-[32px] border border-teal-400/30 bg-[linear-gradient(145deg,rgba(20,184,166,0.2)_0%,rgba(12,16,24,0.96)_52%,rgba(10,132,255,0.16)_100%)] p-8 text-center shadow-2xl sm:p-14">
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1 text-[11.5px] font-semibold text-teal-200">
-            <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur
+            <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur · Rappels push
           </div>
           <h2 className="mx-auto mt-4 max-w-2xl text-[28px] font-extrabold leading-tight tracking-tight text-white sm:text-[42px]">
             Reprends le contrôle sur ce qui est{" "}
             <span className="ankora-title-gradient">déjà engagé.</span>
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-[14.5px] leading-relaxed text-slate-300">
-            Ouvre ton espace privé en 30 secondes. Gratuit, chiffré, sans publicité et sans jamais
-            connecter tes identifiants bancaires.
+            Ouvre ton espace privé en 30 secondes. Le cœur d&apos;Ankora est 100 % gratuit, sans pub
+            et sans revente de données — avec rappels sur écran verrouillé avant tes grosses
+            échéances et mode hors-ligne intégré.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             {isAuthenticated ? (
@@ -1097,15 +1099,21 @@ export function LandingAndAuth({
             <AnkoraLogoMark className="h-6 w-6 shrink-0" />
             <span>Ankora · Gestion budgétaire personnelle (UE) · 2026</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5">
             <Link href="/confidentialite" className="transition hover:text-white">
-              Confidentialité & RGPD
+              Confidentialité &amp; RGPD
             </Link>
             <Link href="/cookies" className="transition hover:text-white">
               Politique de cookies
             </Link>
+            <Link href="/mentions-legales" className="transition hover:text-white">
+              Mentions légales
+            </Link>
+            <a href="mailto:contact@ankora.be" className="transition hover:text-white">
+              Contact
+            </a>
             <a href="#faq" className="transition hover:text-white">
-              Questions fréquentes
+              FAQ
             </a>
           </div>
         </div>

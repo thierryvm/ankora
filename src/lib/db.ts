@@ -276,6 +276,13 @@ export async function seedNewUserWorkspace(userId: string): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // Accueil débutant & universel (francophonie) : modules fiscaux belges désactivés par défaut, activables en 1 clic dans Profil
+    await client.query(
+      `UPDATE users
+       SET enabled_modules = '{"lissage": true, "commitments": false, "taxes": false, "csvImport": true}'::jsonb
+       WHERE id = $1`,
+      [userId]
+    );
     await client.query(
       `INSERT INTO app_settings (user_id, app_name, currency, theme, savings_target_mode, savings_target_amount, savings_target_percent, living_floor_amount)
        VALUES ($1, 'Ankora', 'EUR', 'dark', 'smart', 200, 10, 600)

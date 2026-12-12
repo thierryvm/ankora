@@ -183,16 +183,22 @@ export function TaxDeclarationAuditorModal({
     setTimeout(() => setPdfExported(false), 2600);
   };
 
+  const sanitizeCsvCell = (value: string) => {
+    const cleaned = value.replace(/[\r\n;]+/g, " ").trim();
+    const safe = /^[=+\-@\t\r]/.test(cleaned) ? `'${cleaned}` : cleaned;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const handleExportCorrectedCsv = () => {
     const header = "Code Tax-on-web;Rubrique;Avant MyMinfin (EUR);Corrigé (EUR);Action;Diagnostic";
     const lines = activeRows.map((r) =>
       [
-        r.meta.copyCode,
-        r.meta.label.replace(/;/g, " "),
+        sanitizeCsvCell(r.meta.copyCode),
+        sanitizeCsvCell(r.meta.label),
         r.declaredAmount.toFixed(2).replace(".", ","),
         r.correctedAmount.toFixed(2).replace(".", ","),
-        r.actionLabel,
-        (r.warning ?? r.diagnosis).replace(/[\r\n;]+/g, " "),
+        sanitizeCsvCell(r.actionLabel),
+        sanitizeCsvCell(r.warning ?? r.diagnosis),
       ].join(";")
     );
     const blob = new Blob(["\uFEFF" + [header, ...lines].join("\n")], {

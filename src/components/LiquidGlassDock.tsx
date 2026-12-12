@@ -25,7 +25,9 @@ export function LiquidGlassDock<T extends string>({
   onSelectTab,
   onQuickAdd,
 }: LiquidGlassDockProps<T>) {
-  // 5 emplacements égaux sur la piste interne : [item0, item1, QUICK_ADD, item2, item3]
+  // Emplacements égaux sur la piste interne : 5 slots [0, 1, +, 2, 3] ou 4 slots [0, 1, +, 2]
+  const totalSlots = items.length + 1;
+  const quickSlot = Math.min(2, items.length);
   const trackRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const hoverSlotRef = useRef<number | null>(null);
@@ -36,18 +38,20 @@ export function LiquidGlassDock<T extends string>({
   const activeSlot = (() => {
     const idx = items.findIndex((i) => i.id === activeTab);
     if (idx < 0) return 0;
-    return idx < 2 ? idx : idx + 1;
+    return idx < quickSlot ? idx : idx + 1;
   })();
 
-  const slotToCenterPct = (slot: number) => slot * 20 + 10;
+  const slotStepPct = 100 / totalSlots;
+  const slotToCenterPct = (slot: number) => slot * slotStepPct + slotStepPct / 2;
 
   const updatePointer = (clientX: number): number | null => {
     const el = trackRef.current;
     if (!el) return null;
     const rect = el.getBoundingClientRect();
     const rel = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const clampedPct = Math.max(10, Math.min(90, rel * 100));
-    const slot = Math.min(4, Math.max(0, Math.floor(rel * 5)));
+    const minPct = slotStepPct / 2;
+    const clampedPct = Math.max(minPct, Math.min(100 - minPct, rel * 100));
+    const slot = Math.min(totalSlots - 1, Math.max(0, Math.floor(rel * totalSlots)));
     setLensX(clampedPct);
     if (hoverSlotRef.current !== slot) {
       hoverSlotRef.current = slot;
@@ -88,12 +92,12 @@ export function LiquidGlassDock<T extends string>({
     setLensX(null);
     setHoverSlot(null);
 
-    if (targetSlot === 2) {
+    if (targetSlot === quickSlot) {
       onQuickAdd();
       return;
     }
     if (targetSlot !== null) {
-      const itemIndex = targetSlot < 2 ? targetSlot : targetSlot - 1;
+      const itemIndex = targetSlot < quickSlot ? targetSlot : targetSlot - 1;
       const targetItem = items[itemIndex];
       if (targetItem) {
         onSelectTab(targetItem.id);
@@ -103,7 +107,7 @@ export function LiquidGlassDock<T extends string>({
 
   const currentHighlightedSlot = dragging && hoverSlot !== null ? hoverSlot : activeSlot;
   const effectiveCenterPct = dragging && lensX !== null ? lensX : slotToCenterPct(activeSlot);
-  const overQuickAdd = dragging && hoverSlot === 2;
+  const overQuickAdd = dragging && hoverSlot === quickSlot;
   const baseWidth = SLOT_PILL_WIDTHS[currentHighlightedSlot] ?? 70;
   const pillWidth = dragging ? baseWidth + 8 : baseWidth;
   const pillHeight = dragging ? 48 : 42;
@@ -123,8 +127,12 @@ export function LiquidGlassDock<T extends string>({
         style={{ touchAction: "none" }}
         className="apple-dock pointer-events-auto mx-auto max-w-[404px] select-none rounded-full p-1.5"
       >
-        {/* Piste interne parfaitement alignée sur 5 colonnes égales */}
-        <div ref={trackRef} className="relative grid h-[46px] grid-cols-5 items-center">
+        {/* Piste interne alignée sur le nombre exact d'onglets + bouton + */}
+        <div
+          ref={trackRef}
+          style={{ gridTemplateColumns: `repeat(${totalSlots}, minmax(0, 1fr))` }}
+          className="relative grid h-[46px] items-center"
+        >
           {/* Pilule active ajustée au libellé + loupe Liquid Glass réfractive au glisser */}
           <div
             aria-hidden="true"

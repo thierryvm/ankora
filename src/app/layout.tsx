@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
-    locale: "fr_BE",
+    locale: "fr_FR",
     url: SITE_URL,
     siteName: SITE_NAME,
     title: SITE_TITLE,
@@ -78,7 +78,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr-BE" data-theme="dark">
+    <html lang="fr" data-theme="dark">
       <body className="ankora-ambient min-h-dvh antialiased selection:bg-teal-500/30">
         {children}
         <PwaAutoUpdater />

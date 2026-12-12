@@ -914,11 +914,22 @@ export function CommitmentsAndTaxesTab({
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
+              <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-strong)]">
                 Ouvrir
               </span>
             </button>
           </section>
+
+          {/* Avertissement légal fiscal Belgique */}
+          <div className="flex items-start gap-2.5 rounded-[14px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
+            <p>
+              <strong className="text-[var(--text-primary)]">Avertissement indicatif :</strong>{" "}
+              Outil d&apos;aide à la préparation fiscale belge (revenus {taxYear}) — ne remplace pas
+              un comptable. Vérifiez toujours vos plafonds officiels sur MyMinfin avant de valider
+              votre déclaration.
+            </p>
+          </div>
 
           <div className="space-y-3">
             {taxData.byCat.map(({ meta, items, total, benefit }) => {

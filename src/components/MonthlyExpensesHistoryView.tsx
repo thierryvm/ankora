@@ -67,11 +67,11 @@ function csvSafeCell(val: string | number | null | undefined): string {
 }
 
 const ORIGIN_BADGES: Record<TransactionOrigin, { label: string; color: string }> = {
-  daily_expense: { label: "Vie courante", color: "#5eead4" },
-  fixed_bill: { label: "Facture", color: "#94a3b8" },
-  commitment: { label: "SPF / Crédit", color: "#d4a853" },
-  income: { label: "Rentrée", color: "#5eead4" },
-  transfer: { label: "Virement", color: "#7aa2f7" },
+  daily_expense: { label: "Vie courante", color: "var(--brand-strong)" },
+  fixed_bill: { label: "Facture", color: "var(--text-secondary)" },
+  commitment: { label: "SPF / Crédit", color: "var(--gold)" },
+  income: { label: "Rentrée", color: "var(--green)" },
+  transfer: { label: "Virement", color: "var(--blue)" },
 };
 
 export function MonthlyExpensesHistoryView({
@@ -352,7 +352,7 @@ export function MonthlyExpensesHistoryView({
             {!showAllMonths && monthStats.deltaPct !== null ? (
               <p
                 className={`mt-0.5 inline-flex items-center gap-0.5 text-[10.5px] font-medium ${
-                  monthStats.deltaPct <= 0 ? "text-[#5eead4]" : "text-[#e07a7a]"
+                  monthStats.deltaPct <= 0 ? "text-[var(--green)]" : "text-[var(--red)]"
                 }`}
               >
                 {monthStats.deltaPct <= 0 ? (
@@ -371,7 +371,7 @@ export function MonthlyExpensesHistoryView({
 
           <div className="min-w-0 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 sm:p-3">
             <p className="truncate text-[11px] text-[var(--text-secondary)]">Budget / mois</p>
-            <p className="display-figure mt-1 truncate text-[15px] font-bold text-[#7aa2f7] sm:text-[18px]">
+            <p className="display-figure mt-1 truncate text-[15px] font-bold text-[var(--blue)] sm:text-[18px]">
               {formatEur(monthStats.livingBudget)}
             </p>
             <p className="mt-0.5 truncate text-[10.5px] text-[var(--text-muted)]">Reste à vivre</p>
@@ -385,10 +385,10 @@ export function MonthlyExpensesHistoryView({
               className="display-figure mt-1 truncate text-[15px] font-bold sm:text-[18px]"
               style={{
                 color: showAllMonths
-                  ? "#5eead4"
+                  ? "var(--green)"
                   : monthStats.remainingBudget >= 0
-                    ? "#5eead4"
-                    : "#e07a7a",
+                    ? "var(--green)"
+                    : "var(--red)",
               }}
             >
               {showAllMonths
@@ -406,17 +406,17 @@ export function MonthlyExpensesHistoryView({
         {/* Jauge de consommation du Reste à vivre sur le mois sélectionné */}
         {!showAllMonths && monthStats.livingBudget > 0 && (
           <div className="mt-3 space-y-1">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
               <div
                 style={{
                   width: `${Math.max(0, Math.min(100, monthStats.usedPct))}%`,
                   backgroundColor:
                     monthStats.usedPct > 100
-                      ? "#e07a7a"
+                      ? "var(--red)"
                       : monthStats.usedPct >= 80
-                        ? "#d4a853"
-                        : "#5eead4",
-                  opacity: 0.85,
+                        ? "var(--gold)"
+                        : "var(--green)",
+                  opacity: 0.9,
                 }}
                 className="h-full rounded-full transition-all duration-500"
               />
@@ -482,10 +482,10 @@ export function MonthlyExpensesHistoryView({
                       style={{ height: `${pct}%` }}
                       className={`w-full max-w-[28px] rounded-[8px] transition-all duration-300 ${
                         isSelected
-                          ? "bg-gradient-to-t from-teal-500/80 to-teal-300 shadow-md shadow-teal-950/50"
+                          ? "bg-[var(--brand)] shadow-md"
                           : m.expenses > 0
-                            ? "bg-white/15 group-hover:bg-white/25"
-                            : "bg-white/[0.05]"
+                            ? "bg-[var(--border-strong)] group-hover:bg-[var(--text-muted)]"
+                            : "bg-[var(--bg-control-strong)]"
                       }`}
                     />
                   </div>
@@ -559,7 +559,7 @@ export function MonthlyExpensesHistoryView({
                       </span>
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
                     <div
                       style={{ width: `${pct}%`, backgroundColor: meta.color, opacity: 0.85 }}
                       className="h-full rounded-full"

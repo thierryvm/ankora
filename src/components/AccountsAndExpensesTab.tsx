@@ -125,6 +125,57 @@ interface AccountsAndExpensesTabProps {
   onDeleteGoal: (id: string) => Promise<void>;
 }
 
+const CSV_RULES_STORAGE_KEY = "ankora_csv_merchant_rules_v1";
+
+function normalizeMerchantKey(label: string): string {
+  return label
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\b\d+\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .slice(0, 3)
+    .join(" ");
+}
+
+function loadLocalCsvRules(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(CSV_RULES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalCsvRule(label: string, category: string): void {
+  if (typeof window === "undefined") return;
+  const key = normalizeMerchantKey(label);
+  if (key.length < 2) return;
+  try {
+    const rules = loadLocalCsvRules();
+    rules[key] = category;
+    window.localStorage.setItem(CSV_RULES_STORAGE_KEY, JSON.stringify(rules));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function findLearnedCsvCategory(label: string, rules: Record<string, string>): string | null {
+  const key = normalizeMerchantKey(label);
+  if (!key) return null;
+  if (rules[key]) return rules[key];
+  for (const [ruleKey, cat] of Object.entries(rules)) {
+    if (ruleKey.length >= 3 && key.includes(ruleKey)) return cat;
+  }
+  return null;
+}
+
 const ROLE_LABELS: Record<AccountRole, string> = {
   main: "Compte principal",
   savings: "Compte épargne",
@@ -501,6 +552,9 @@ export function AccountsAndExpensesTab({
       category: string;
     }[] = [];
 
+    const localRules = loadLocalCsvRules();
+    let learnedMatches = 0;
+
     for (let i = 1; i < lines.length && parsed.length < 200; i++) {
       const cols = parseCsvLine(lines[i], sep);
       if (cols.length < 2) continue;
@@ -545,6 +599,8 @@ export function AccountsAndExpensesTab({
             !/^EUR$/i.test(c) &&
             !/^[A-Z]{2}\d{10,}/.test(c.replace(/\s+/g, ""))
         ) ?? "Opération importée";
+      const learnedCat = parsedVal < 0 ? findLearnedCsvCategory(labelCol, localRules) : null;
+      if (learnedCat) learnedMatches += 1;
       const detected = detectSmartCategory(labelCol);
 
       parsed.push({
@@ -552,12 +608,16 @@ export function AccountsAndExpensesTab({
         amount: round2(Math.abs(parsedVal)),
         kind: parsedVal >= 0 ? "income" : "expense",
         occurred_on: isoDate,
-        category: parsedVal >= 0 ? "Revenus" : detected?.id ?? "Vie courante",
+        category: parsedVal >= 0 ? "Revenus" : learnedCat ?? detected?.id ?? "Vie courante",
       });
     }
 
     if (parsed.length === 0) {
       setCsvFeedback("Aucune opération valide détectée. Vérifiez le format de votre relevé CSV.");
+    } else if (learnedMatches > 0) {
+      setCsvFeedback(
+        `${learnedMatches} ligne${learnedMatches > 1 ? "s" : ""} pré-catégorisée${learnedMatches > 1 ? "s" : ""} grâce à vos règles locales mémorisées.`
+      );
     }
     setCsvPreview(parsed);
   };
@@ -752,6 +812,21 @@ export function AccountsAndExpensesTab({
               const pct = g.target_amount > 0 ? Math.min(100, Math.round((g.current_amount / g.target_amount) * 100)) : 0;
               const pace = computeGoalMonthlyPace(g);
               const remaining = pace.remaining;
+              const isLight = data.settings.theme === "light";
+              const rawHex = (g.color || "#5eead4").toLowerCase();
+              const displayGoalColor = !isLight
+                ? rawHex
+                : rawHex === "#5eead4"
+                  ? "#047857"
+                  : rawHex === "#7aa2f7"
+                    ? "#1d4ed8"
+                    : rawHex === "#d4a853"
+                      ? "#b45309"
+                      : rawHex === "#e07a7a"
+                        ? "#b91c1c"
+                        : rawHex === "#a78bfa"
+                          ? "#6d28d9"
+                          : rawHex;
               return (
                 <div
                   key={g.id}
@@ -759,7 +834,7 @@ export function AccountsAndExpensesTab({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-white/[0.05] text-[18px]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[18px]">
                         <GoalIcon icon={g.icon} className="h-4.5 w-4.5" />
                       </span>
                       <div className="min-w-0">
@@ -787,15 +862,15 @@ export function AccountsAndExpensesTab({
                   </div>
 
                   <div className="mt-3 flex items-baseline justify-between text-[12px] tabular-nums">
-                    <strong style={{ color: g.color }}>{formatEur(g.current_amount)}</strong>
+                    <strong style={{ color: displayGoalColor }}>{formatEur(g.current_amount)}</strong>
                     <span className="text-[var(--text-muted)]">
                       {pct} % · cible {formatEur(g.target_amount)}
                     </span>
                   </div>
 
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
                     <div
-                      style={{ width: `${pct}%`, backgroundColor: g.color, opacity: 0.85 }}
+                      style={{ width: `${pct}%`, backgroundColor: displayGoalColor, opacity: 0.9 }}
                       className="h-full rounded-full transition-all duration-500"
                     />
                   </div>
@@ -1225,7 +1300,7 @@ export function AccountsAndExpensesTab({
                 options={[
                   { value: "main", label: "Compte principal", hint: "Rentrées et paiement des factures" },
                   { value: "savings", label: "Compte épargne (lissage)", hint: "Double poche provisions + épargne libre" },
-                  { value: "daily", label: "Vie courante (Revolut)", hint: "Reste à vivre mensuel" },
+                  { value: "daily", label: "Vie courante (compte quotidien)", hint: "Reste à vivre mensuel" },
                   { value: "other", label: "Autre compte", hint: "Compte secondaire ou projets" },
                 ]}
               />
@@ -1449,14 +1524,47 @@ export function AccountsAndExpensesTab({
               <p className="text-[13px] font-semibold text-[var(--brand-strong)]">
                 {csvPreview.length} opérations détectées (les doublons existants seront ignorés)
               </p>
-              <div className="max-h-48 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3">
-                {csvPreview.slice(0, 15).map((item, idx) => (
-                  <div key={idx} className="flex items-center justify-between py-2 text-[12px]">
-                    <div className="min-w-0 pr-2">
+              <div className="max-h-56 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3">
+                {csvPreview.slice(0, 20).map((item, idx) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 py-2 text-[12px]">
+                    <div className="min-w-0 flex-1 pr-1">
                       <p className="truncate font-medium">{item.title}</p>
-                      <p className="text-[var(--text-muted)]">
-                        {item.occurred_on} · {item.category}
-                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[var(--text-muted)]">
+                        <span>{item.occurred_on}</span>
+                        {item.kind === "expense" ? (
+                          <select
+                            aria-label={`Catégorie pour ${item.title}`}
+                            value={item.category}
+                            onChange={(e) => {
+                              const nextCat = e.target.value;
+                              const merchantKey = normalizeMerchantKey(item.title);
+                              saveLocalCsvRule(item.title, nextCat);
+                              setCsvPreview((prev) =>
+                                prev.map((row, rowIdx) =>
+                                  rowIdx === idx ||
+                                  (merchantKey.length >= 3 &&
+                                    row.kind === "expense" &&
+                                    normalizeMerchantKey(row.title) === merchantKey)
+                                    ? { ...row, category: nextCat }
+                                    : row
+                                )
+                              );
+                              setCsvFeedback(
+                                `Règle mémorisée : « ${item.title.slice(0, 24)} » → ${nextCat} pour vos prochains imports CSV.`
+                              );
+                            }}
+                            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-control)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]"
+                          >
+                            {["Vie courante", "Courses", "Carburant & Mobilité", "Restos & Sorties", "Logement & Factures", "Santé & Pharmacie", "Shopping", "Loisirs & Culture", "Abonnements & Tech", "Famille & Enfants", "Autre"].map((catOpt) => (
+                              <option key={catOpt} value={catOpt}>
+                                {catOpt}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span>· {item.category}</span>
+                        )}
+                      </div>
                     </div>
                     <span
                       className={`shrink-0 font-semibold tabular-nums ${

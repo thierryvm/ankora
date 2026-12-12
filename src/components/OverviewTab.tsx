@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { AnalyticsView } from "./AnalyticsView";
+import { InfoTooltip } from "./InfoTooltip";
 import { CategoryIcon, GoalIcon } from "./CategoryIcon";
 import {
   computeAnnualProjection,
@@ -395,7 +396,7 @@ export function OverviewTab({
       }
       if (key === "daily" && summary.recommendedTransferToDaily > 0) {
         meta = await onExecuteTransfer({
-          title: `Virement vie courante (${dailyAccount?.name ?? "Revolut"})`,
+          title: `Virement vie courante (${dailyAccount?.name ?? "Compte quotidien"})`,
           amount: summary.recommendedTransferToDaily,
           fromAccountId: mainAccount?.id ?? null,
           toAccountId: dailyAccount?.id ?? null,
@@ -797,8 +798,12 @@ export function OverviewTab({
             </section>
           )}
 
-          {/* 3 Tuiles KPI raffinées */}
-          <div className="grid grid-cols-3 gap-3">
+          {/* Tuiles KPI raffinées (masque Solde SPF si le module Engagements SPF est désactivé) */}
+          {(() => {
+            const showCommitmentsKpi =
+              data.user?.enabled_modules ? Boolean(data.user.enabled_modules.commitments) : true;
+            return (
+          <div className={`grid gap-3 ${showCommitmentsKpi ? "grid-cols-3" : "grid-cols-2"}`}>
             <button
               type="button"
               onClick={() => onNavigate("bills")}
@@ -810,28 +815,45 @@ export function OverviewTab({
               </p>
             </button>
 
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               onClick={() => onNavigate("accounts")}
-              className="apple-card p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onNavigate("accounts");
+                }
+              }}
+              className="apple-card cursor-pointer p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
             >
-              <p className="text-[11px] font-medium text-[var(--text-secondary)]">Provisions lissées</p>
+              <div className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                <span>Provisions lissées</span>
+                <InfoTooltip
+                  label="Provisions lissées"
+                  text="Argent déjà mis de côté chaque mois pour absorber tes grosses factures annuelles (assurance, eau, impôts) sans coup dur."
+                />
+              </div>
               <p className="display-figure mt-1.5 text-[18px] font-bold text-[var(--brand-strong)]">
                 {formatEur(summary.totalProvisionedReserve)}
               </p>
-            </button>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigate("commitments")}
-              className="apple-card p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
-            >
-              <p className="text-[11px] font-medium text-[var(--text-secondary)]">Solde SPF</p>
-              <p className="display-figure mt-1.5 text-[18px] font-bold text-[var(--gold)]">
-                {formatEur(summary.totalCommitmentsRemaining)}
-              </p>
-            </button>
+            {showCommitmentsKpi && (
+              <button
+                type="button"
+                onClick={() => onNavigate("commitments")}
+                className="apple-card p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
+              >
+                <p className="text-[11px] font-medium text-[var(--text-secondary)]">Solde SPF</p>
+                <p className="display-figure mt-1.5 text-[18px] font-bold text-[var(--gold)]">
+                  {formatEur(summary.totalCommitmentsRemaining)}
+                </p>
+              </button>
+            )}
           </div>
+            );
+          })()}
 
           {/* Assistant de répartition multi-comptes */}
           <section className="apple-card p-5">
@@ -1093,13 +1115,13 @@ export function OverviewTab({
                     <div className="flex items-center gap-2 text-[14px] font-semibold">
                       <CreditCard className="h-4 w-4 text-[var(--blue)]" />
                       <span className="truncate">
-                        {mainAccount?.name ?? "Principal"} → {dailyAccount?.name ?? "Revolut"}
+                        {mainAccount?.name ?? "Principal"} → {dailyAccount?.name ?? "Compte quotidien"}
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                       Budget vie courante du mois complet (courses, carburant, sorties) — optionnel,
                       à virer en début de mois si vous payez le quotidien via{" "}
-                      {dailyAccount?.name ?? "Revolut"}.
+                      {dailyAccount?.name ?? "votre compte quotidien"}.
                     </p>
                   </div>
                   <p className="display-figure shrink-0 text-[20px] font-bold text-[var(--blue)]">
@@ -1122,7 +1144,7 @@ export function OverviewTab({
                   <div className="mt-3.5 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--blue)]/30 bg-[var(--blue-soft)] px-3.5 py-2.5 text-[13px] font-semibold text-[var(--blue)]">
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" /> Transféré vers{" "}
-                      {dailyAccount?.name ?? "Revolut"}
+                      {dailyAccount?.name ?? "Compte quotidien"}
                     </span>
                     <button
                       type="button"
@@ -1552,7 +1574,7 @@ export function OverviewTab({
                         Budget vie courante{" "}
                         <span className="text-[11px] text-[var(--text-muted)]">
                           (à garder sur {mainAccount?.name ?? "Principal"} ou virer vers{" "}
-                          {dailyAccount?.name ?? "Revolut"})
+                          {dailyAccount?.name ?? "votre compte quotidien"})
                         </span>
                       </span>
                       <strong className="text-[var(--blue)]">

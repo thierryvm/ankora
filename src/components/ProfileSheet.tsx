@@ -158,7 +158,7 @@ function AppleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-white/10 transition-colors duration-200 ${
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-[var(--border-strong)] transition-colors duration-200 ${
         checked ? "bg-[var(--brand)]" : "bg-[var(--bg-control-strong)]"
       }`}
     >
@@ -174,7 +174,7 @@ function AppleSwitch({
 const ROLE_LABELS: Record<AccountRole, string> = {
   main: "Principal (rentrées & factures)",
   savings: "Épargne & provisions lissées",
-  daily: "Vie courante (Revolut)",
+  daily: "Vie courante (compte quotidien)",
   other: "Compte secondaire",
 };
 
@@ -524,7 +524,7 @@ export function ProfileSheet({
       ? `${window.location.origin}/bienvenue`
       : "https://ankora.be/bienvenue";
   const shareMessage =
-    "Je te partage Ankora, l'app belge que j'utilise pour gérer mon budget, lisser mes factures annuelles et préparer Tax-on-web :";
+    "Je te partage Ankora, l'application francophone que j'utilise pour connaître mon vrai disponible et lisser mes factures annuelles :";
   const encodedShareTextWithUrl = encodeURIComponent(`${shareMessage} ${shareUrl}`);
   const encodedShareUrl = encodeURIComponent(shareUrl);
   const encodedShareText = encodeURIComponent(shareMessage);
@@ -665,8 +665,8 @@ export function ProfileSheet({
           }}
         />
 
-        {/* Navigation interne haute lisibilité (5 onglets) */}
-        <div className="apple-segmented grid grid-cols-5 text-[10.5px] font-semibold sm:text-[11.5px]">
+        {/* Navigation interne haute lisibilité (5 onglets, anti-débordement 375 px) */}
+        <div className="apple-segmented grid grid-cols-5 text-[10px] font-semibold sm:text-[11.5px]">
           {(
             [
               { id: "profile", label: "Profil" },
@@ -682,7 +682,7 @@ export function ProfileSheet({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`relative rounded-[12px] py-2 transition ${
+                className={`relative truncate rounded-[12px] px-1 py-2 transition ${
                   subTab === t.id
                     ? "apple-segmented-active"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -690,7 +690,7 @@ export function ProfileSheet({
               >
                 {t.label}
                 {t.id === "feedback" && openFbCount > 0 && (
-                  <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[9.5px] font-bold text-slate-950">
+                  <span className="ml-0.5 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[var(--brand)] px-1 text-[9px] font-bold text-white">
                     {openFbCount}
                   </span>
                 )}
@@ -979,7 +979,7 @@ export function ProfileSheet({
                 options={[
                   { value: "main", label: "Compte principal", hint: "Rentrées & factures" },
                   { value: "savings", label: "Compte épargne", hint: "Provisions lissées & épargne" },
-                  { value: "daily", label: "Vie courante (Revolut)", hint: "Reste à vivre" },
+                  { value: "daily", label: "Vie courante (compte quotidien)", hint: "Reste à vivre" },
                   { value: "other", label: "Autre compte", hint: "Réserve ou projets" },
                 ]}
               />
@@ -1275,7 +1275,9 @@ export function ProfileSheet({
                   </p>
                 </div>
                 <div className="border-l border-[var(--border-subtle)] pl-3">
-                  <p className="text-[var(--text-secondary)]">Reste à vivre (Revolut)</p>
+                  <p className="text-[var(--text-secondary)]">
+                    Reste à vivre ({data.accounts.find((a) => a.role === "daily")?.name ?? "Compte quotidien"})
+                  </p>
                   <p className="mt-0.5 text-[15px] font-bold text-[var(--blue)]">
                     {formatEur(savingsPreview.livingLeft)}
                   </p>
@@ -1332,6 +1334,22 @@ export function ProfileSheet({
               />
             </div>
 
+            {data.user ? (
+              <div className="apple-card flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--text-primary)]">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--green)]" />
+                    <span>Session sécurisée active</span>
+                  </div>
+                  <p className="mt-1 truncate text-[12px] text-[var(--text-secondary)]">
+                    Connecté en tant que <strong className="text-[var(--text-primary)]">{data.user.email}</strong>
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-[var(--green)]/30 bg-[var(--green-soft)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--green)]">
+                  Chiffré
+                </span>
+              </div>
+            ) : (
             <form onSubmit={handleAuthSubmit} className="apple-card space-y-3 p-4">
               {authPending2fa ? (
                 <div className="space-y-3">
@@ -1447,6 +1465,7 @@ export function ProfileSheet({
                 </>
               )}
             </form>
+            )}
 
             <div className="apple-card space-y-2.5 p-4">
               <p className="text-[13px] font-semibold">Conformité RGPD & Aide</p>

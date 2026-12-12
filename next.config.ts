@@ -37,18 +37,33 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
-  serverExternalPackages: ["libheif-js", "jpeg-js"],
+  serverExternalPackages: ["libheif-js", "jpeg-js", "unpdf"],
   async redirects() {
     return [
-      { source: "/app", destination: "/", permanent: true },
-      { source: "/app/:path*", destination: "/", permanent: true },
-      { source: "/fr", destination: "/", permanent: true },
-      { source: "/fr/:path*", destination: "/", permanent: true },
-      { source: "/fr-BE", destination: "/", permanent: true },
-      { source: "/fr-BE/:path*", destination: "/", permanent: true },
-      { source: "/login", destination: "/", permanent: false },
-      { source: "/signin", destination: "/", permanent: false },
-      { source: "/signup", destination: "/", permanent: false },
+      // Anciennes routes multilingues V1 → racine unifiée en français (HTTP 301)
+      { source: "/en", destination: "/", statusCode: 301 },
+      { source: "/en/:path*", destination: "/", statusCode: 301 },
+      { source: "/nl-BE", destination: "/", statusCode: 301 },
+      { source: "/nl-BE/:path*", destination: "/", statusCode: 301 },
+      { source: "/nl", destination: "/", statusCode: 301 },
+      { source: "/nl/:path*", destination: "/", statusCode: 301 },
+      { source: "/de-BE", destination: "/", statusCode: 301 },
+      { source: "/de-BE/:path*", destination: "/", statusCode: 301 },
+      { source: "/de", destination: "/", statusCode: 301 },
+      { source: "/de/:path*", destination: "/", statusCode: 301 },
+      { source: "/fr", destination: "/", statusCode: 301 },
+      { source: "/fr/:path*", destination: "/", statusCode: 301 },
+      { source: "/fr-BE", destination: "/", statusCode: 301 },
+      { source: "/fr-BE/:path*", destination: "/", statusCode: 301 },
+      // Ancienne architecture /app/* & /glossaire/* V1 → racine (HTTP 301)
+      { source: "/app", destination: "/", statusCode: 301 },
+      { source: "/app/:path*", destination: "/", statusCode: 301 },
+      { source: "/glossaire", destination: "/", statusCode: 301 },
+      { source: "/glossaire/:path*", destination: "/", statusCode: 301 },
+      // Anciennes routes d'authentification V1 → racine (HTTP 301)
+      { source: "/login", destination: "/", statusCode: 301 },
+      { source: "/signin", destination: "/", statusCode: 301 },
+      { source: "/signup", destination: "/", statusCode: 301 },
     ];
   },
   async headers() {
