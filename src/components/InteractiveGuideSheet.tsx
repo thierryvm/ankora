@@ -92,7 +92,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     highlights: [
       "Projets d'épargne : répartissez votre épargne libre en cagnottes (Fonds d'urgence, Vacances…) avec +50 € / +100 € en 1 tap.",
       "Dépenses par mois : histogramme 6 mois, budget Reste à vivre restant, édition/suppression et bouton « Historique complet des opérations » si besoin.",
-      "Import CSV belge (Belfius, ING, BNP, Revolut) avec détection anti-doublons automatique.",
+      "Import CSV ou PDF (Belfius, BNP, ING, CBC/KBC, Revolut, BoursoBank, Crédit Agricole…) avec détection anti-doublons automatique.",
     ],
     tip: "Les enveloppes variables dans Analyse & Santé (Courses, Carburant, Restos & Sorties) se déduisent automatiquement dès que vous encodez une dépense avec +.",
     accent: "#0a84ff",

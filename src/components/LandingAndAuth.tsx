@@ -626,7 +626,7 @@ export function LandingAndAuth({
                 {
                   icon: ShieldCheck,
                   title: "Sans connexion banque",
-                  sub: "Saisie 3 s ou import CSV",
+                  sub: "Saisie 3 s ou import CSV / PDF",
                   color: "text-emerald-300",
                 },
                 {

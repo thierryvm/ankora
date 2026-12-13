@@ -1,5 +1,5 @@
 // Service Worker Ankora V2 (v3.0) — Mode Hors-Ligne Complet + Background Sync + Notifications Push
-const SW_VERSION = "ankora-v3-2026-12-12c";
+const SW_VERSION = "ankora-v3-2026-12-13a";
 const STATIC_CACHE = `ankora-static-${SW_VERSION}`;
 const PAGE_CACHE = `ankora-pages-${SW_VERSION}`;
 
