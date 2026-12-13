@@ -9,6 +9,9 @@ import {
   Target,
   CheckCircle2,
   ArrowRight,
+  X,
+  FileText,
+  AlertTriangle,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { CategoryIcon, GOAL_ICON_OPTIONS, GoalIcon } from "./CategoryIcon";
@@ -35,13 +38,17 @@ import {
 import {
   SMART_CATEGORIES,
   getCategoryMeta,
-  detectSmartCategory,
 } from "@/lib/smart-categories";
 import {
   formatIbanLive,
   validateCardLast4Input,
   validateIbanInput,
 } from "@/lib/iban";
+import {
+  parseBankStatementCsv,
+  type ParsedStatementItem,
+  type ParsedStatementResult,
+} from "@/lib/bank-statement-parser";
 import type {
   Account,
   AccountRole,
@@ -109,7 +116,11 @@ interface AccountsAndExpensesTabProps {
       kind: "income" | "expense";
       occurred_on: string;
       category: string;
-    }[]
+    }[],
+    options?: {
+      updateBalance?: boolean;
+      source?: "csv" | "pdf";
+    }
   ) => Promise<CsvImportResultMeta | null>;
   onSaveGoal: (payload: {
     id?: string;
@@ -185,62 +196,6 @@ const ROLE_LABELS: Record<AccountRole, string> = {
 
 const GOAL_COLORS = ["#5eead4", "#7aa2f7", "#d4a853", "#a78bfa", "#e07a7a"];
 
-/** Parse une ligne CSV en respectant les guillemets RFC-4180 (ex: "DELHAIZE, BRUXELLES"). */
-function parseCsvLine(line: string, sep: string): string[] {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === sep && !inQuotes) {
-      result.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
-
-/** Parse un montant bancaire belge/EU : "+2 850,00 €", "-1.250,45", "1,250.50", "-42,50". */
-function parseBelgianAmount(raw: string): number | null {
-  const cleaned = raw.replace(/[\s\u00A0\u202F€EUR]/gi, "").trim();
-  if (!/^[+-]?\d[\d.,]*$/.test(cleaned)) return null;
-
-  let normalized = cleaned;
-  const lastComma = normalized.lastIndexOf(",");
-  const lastDot = normalized.lastIndexOf(".");
-
-  if (lastComma > -1 && lastDot > -1) {
-    if (lastComma > lastDot) {
-      // Format européen : 1.250,50
-      normalized = normalized.replace(/\./g, "").replace(",", ".");
-    } else {
-      // Format anglo-saxon : 1,250.50
-      normalized = normalized.replace(/,/g, "");
-    }
-  } else if (lastComma > -1) {
-    const decimals = normalized.length - lastComma - 1;
-    normalized = decimals === 3 ? normalized.replace(/,/g, "") : normalized.replace(",", ".");
-  } else if (lastDot > -1) {
-    const decimals = normalized.length - lastDot - 1;
-    if (decimals === 3 && (normalized.match(/\./g)?.length ?? 0) >= 1) {
-      normalized = normalized.replace(/\./g, "");
-    }
-  }
-
-  const val = Number(normalized);
-  return Number.isFinite(val) && val !== 0 ? val : null;
-}
-
 export function AccountsAndExpensesTab({
   data,
   initialSubView = "accounts",
@@ -305,18 +260,15 @@ export function AccountsAndExpensesTab({
   const [savingGoal, setSavingGoal] = useState(false);
   const [confirmDeleteGoal, setConfirmDeleteGoal] = useState(false);
 
-  // Import CSV
+  // Import relevé bancaire (CSV & PDF)
   const [csvAccountId, setCsvAccountId] = useState<string>(data.accounts[0]?.id ?? "");
-  const [csvPreview, setCsvPreview] = useState<
-    {
-      title: string;
-      amount: number;
-      kind: "income" | "expense";
-      occurred_on: string;
-      category: string;
-    }[]
-  >([]);
+  const [csvPreview, setCsvPreview] = useState<ParsedStatementItem[]>([]);
+  const [csvSource, setCsvSource] = useState<"csv" | "pdf">("csv");
+  const [csvDetectedBank, setCsvDetectedBank] = useState<string | null>(null);
+  const [csvUpdateBalance, setCsvUpdateBalance] = useState<boolean>(true);
   const [csvFeedback, setCsvFeedback] = useState<string | null>(null);
+  const [csvError, setCsvError] = useState<string | null>(null);
+  const [parsingStatement, setParsingStatement] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
 
   // Resynchroniser csvAccountId si un compte a été supprimé
@@ -527,106 +479,130 @@ export function AccountsAndExpensesTab({
     }
   };
 
-  const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleStatementFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     // Permettre de re-sélectionner le même fichier si besoin
     e.target.value = "";
     if (!file) return;
     setCsvFeedback(null);
+    setCsvError(null);
+    setCsvDetectedBank(null);
+    setCsvPreview([]);
 
-    const text = await file.text();
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 2) {
-      setCsvFeedback("Le fichier CSV semble vide ou ne contient pas de lignes d'opérations.");
+    const lowerName = (file.name || "").toLowerCase();
+    const isPdf = lowerName.endsWith(".pdf") || file.type === "application/pdf";
+    const isCsv = lowerName.endsWith(".csv") || file.type === "text/csv" || file.type === "application/vnd.ms-excel";
+
+    if (!isPdf && !isCsv) {
+      setCsvError("Format non pris en charge. Choisissez un relevé bancaire .CSV ou .PDF.");
       return;
     }
 
-    // Détection automatique du séparateur (; chez Belfius/ING/BNP, , chez Revolut)
-    const header = lines[0];
-    const sep = (header.match(/;/g)?.length ?? 0) >= (header.match(/,/g)?.length ?? 0) ? ";" : ",";
-    const parsed: {
-      title: string;
-      amount: number;
-      kind: "income" | "expense";
-      occurred_on: string;
-      category: string;
-    }[] = [];
-
     const localRules = loadLocalCsvRules();
-    let learnedMatches = 0;
+    setParsingStatement(true);
 
-    for (let i = 1; i < lines.length && parsed.length < 200; i++) {
-      const cols = parseCsvLine(lines[i], sep);
-      if (cols.length < 2) continue;
+    try {
+      if (isPdf) {
+        if (file.size === 0 || file.size > 8 * 1024 * 1024) {
+          setCsvError("Le fichier PDF doit faire entre 1 octet et 8 Mo.");
+          return;
+        }
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/api/bank-statement/parse-pdf", {
+          method: "POST",
+          body: formData,
+        });
+        const payload = (await res.json().catch(() => null)) as
+          | { error?: string; totalPages?: number; parsed?: ParsedStatementResult }
+          | null;
 
-      // Détection date (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY)
-      const dateCol = cols.find(
-        (c) => /^\d{4}-\d{2}-\d{2}/.test(c) || /^\d{2}[/.-]\d{2}[/.-]\d{4}/.test(c)
-      );
-      let isoDate = getLocalIsoDate();
-      if (dateCol) {
-        if (/^\d{4}-\d{2}-\d{2}/.test(dateCol)) {
-          isoDate = dateCol.slice(0, 10);
+        if (!res.ok || !payload?.parsed) {
+          setCsvError(payload?.error || "Impossible d'analyser ce relevé PDF.");
+          return;
+        }
+
+        // Enrichir avec les règles commerçants apprises localement dans le navigateur
+        let learnedMatches = 0;
+        const enriched = payload.parsed.items.map((item) => {
+          if (item.kind === "expense") {
+            const learnedCat = findLearnedCsvCategory(item.title, localRules);
+            if (learnedCat) {
+              learnedMatches += 1;
+              return { ...item, category: learnedCat, learned: true };
+            }
+          }
+          return item;
+        });
+
+        setCsvSource("pdf");
+        setCsvDetectedBank(payload.parsed.bankDetected);
+        setCsvPreview(enriched);
+
+        if (enriched.length === 0) {
+          setCsvError(
+            payload.parsed.warnings[0] ||
+              "Aucune opération bancaire détectée dans ce PDF. Vérifiez qu'il ne s'agit pas d'un scan image."
+          );
         } else {
-          const [dd, mm, yyyy] = dateCol.slice(0, 10).split(/[/.-]/);
-          if (dd && mm && yyyy) isoDate = `${yyyy}-${mm}-${dd}`;
+          const bankLabel = payload.parsed.bankDetected ? `${payload.parsed.bankDetected} · ` : "";
+          const pagesLabel = payload.totalPages ? `${payload.totalPages} page${payload.totalPages > 1 ? "s" : ""}` : "PDF";
+          const learnedNote =
+            learnedMatches > 0 ? ` · ${learnedMatches} pré-catégorisée${learnedMatches > 1 ? "s" : ""}` : "";
+          setCsvFeedback(`Relevé PDF analysé (${bankLabel}${pagesLabel})${learnedNote}.`);
         }
+        return;
       }
 
-      // Détection montant belge/EU (+2 850,00, -1.250,45, 42,50 €)
-      let amountCol: string | undefined;
-      let parsedVal: number | null = null;
-      for (let idx = cols.length - 1; idx >= 0; idx--) {
-        const candidate = cols[idx];
-        if (!candidate || candidate === dateCol) continue;
-        // Ignorer un IBAN ou un code postal pur
-        if (/^[A-Z]{2}\d{2}/.test(candidate.replace(/\s+/g, ""))) continue;
-        const val = parseBelgianAmount(candidate);
-        if (val !== null) {
-          amountCol = candidate;
-          parsedVal = val;
-          break;
-        }
+      // Import CSV local (UTF-8 avec repli Windows-1252 pour les exports Belfius / Crédit Agricole)
+      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+        setCsvError("Le fichier CSV doit faire entre 1 octet et 5 Mo.");
+        return;
       }
-      if (parsedVal === null) continue;
 
-      const labelCol =
-        cols.find(
-          (c) =>
-            c !== dateCol &&
-            c !== amountCol &&
-            c.length > 2 &&
-            !/^EUR$/i.test(c) &&
-            !/^[A-Z]{2}\d{10,}/.test(c.replace(/\s+/g, ""))
-        ) ?? "Opération importée";
-      const learnedCat = parsedVal < 0 ? findLearnedCsvCategory(labelCol, localRules) : null;
-      if (learnedCat) learnedMatches += 1;
-      const detected = detectSmartCategory(labelCol);
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder("utf-8").decode(buf);
+      if (text.includes("\uFFFD")) {
+        text = new TextDecoder("windows-1252").decode(buf);
+      }
 
-      parsed.push({
-        title: labelCol.slice(0, 110),
-        amount: round2(Math.abs(parsedVal)),
-        kind: parsedVal >= 0 ? "income" : "expense",
-        occurred_on: isoDate,
-        category: parsedVal >= 0 ? "Revenus" : learnedCat ?? detected?.id ?? "Vie courante",
+      const result = parseBankStatementCsv(text, {
+        fallbackDate: getLocalIsoDate(),
+        lookupLearnedCategory: (label) => findLearnedCsvCategory(label, localRules),
       });
-    }
 
-    if (parsed.length === 0) {
-      setCsvFeedback("Aucune opération valide détectée. Vérifiez le format de votre relevé CSV.");
-    } else if (learnedMatches > 0) {
-      setCsvFeedback(
-        `${learnedMatches} ligne${learnedMatches > 1 ? "s" : ""} pré-catégorisée${learnedMatches > 1 ? "s" : ""} grâce à vos règles locales mémorisées.`
-      );
+      setCsvSource("csv");
+      setCsvDetectedBank(result.bankDetected);
+      setCsvPreview(result.items);
+
+      if (result.items.length === 0) {
+        setCsvError(
+          result.warnings[0] || "Aucune opération valide détectée. Vérifiez le format de votre relevé CSV."
+        );
+      } else {
+        const bankLabel = result.bankDetected ? `${result.bankDetected} · ` : "";
+        const learnedNote =
+          result.learnedMatches > 0
+            ? ` · ${result.learnedMatches} pré-catégorisée${result.learnedMatches > 1 ? "s" : ""}`
+            : "";
+        setCsvFeedback(`Relevé CSV analysé (${bankLabel}${result.items.length} lignes)${learnedNote}.`);
+      }
+    } catch {
+      setCsvError("Erreur lors de la lecture du fichier. Réessayez avec l'extrait officiel de votre banque.");
+    } finally {
+      setParsingStatement(false);
     }
-    setCsvPreview(parsed);
   };
 
   const confirmCsvImport = async () => {
     if (csvPreview.length === 0) return;
     setImportingCsv(true);
+    setCsvError(null);
     try {
-      const meta = await onBulkImportCsv(csvAccountId || null, csvPreview);
+      const meta = await onBulkImportCsv(csvAccountId || null, csvPreview, {
+        updateBalance: csvUpdateBalance,
+        source: csvSource,
+      });
       setCsvPreview([]);
       if (meta && (meta.importedCount !== undefined || meta.skippedDuplicates !== undefined)) {
         const imp = meta.importedCount ?? 0;
@@ -707,12 +683,13 @@ export function AccountsAndExpensesTab({
             type="button"
             onClick={() => {
               setCsvFeedback(null);
+              setCsvError(null);
               setCsvSheetOpen(true);
             }}
             className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
           >
             <Upload className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
-            <span>Import CSV</span>
+            <span>Import CSV / PDF</span>
           </button>
           <button
             type="button"
@@ -1482,12 +1459,12 @@ export function AccountsAndExpensesTab({
         </form>
       </BottomSheet>
 
-      {/* BottomSheet Import CSV belge avec anti-doublons */}
+      {/* BottomSheet Import relevé bancaire (CSV & PDF) avec anti-doublons */}
       <BottomSheet
         open={csvSheetOpen}
         onClose={() => setCsvSheetOpen(false)}
-        title="Importer un relevé bancaire (CSV)"
-        subtitle="Compatible Belfius, Revolut, ING, BNP — anti-doublons intégré"
+        title="Importer un relevé bancaire (CSV ou PDF)"
+        subtitle="Belfius, BNP, ING, CBC/KBC, Revolut, BoursoBank, Crédit Agricole… · anti-doublons intégré"
       >
         <div className="space-y-4">
           <div className="space-y-1">
@@ -1504,13 +1481,45 @@ export function AccountsAndExpensesTab({
           </div>
 
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-[18px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] px-4 py-6 text-center transition hover:border-[var(--brand)]">
-            <Upload className="h-6 w-6 text-[var(--brand-strong)]" />
-            <span className="mt-2 text-[14px] font-medium">Sélectionner un fichier .CSV</span>
-            <span className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-              Gère les guillemets, montants belges (1.250,00 / +2850,00) et ignore les doublons
-            </span>
-            <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="hidden" />
+            {parsingStatement ? (
+              <>
+                <FileText className="h-6 w-6 animate-pulse text-[var(--brand-strong)]" />
+                <span className="mt-2 text-[14px] font-medium">Analyse sécurisée du relevé en cours…</span>
+                <span className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  Extraction 100 % en mémoire vive (aucun fichier enregistré)
+                </span>
+              </>
+            ) : (
+              <>
+                <Upload className="h-6 w-6 text-[var(--brand-strong)]" />
+                <span className="mt-2 text-[14px] font-medium">Sélectionner un relevé .PDF ou .CSV</span>
+                <span className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  Extrait PDF bancaire (Belfius, BNP, Revolut, BoursoBank…) ou CSV · max 8 Mo
+                </span>
+              </>
+            )}
+            <input
+              type="file"
+              accept=".csv,text/csv,.pdf,application/pdf"
+              disabled={parsingStatement}
+              onChange={handleStatementFile}
+              className="hidden"
+            />
           </label>
+
+          <p className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--brand-strong)]" />
+            <span>
+              Vérification anti-scripts active · fichier analysé uniquement en mémoire vive et jamais stocké.
+            </span>
+          </p>
+
+          {csvError && (
+            <div className="flex items-start gap-2 rounded-[14px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--red)]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{csvError}</span>
+            </div>
+          )}
 
           {csvFeedback && (
             <div className="flex items-center gap-2 rounded-[14px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--brand-strong)]">
@@ -1520,13 +1529,20 @@ export function AccountsAndExpensesTab({
           )}
 
           {csvPreview.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[13px] font-semibold text-[var(--brand-strong)]">
-                {csvPreview.length} opérations détectées (les doublons existants seront ignorés)
-              </p>
-              <div className="max-h-56 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3">
-                {csvPreview.slice(0, 20).map((item, idx) => (
-                  <div key={idx} className="flex items-center justify-between gap-2 py-2 text-[12px]">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold text-[var(--brand-strong)]">
+                  {csvPreview.length} opération{csvPreview.length > 1 ? "s" : ""} prête{csvPreview.length > 1 ? "s" : ""}
+                  {csvDetectedBank ? ` · ${csvDetectedBank}` : ""} ({csvSource.toUpperCase()})
+                </p>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Doublons ignorés automatiquement
+                </span>
+              </div>
+
+              <div className="max-h-60 divide-y divide-[var(--border-subtle)] overflow-y-auto rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3">
+                {csvPreview.slice(0, 40).map((item, idx) => (
+                  <div key={`${item.occurred_on}-${idx}`} className="flex items-center justify-between gap-2 py-2 text-[12px]">
                     <div className="min-w-0 flex-1 pr-1">
                       <p className="truncate font-medium">{item.title}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[var(--text-muted)]">
@@ -1550,7 +1566,7 @@ export function AccountsAndExpensesTab({
                                 )
                               );
                               setCsvFeedback(
-                                `Règle mémorisée : « ${item.title.slice(0, 24)} » → ${nextCat} pour vos prochains imports CSV.`
+                                `Règle mémorisée : « ${item.title.slice(0, 24)} » → ${nextCat} pour vos prochains imports.`
                               );
                             }}
                             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-control)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]"
@@ -1574,9 +1590,40 @@ export function AccountsAndExpensesTab({
                       {item.kind === "income" ? "+" : "−"}
                       {formatEur(item.amount)}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`Retirer ${item.title}`}
+                      onClick={() => setCsvPreview((prev) => prev.filter((_, i) => i !== idx))}
+                      className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-control)] hover:text-[var(--red)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
+                {csvPreview.length > 40 && (
+                  <p className="py-2 text-center text-[11px] text-[var(--text-muted)]">
+                    + {csvPreview.length - 40} autres opérations détectées (toutes seront importées)
+                  </p>
+                )}
               </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5 text-[12px]">
+                <input
+                  type="checkbox"
+                  checked={csvUpdateBalance}
+                  onChange={(e) => setCsvUpdateBalance(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded accent-[var(--brand)]"
+                />
+                <span>
+                  <strong className="font-semibold text-[var(--text-primary)]">
+                    Ajuster aussi le solde actuel du compte
+                  </strong>
+                  <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                    Décoche si tu importes un mois passé déjà reflété dans ton solde bancaire actuel.
+                  </span>
+                </span>
+              </label>
+
               <button
                 type="button"
                 disabled={importingCsv}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiUser } from "@/lib/db";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,11 +105,22 @@ function downscaleRgba(
 }
 
 export async function POST(request: Request) {
-  const headers = { "Cache-Control": "no-store, private" };
+  const headers = {
+    "Cache-Control": "no-store, private",
+    "X-Content-Type-Options": "nosniff",
+  };
 
   try {
     const auth = await requireApiUser();
     if (!auth.ok) return auth.response;
+
+    const rlKey = `avatar-convert:${auth.user.id}:${extractClientIp(request)}`;
+    if (checkSlidingRateLimit(rlKey, 15, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: "Trop de conversions d'images en peu de temps. Patientez quelques minutes." },
+        { status: 429, headers }
+      );
+    }
 
     const formData = await request.formData();
     const file = formData.get("file");

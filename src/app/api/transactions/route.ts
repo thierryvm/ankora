@@ -32,14 +32,16 @@ const SingleTxSchema = z.object({
 const BulkImportSchema = z.object({
   bulk: z.literal(true),
   account_id: z.string().uuid().nullable().optional(),
+  update_balance: z.boolean().optional().default(true),
+  source: z.enum(["csv", "pdf"]).optional().default("csv"),
   items: z
     .array(
       z.object({
-        title: z.string().min(1).max(120),
-        amount: z.number().positive(),
+        title: z.string().trim().min(1).max(120),
+        amount: z.number().finite().positive().max(10_000_000),
         kind: z.enum(["income", "expense"]),
-        occurred_on: z.string(),
-        category: z.string().optional().default("Import relevé"),
+        occurred_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        category: z.string().trim().max(60).optional().default("Import relevé"),
       })
     )
     .min(1)
@@ -135,12 +137,22 @@ export async function POST(request: Request) {
             seenKeys.add(key);
 
             const year = Number(item.occurred_on.slice(0, 4)) || new Date().getFullYear();
+            const safeTitle = item.title
+              .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>]/g, "")
+              .replace(/^[=+@]+/, "")
+              .trim()
+              .slice(0, 120) || "Opération importée";
+            const safeCategory = item.category
+              .replace(/[\u0000-\u001f\u007f-\u009f<>]/g, "")
+              .trim()
+              .slice(0, 60) || "Vie courante";
+            const importNote = bulk.source === "pdf" ? "Import relevé PDF" : "Import relevé CSV";
             await client.query(
               `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_year, occurred_on, notes)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'Import relevé CSV')`,
-              [uid, item.title, item.amount, item.kind, bulk.account_id ?? null, item.category, year, item.occurred_on]
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+              [uid, safeTitle, item.amount, item.kind, bulk.account_id ?? null, safeCategory, year, item.occurred_on, importNote]
             );
-            if (bulk.account_id) {
+            if (bulk.account_id && bulk.update_balance) {
               const delta = item.kind === "income" ? item.amount : -item.amount;
               await client.query(
                 "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
@@ -179,22 +191,31 @@ export async function POST(request: Request) {
           seenKeys.add(key);
 
           const year = Number(item.occurred_on.slice(0, 4)) || new Date().getFullYear();
+          const safeTitle = item.title
+            .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>]/g, "")
+            .replace(/^[=+@]+/, "")
+            .trim()
+            .slice(0, 120) || "Opération importée";
+          const safeCategory = item.category
+            .replace(/[\u0000-\u001f\u007f-\u009f<>]/g, "")
+            .trim()
+            .slice(0, 60) || "Vie courante";
           store.transactions.unshift({
             id: randomUUID(),
-            title: item.title,
+            title: safeTitle,
             amount: item.amount,
             kind: item.kind,
             account_id: bulk.account_id ?? null,
             to_account_id: null,
-            category: item.category,
+            category: safeCategory,
             tax_category: null,
             tax_year: year,
             receipt_label: null,
             occurred_on: item.occurred_on,
             is_provision_transfer: false,
-            notes: "Import relevé CSV",
+            notes: bulk.source === "pdf" ? "Import relevé PDF" : "Import relevé CSV",
           });
-          if (acc) {
+          if (acc && bulk.update_balance) {
             acc.balance = round2(acc.balance + (item.kind === "income" ? item.amount : -item.amount));
           }
           importedCount += 1;
