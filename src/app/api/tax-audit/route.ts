@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024; // 8 Mo
+const DANGEROUS_PDF_ACTIONS = /\/(JavaScript|JS|Launch|SubmitForm|ImportData|GoToR|RichMedia)\b/;
 
 export async function POST(req: Request) {
   const auth = await requireApiUser();
@@ -65,35 +66,55 @@ export async function POST(req: Request) {
       const arrayBuf = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuf);
 
-      // Vérification signature magique %PDF-
+      // Vérification signature magique %PDF- et rejet de scripts/actions actives malveillantes
       const header = new TextDecoder("ascii").decode(bytes.slice(0, 8));
       if (!header.startsWith("%PDF-")) {
+        bytes.fill(0);
         return NextResponse.json(
           { error: "Le fichier sélectionné ne semble pas être un vrai document PDF." },
-          { status: 400 }
+          { status: 400, headers: { "Cache-Control": "no-store, private" } }
         );
       }
 
-      const pdf = await getDocumentProxy(bytes);
-      const { text, totalPages } = await extractText(pdf, { mergePages: true });
-      const combinedText = Array.isArray(text) ? text.join("\n") : String(text || "");
-
-      if (combinedText.trim().length < 10) {
+      const rawLatin1 = new TextDecoder("latin1").decode(bytes);
+      if (DANGEROUS_PDF_ACTIONS.test(rawLatin1)) {
+        bytes.fill(0);
         return NextResponse.json(
           {
             error:
-              "Ce PDF semble être une image scannée sans texte sélectionnable. Utilisez le PDF téléchargé directement depuis MyMinfin ou collez vos codes dans l'onglet Texte.",
+              "Ce PDF contient des scripts ou actions actives bloqués par sécurité. Utilisez le PDF officiel téléchargé depuis MyMinfin.",
           },
-          { status: 422 }
+          { status: 422, headers: { "Cache-Control": "no-store, private" } }
         );
       }
 
-      const parsed = parseMyMinfinText(combinedText, totalPages || 1);
-      return NextResponse.json({
-        source: "pdf",
-        fileName: file.name || "Declaration_MyMinfin.pdf",
-        parsed,
-      });
+      try {
+        const pdf = await getDocumentProxy(bytes);
+        const { text, totalPages } = await extractText(pdf, { mergePages: true });
+        const combinedText = Array.isArray(text) ? text.join("\n") : String(text || "");
+
+        if (combinedText.trim().length < 10) {
+          return NextResponse.json(
+            {
+              error:
+                "Ce PDF semble être une image scannée sans texte sélectionnable. Utilisez le PDF téléchargé directement depuis MyMinfin ou collez vos codes dans l'onglet Texte.",
+            },
+            { status: 422, headers: { "Cache-Control": "no-store, private" } }
+          );
+        }
+
+        const parsed = parseMyMinfinText(combinedText, totalPages || 1);
+        return NextResponse.json(
+          {
+            source: "pdf",
+            fileName: (file.name || "Declaration_MyMinfin.pdf").split(/[\\/]/).pop()?.slice(0, 96),
+            parsed,
+          },
+          { headers: { "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" } }
+        );
+      } finally {
+        bytes.fill(0);
+      }
     }
 
     return NextResponse.json(

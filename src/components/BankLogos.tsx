@@ -15,6 +15,19 @@ function matchBankKey(institution: string, name: string): string | null {
   const txt = `${institution} ${name}`.toLowerCase();
   if (txt.includes("belfius")) return "belfius";
   if (txt.includes("revolut")) return "revolut";
+  if (txt.includes("bourso")) return "boursobank";
+  if (txt.includes("crédit agricole") || txt.includes("credit agricole")) return "credit_agricole";
+  if (txt.includes("société générale") || txt.includes("societe generale") || /\bsg\b/.test(txt)) return "sg";
+  if (txt.includes("crédit mutuel") || txt.includes("credit mutuel")) return "credit_mutuel";
+  if (txt.includes("banque postale") || txt.includes("laposte")) return "banque_postale";
+  if (txt.includes("caisse d'épargne") || txt.includes("caisse d'epargne") || txt.includes("caisse depargne")) return "caisse_epargne";
+  if (txt.includes("banque populaire") || txt.includes("bred")) return "banque_populaire";
+  if (txt.includes("fortuneo")) return "fortuneo";
+  if (txt.includes("lcl")) return "lcl";
+  if (/\bcic\b/.test(txt)) return "cic";
+  if (txt.includes("postfinance")) return "postfinance";
+  if (/\bubs\b/.test(txt)) return "ubs";
+  if (txt.includes("spuerkeess") || txt.includes("bcee")) return "spuerkeess";
   if (txt.includes("bnp") || txt.includes("fortis")) return "bnp";
   if (txt.includes("ing")) return "ing";
   if (txt.includes("kbc") || txt.includes("cbc")) return "kbc";
@@ -99,6 +112,32 @@ export function BankLogo({ institution, name, role, color, size = "md" }: BankLo
         return <span className="text-[15px] font-black italic text-white">P</span>;
       case "trade":
         return <span className="text-[13px] font-black text-white">TR</span>;
+      case "boursobank":
+        return <span className="text-[13px] font-black tracking-tight text-white">BB</span>;
+      case "credit_agricole":
+        return <span className="text-[13px] font-black tracking-tight text-white">CA</span>;
+      case "sg":
+        return <span className="text-[13px] font-black tracking-tight text-white">SG</span>;
+      case "credit_mutuel":
+        return <span className="text-[13px] font-black tracking-tight text-white">CM</span>;
+      case "cic":
+        return <span className="text-[12px] font-black tracking-tight text-white">CIC</span>;
+      case "lcl":
+        return <span className="text-[12px] font-black tracking-tight text-white">LCL</span>;
+      case "banque_postale":
+        return <span className="text-[11px] font-black tracking-tight text-white">LBP</span>;
+      case "fortuneo":
+        return <span className="text-[13px] font-black tracking-tight text-white">FT</span>;
+      case "caisse_epargne":
+        return <span className="text-[13px] font-black tracking-tight text-white">CE</span>;
+      case "banque_populaire":
+        return <span className="text-[13px] font-black tracking-tight text-white">BP</span>;
+      case "postfinance":
+        return <span className="text-[13px] font-black tracking-tight text-white">PF</span>;
+      case "ubs":
+        return <span className="text-[12px] font-black tracking-tight text-white">UBS</span>;
+      case "spuerkeess":
+        return <span className="text-[10px] font-black tracking-tight text-white">BCEE</span>;
       default:
         if (role === "savings") return <PiggyBank className="h-5 w-5 text-white" />;
         if (role === "daily") return <CreditCard className="h-5 w-5 text-white" />;

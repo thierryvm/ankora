@@ -335,19 +335,19 @@ export function LandingBentoShowcase() {
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3 py-1 text-[11px] font-semibold text-indigo-300">
-                <FileSpreadsheet className="h-3.5 w-3.5" /> Import CSV & Cartes sur mesure
+                <FileSpreadsheet className="h-3.5 w-3.5" /> Import CSV / PDF & Cartes sur mesure
               </span>
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
                 <Sliders className="h-3 w-3 text-teal-300" /> 100 % modulaire
               </span>
             </div>
             <h3 className="mt-4 text-[20px] font-bold tracking-tight text-white">
-              Importe tes relevés CSV en 5 secondes, sans jamais donner tes mots de passe.
+              Importe tes relevés CSV ou PDF en 5 secondes, sans jamais donner tes mots de passe.
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-300">
-              Encode tes achats en 3 s ou dépose un relevé CSV de ta banque : Ankora mémorise tes
-              commerçants localement, filtre les doublons et habille tes cartes bancaires à tes
-              couleurs.
+              Saisis tes achats en 3 s ou dépose un extrait CSV ou PDF de ta banque : Ankora
+              reconnaît automatiquement les lignes, mémorise tes commerçants localement, filtre les
+              doublons et habille tes cartes à tes couleurs.
             </p>
           </div>
 
@@ -376,7 +376,7 @@ export function LandingBentoShowcase() {
             <div className="flex items-center justify-between gap-2 rounded-xl border border-teal-400/25 bg-teal-500/10 px-3 py-2 text-[11.5px]">
               <span className="flex items-center gap-2 truncate font-semibold text-teal-200">
                 <CreditCard className="h-4 w-4 shrink-0 text-teal-300" />
-                releve_banque.csv · 34 opérations détectées
+                extrait_banque.pdf / .csv · 34 opérations détectées
               </span>
               <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                 0 doublon

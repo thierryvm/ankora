@@ -890,10 +890,12 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onDeleteTransaction={async (id) => {
                   await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
-                onBulkImportCsv={async (accountId, items) => {
+                onBulkImportCsv={async (accountId, items, options) => {
                   const res = await mutate("/api/transactions", "POST", {
                     bulk: true,
                     account_id: accountId,
+                    update_balance: options?.updateBalance ?? true,
+                    source: options?.source ?? "csv",
                     items,
                   });
                   return (res.meta as CsvImportResultMeta | null) ?? null;

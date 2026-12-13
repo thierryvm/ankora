@@ -11,16 +11,32 @@ export interface BankPreset {
 }
 
 export const BANK_PRESETS: BankPreset[] = [
+  // Belgique & Benelux
   { id: "belfius", name: "Belfius", short: "Belfius", color: "#C8102E", keywords: ["belfius"] },
-  { id: "bnp", name: "BNP Paribas Fortis", short: "BNP Fortis", color: "#00915A", keywords: ["bnp", "fortis"] },
-  { id: "ing", name: "ING Belgique", short: "ING", color: "#FF6200", keywords: ["ing"] },
+  { id: "bnp", name: "BNP Paribas", short: "BNP Paribas", color: "#00915A", keywords: ["bnp", "fortis"] },
+  { id: "ing", name: "ING", short: "ING", color: "#FF6200", keywords: ["ing"] },
   { id: "kbc", name: "CBC / KBC", short: "CBC / KBC", color: "#00AEEF", keywords: ["kbc", "cbc"] },
-  { id: "revolut", name: "Revolut", short: "Revolut", color: "#0075EB", keywords: ["revolut"] },
   { id: "argenta", name: "Argenta", short: "Argenta", color: "#43B02A", keywords: ["argenta"] },
   { id: "crelan", name: "Crelan", short: "Crelan", color: "#008752", keywords: ["crelan", "axa"] },
   { id: "beobank", name: "Beobank", short: "Beobank", color: "#D91C5C", keywords: ["beobank"] },
   { id: "keytrade", name: "Keytrade Bank", short: "Keytrade", color: "#1D4ED8", keywords: ["keytrade"] },
   { id: "hello", name: "Hello bank!", short: "Hello bank!", color: "#009FE3", keywords: ["hello"] },
+  // France, Suisse & Luxembourg
+  { id: "boursobank", name: "BoursoBank", short: "BoursoBank", color: "#1E293B", keywords: ["boursobank", "boursorama", "bourso"] },
+  { id: "credit_agricole", name: "Crédit Agricole", short: "Crédit Agricole", color: "#007D8F", keywords: ["crédit agricole", "credit agricole"] },
+  { id: "sg", name: "Société Générale", short: "Société Gén.", color: "#E60028", keywords: ["société générale", "societe generale"] },
+  { id: "credit_mutuel", name: "Crédit Mutuel", short: "Crédit Mutuel", color: "#004A99", keywords: ["crédit mutuel", "credit mutuel"] },
+  { id: "cic", name: "CIC", short: "CIC", color: "#003D7A", keywords: ["cic"] },
+  { id: "lcl", name: "LCL", short: "LCL", color: "#1E3A8A", keywords: ["lcl"] },
+  { id: "banque_postale", name: "La Banque Postale", short: "Banque Postale", color: "#004E9E", keywords: ["banque postale", "laposte"] },
+  { id: "fortuneo", name: "Fortuneo", short: "Fortuneo", color: "#111827", keywords: ["fortuneo"] },
+  { id: "caisse_epargne", name: "Caisse d'Épargne", short: "Caisse d'Ép.", color: "#C8102E", keywords: ["caisse d'épargne", "caisse d'epargne", "caisse depargne"] },
+  { id: "banque_populaire", name: "Banque Populaire", short: "Banque Pop.", color: "#005AA0", keywords: ["banque populaire", "bred"] },
+  { id: "postfinance", name: "PostFinance", short: "PostFinance", color: "#CA8A04", keywords: ["postfinance"] },
+  { id: "ubs", name: "UBS", short: "UBS", color: "#B91C1C", keywords: ["ubs"] },
+  { id: "spuerkeess", name: "Spuerkeess (BCEE)", short: "Spuerkeess", color: "#00539F", keywords: ["spuerkeess", "bcee"] },
+  // Néobanques & international
+  { id: "revolut", name: "Revolut", short: "Revolut", color: "#0075EB", keywords: ["revolut"] },
   { id: "n26", name: "N26", short: "N26", color: "#36A18B", keywords: ["n26"] },
   { id: "wise", name: "Wise", short: "Wise", color: "#65A30D", keywords: ["wise", "transferwise"] },
   { id: "paypal", name: "PayPal", short: "PayPal", color: "#003087", keywords: ["paypal"] },
@@ -99,10 +115,10 @@ export function BankColorPicker({
         </button>
       )}
 
-      {/* Banques belges & néobanques */}
+      {/* Banques francophones & néobanques */}
       <div>
         <p className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-          Banques belges & néobanques
+          Banques francophones & néobanques (BE, FR, CH, LU)
         </p>
         <div className="flex flex-wrap gap-1.5">
           {BANK_PRESETS.map((bank) => {
