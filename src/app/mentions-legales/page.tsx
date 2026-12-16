@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, Scale, ShieldCheck, Mail, Server, FileText } from "lucide-react";
+import { PublicContactForm } from "@/components/PublicContactForm";
 
 export const metadata = {
   title: "Mentions légales — Ankora",
@@ -61,13 +62,15 @@ export default function MentionsLegalesPage() {
               numéro d&apos;entreprise BCE seront publiés sur cette page dès l&apos;ouverture
               éventuelle d&apos;une activité commerciale.
               <br />
-              <strong className="text-[var(--text-primary)]">Contact :</strong>{" "}
+              <strong className="text-[var(--text-primary)]">Contact :</strong> via le{" "}
               <a
-                href="mailto:contact@ankora.be"
+                href="#contact"
                 className="font-semibold text-[var(--brand-strong)] underline-offset-2 hover:underline"
               >
-                contact@ankora.be
-              </a>
+                formulaire de contact intégré ci-dessous
+              </a>{" "}
+              (ou depuis <strong className="text-[var(--text-primary)]">Profil → Retours</strong>{" "}
+              une fois connecté).
             </p>
           </section>
 
@@ -119,12 +122,12 @@ export default function MentionsLegalesPage() {
               si tu constates un bug, un écart de calcul ou une incohérence d&apos;affichage,
               signale-le directement via l&apos;onglet{" "}
               <strong className="text-[var(--text-primary)]">Profil → Retours</strong> intégré à
-              l&apos;application (Bug, Idée, Cohérence UI ou Question), ou par e-mail à{" "}
+              l&apos;application (Bug, Idée, Cohérence UI ou Question), ou via le{" "}
               <a
-                href="mailto:contact@ankora.be"
+                href="#contact"
                 className="font-semibold text-[var(--brand-strong)] hover:underline"
               >
-                contact@ankora.be
+                formulaire de contact ci-dessous
               </a>
               .
             </p>
@@ -139,12 +142,12 @@ export default function MentionsLegalesPage() {
               L&apos;ensemble des textes, interfaces, illustrations et éléments graphiques d&apos;Ankora
               sont protégés par le droit d&apos;auteur. Pour tout renseignement relatif au RGPD ou pour
               exercer tes droits d&apos;accès, d&apos;export ou d&apos;effacement, consulte nos pages
-              dédiées ou écris à{" "}
+              dédiées ou utilise le{" "}
               <a
-                href="mailto:contact@ankora.be"
+                href="#contact"
                 className="font-semibold text-[var(--brand-strong)] hover:underline"
               >
-                contact@ankora.be
+                formulaire ci-dessous
               </a>
               .
             </p>
@@ -163,6 +166,12 @@ export default function MentionsLegalesPage() {
               </Link>
             </div>
           </section>
+
+          <PublicContactForm
+            defaultTopic="question"
+            heading="Contacter l'éditeur d'Ankora"
+            subtitle="Question, remarque ou demande RGPD : ton message est transmis directement dans l'espace d'administration d'Ankora."
+          />
         </div>
       </div>
     </div>

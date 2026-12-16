@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck, Lock, Database, FileCheck2, Clock, UserCheck } from "lucide-react";
+import { PublicContactForm } from "@/components/PublicContactForm";
 
 export const metadata = {
   title: "Confidentialité, Sécurité & RGPD — Ankora",
@@ -59,14 +60,15 @@ export default function ConfidentialitePage() {
               <strong className="text-[var(--text-primary)]">ankora.be</strong> est{" "}
               <strong className="text-[var(--text-primary)]">Thierry Vanmeeteren</strong>, éditeur
               indépendant du projet Ankora (Belgique, Union européenne). Pour toute question ou
-              demande liée à tes données personnelles :{" "}
+              demande liée à tes données personnelles, utilise le{" "}
               <a
-                href="mailto:contact@ankora.be"
+                href="#contact"
                 className="font-semibold text-[var(--brand-strong)] underline-offset-2 hover:underline"
               >
-                contact@ankora.be
-              </a>
-              .
+                formulaire de contact RGPD ci-dessous
+              </a>{" "}
+              ou l&apos;onglet <strong className="text-[var(--text-primary)]">Profil → Retours</strong>{" "}
+              si tu es connecté.
             </p>
           </section>
 
@@ -114,7 +116,7 @@ export default function ConfidentialitePage() {
                 <strong className="text-[var(--text-primary)]">Données du compte &amp; budget</strong>{" "}
                 : conservées tant que ton compte reste actif, et supprimées immédiatement si tu
                 demandes la suppression de ton compte (en un clic depuis <em>Profil → Sécurité</em>{" "}
-                ou par e-mail à <code className="text-[12px]">contact@ankora.be</code>).
+                ou via le <a href="#contact" className="font-semibold text-[var(--brand-strong)] hover:underline">formulaire de contact RGPD</a>).
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Sessions authentifiées</strong> :
@@ -210,20 +212,19 @@ export default function ConfidentialitePage() {
             </ul>
           </section>
 
-          <section className="apple-card flex flex-col gap-3 border-[var(--brand)]/30 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <PublicContactForm
+            defaultTopic="rgpd"
+            heading="Exercer tes droits RGPD ou poser une question"
+            subtitle="Ta demande arrive directement dans l'espace d'administration d'Ankora — réponse sous 30 jours maximum conformément au RGPD."
+          />
+
+          <section className="apple-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                Besoin d&apos;exercer tes droits ou de poser une question ?
+                Autres informations légales
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                Écris directement à{" "}
-                <a
-                  href="mailto:contact@ankora.be"
-                  className="font-semibold text-[var(--brand-strong)] hover:underline"
-                >
-                  contact@ankora.be
-                </a>{" "}
-                — réponse sous 30 jours maximum conformément au RGPD.
+                Consulte aussi le détail des cookies techniques et les mentions légales d&apos;Ankora.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

@@ -736,10 +736,10 @@ export function LandingAndAuth({
           <span>Accès libre pendant tout le lancement</span>
           <span className="hidden text-slate-600 sm:inline">·</span>
           <span>
-            Une remarque ? Écris-nous directement dans l&apos;app ou à{" "}
-            <a href="mailto:contact@ankora.be" className="font-semibold text-teal-300 hover:underline">
-              contact@ankora.be
-            </a>
+            Une remarque ? Écris-nous directement dans l&apos;app ou via le{" "}
+            <Link href="/mentions-legales#contact" className="font-semibold text-teal-300 hover:underline">
+              formulaire de contact
+            </Link>
           </span>
         </div>
 
@@ -1373,12 +1373,12 @@ export function LandingAndAuth({
             <Link href="/mentions-legales" className="transition hover:text-white">
               Mentions légales
             </Link>
-            <a
-              href="mailto:contact@ankora.be"
+            <Link
+              href="/mentions-legales#contact"
               className="font-semibold text-teal-300 transition hover:text-white hover:underline"
             >
-              contact@ankora.be
-            </a>
+              Contact
+            </Link>
             <a href="#faq" className="transition hover:text-white">
               FAQ
             </a>
