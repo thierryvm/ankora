@@ -17,17 +17,17 @@ import {
 
 const PROJECTION_BARS = [
   { m: "Jan", full: "Janvier", h: 66, free: 620, alert: null },
-  { m: "Fév", full: "Février", h: 72, free: 650, alert: "Eau · 120 € prêts" },
+  { m: "Fév", full: "Février", h: 72, free: 650, alert: "Eau · 120\u00A0€ prêts" },
   { m: "Mar", full: "Mars", h: 64, free: 610, alert: null },
-  { m: "Avr", full: "Avril", h: 76, free: 680, alert: "Assurance auto · 540 € prêts" },
+  { m: "Avr", full: "Avril", h: 76, free: 680, alert: "Assurance auto · 540\u00A0€ prêts" },
   { m: "Mai", full: "Mai", h: 82, free: 740, alert: null },
   { m: "Juin", full: "Juin", h: 85, free: 760, alert: null },
   { m: "Juil", full: "Juillet", h: 78, free: 710, alert: null },
-  { m: "Août", full: "Août", h: 80, free: 725, alert: "Entretien · 180 € prêts" },
+  { m: "Août", full: "Août", h: 80, free: 725, alert: "Entretien · 180\u00A0€ prêts" },
   { m: "Sep", full: "Septembre", h: 70, free: 640, alert: null },
   { m: "Oct", full: "Octobre", h: 74, free: 675, alert: null },
   { m: "Nov", full: "Novembre", h: 84, free: 755, alert: null },
-  { m: "Déc", full: "Décembre", h: 90, free: 810, alert: "Taxe locale · 190 € prêts" },
+  { m: "Déc", full: "Décembre", h: 90, free: 810, alert: "Taxe locale · 190\u00A0€ prêts" },
 ];
 
 const MINI_BANK_CARDS = [
@@ -70,7 +70,7 @@ export function LandingBentoShowcase() {
   const trueAvailable = 751; // Reste constant ! C'est exactement la magie d'Ankora.
 
   return (
-    <section id="en-pratique" className="space-y-6">
+    <section id="en-pratique" className="scroll-mt-36 md:scroll-mt-24 space-y-5">
       <div className="max-w-2xl">
         <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
           Conçu comme un instrument de précision
@@ -79,18 +79,17 @@ export function LandingBentoShowcase() {
           Tout ton budget francophone,{" "}
           <span className="ankora-title-gradient">lisible en une seconde.</span>
         </h2>
-        <p className="mt-2 text-[14.5px] leading-relaxed text-slate-300">
-          Ankora remplace les tableurs complexes et les apps bancaires trop tardives par six
-          mécanismes concrets, modulaires et immédiatement compréhensibles.
+        <p className="mt-2 text-[14px] leading-relaxed text-slate-300 sm:text-[14.5px]">
+          Six mécanismes concrets, modulaires et interactifs — sans tableur ni connexion bancaire.
         </p>
       </div>
 
       {/* Grille Bento asymétrique 6 cartes */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3.5 sm:gap-4 lg:grid-cols-12">
         {/* CARTE 1 (Large 7 cols) : Disponible réel & étanchéité par compte */}
         <article
           onMouseMove={handleSpotlightMove}
-          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-7"
+          className="ankora-bento-card flex flex-col justify-between p-5 sm:p-6 lg:col-span-7"
         >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -107,7 +106,7 @@ export function LandingBentoShowcase() {
                     <RotateCcw className="h-3 w-3 text-teal-300" /> Revenir avant le prélèvement
                   </>
                 ) : (
-                  <>Simuler l&apos;assurance (−150 €)</>
+                  <>Simuler l&apos;assurance (−150{"\u00A0"}€)</>
                 )}
               </button>
             </div>
@@ -125,21 +124,23 @@ export function LandingBentoShowcase() {
           {/* Artefact UI vivant */}
           <div className="mt-5 rounded-[20px] border border-white/10 bg-black/35 p-4 tabular-nums">
             <div className="grid grid-cols-3 gap-2.5 text-center sm:text-left">
-              <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3">
+              <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-2.5 sm:p-3">
                 <p className="text-[10.5px] text-slate-400">Solde banque</p>
-                <p className="mt-1 text-[18px] font-bold text-white transition-all">
-                  {bankSolde.toLocaleString("fr-FR")} €
+                <p className="mt-1 whitespace-nowrap text-[16px] font-bold text-white transition-all sm:text-[18px]">
+                  {bankSolde.toLocaleString("fr-FR").replace(/\s/g, "\u00A0")}{"\u00A0"}€
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3">
+              <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-2.5 sm:p-3">
                 <p className="text-[10.5px] text-slate-400">Fixes à venir</p>
-                <p className="mt-1 text-[18px] font-bold text-rose-400 transition-all">
-                  − {remainingFixes} €
+                <p className="mt-1 whitespace-nowrap text-[16px] font-bold text-rose-400 transition-all sm:text-[18px]">
+                  −{"\u00A0"}{remainingFixes}{"\u00A0"}€
                 </p>
               </div>
-              <div className="rounded-2xl border border-teal-400/35 bg-teal-500/12 p-3">
+              <div className="rounded-2xl border border-teal-400/35 bg-teal-500/12 p-2.5 sm:p-3">
                 <p className="text-[10.5px] font-semibold text-teal-300">Disponible réel</p>
-                <p className="mt-1 text-[18px] font-bold text-white">{trueAvailable} €</p>
+                <p className="mt-1 whitespace-nowrap text-[16px] font-bold text-white sm:text-[18px]">
+                  {trueAvailable}{"\u00A0"}€
+                </p>
               </div>
             </div>
 
@@ -158,10 +159,12 @@ export function LandingBentoShowcase() {
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                 <span>
                   {billPaid
-                    ? "Assurance 150 € payée : zéro stress, tout était provisionné."
+                    ? "Assurance 150\u00A0€ payée : zéro stress, tout était provisionné."
                     : "3 factures fixes attendues avant la fin du mois."}
                 </span>
-                <span className="font-semibold text-teal-300">Stable à 751 €</span>
+                <span className="whitespace-nowrap font-semibold text-teal-300">
+                  Stable à 751{"\u00A0"}€
+                </span>
               </div>
             </div>
           </div>
@@ -170,7 +173,7 @@ export function LandingBentoShowcase() {
         {/* CARTE 2 (5 cols) : Lissage annuel & Rapatriement 1 clic */}
         <article
           onMouseMove={handleSpotlightMove}
-          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5"
+          className="ankora-bento-card flex flex-col justify-between p-5 sm:p-6 lg:col-span-5"
         >
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-300">
@@ -193,17 +196,17 @@ export function LandingBentoShowcase() {
                 <p className="text-[11px] text-slate-400">
                   {repatriated
                     ? "Provision rapatriée sur Compte Principal"
-                    : "540 € / 540 € prêts · Échéance dans 21 jours"}
+                    : "540\u00A0€ / 540\u00A0€ prêts · Échéance dans 21 jours"}
                 </p>
               </div>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
                   repatriated
                     ? "bg-emerald-500/20 text-emerald-300"
                     : "bg-amber-400/20 text-amber-300"
                 }`}
               >
-                {repatriated ? "Prêt ✓" : "540 €"}
+                {repatriated ? "Prêt ✓" : "540\u00A0€"}
               </span>
             </div>
 
@@ -230,7 +233,7 @@ export function LandingBentoShowcase() {
                 </>
               ) : (
                 <>
-                  <ArrowDownLeft className="h-3.5 w-3.5" /> Tester le rapatriement 1 clic (540 €)
+                  <ArrowDownLeft className="h-3.5 w-3.5" /> Tester le rapatriement 1 clic (540{"\u00A0"}€)
                 </>
               )}
             </button>
@@ -240,7 +243,7 @@ export function LandingBentoShowcase() {
         {/* CARTE 3 (6 cols) : Projection 12 mois interactive, Santé 50/30/20 & Épargne intelligente */}
         <article
           onMouseMove={handleSpotlightMove}
-          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6"
+          className="ankora-bento-card flex flex-col justify-between p-5 sm:p-6 lg:col-span-6"
         >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,7 +267,9 @@ export function LandingBentoShowcase() {
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] tabular-nums">
               <span className="font-semibold text-white">
                 {activeMonth.full} ·{" "}
-                <span className="text-teal-300">{activeMonth.free} € libres</span>
+                <span className="whitespace-nowrap text-teal-300">
+                  {activeMonth.free}{"\u00A0"}€ libres
+                </span>
               </span>
               {activeMonth.alert ? (
                 <span className="rounded-full border border-amber-400/35 bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
@@ -330,7 +335,7 @@ export function LandingBentoShowcase() {
         {/* CARTE 4 (6 cols) : Import CSV intelligent, Cartes bancaires & Modularité */}
         <article
           onMouseMove={handleSpotlightMove}
-          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-6"
+          className="ankora-bento-card flex flex-col justify-between p-5 sm:p-6 lg:col-span-6"
         >
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,7 +403,7 @@ export function LandingBentoShowcase() {
         {/* CARTE 5 (5 cols) : Vélocité du mois & Enveloppes souples */}
         <article
           onMouseMove={handleSpotlightMove}
-          className="ankora-bento-card flex flex-col justify-between p-6 lg:col-span-5"
+          className="ankora-bento-card flex flex-col justify-between p-5 sm:p-6 lg:col-span-5"
         >
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/10 px-3 py-1 text-[11px] font-semibold text-sky-300">
@@ -502,7 +507,7 @@ export function LandingBentoShowcase() {
               <div className="mt-3 space-y-2 text-[11.5px]">
                 <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-3 py-1.5">
                   <span className="text-slate-300">Phase 1 · En cours</span>
-                  <strong className="tabular-nums text-white">120 €/mois</strong>
+                  <strong className="whitespace-nowrap tabular-nums text-white">120{"\u00A0"}€/mois</strong>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-1.5">
                   <span className="text-amber-200">Rappel révision</span>

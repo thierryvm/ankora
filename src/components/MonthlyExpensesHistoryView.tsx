@@ -87,6 +87,7 @@ export function MonthlyExpensesHistoryView({
   const [scope, setScope] = useState<"daily_only" | "bank_journal">("daily_only");
   const [selectedAccountId, setSelectedAccountId] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -157,14 +158,18 @@ export function MonthlyExpensesHistoryView({
     return months;
   }, [dailyExpensesOnly, selectedYm]);
 
+  // Échelle proportionnelle aux dépenses réelles des 6 mois affichés (évite d'écraser un mois en cours)
   const maxBarExpense = useMemo(
-    () => Math.max(100, summary.recommendedTransferToDaily, ...sixMonthSeries.map((m) => m.expenses)),
-    [sixMonthSeries, summary.recommendedTransferToDaily]
+    () => Math.max(10, ...sixMonthSeries.map((m) => m.expenses)),
+    [sixMonthSeries]
   );
 
   // Bilan des dépenses de vie courante du mois face au Reste à vivre
+  // Pour le mois en cours, compare à période égale (du 1er au même jour du mois précédent)
   const monthStats = useMemo(() => {
     const prevYm = shiftYearMonth(selectedYm, -1);
+    const isCurrentPartialMonth = !showAllMonths && selectedYm === currentYm;
+    const todayDay = new Date().getDate();
     let spent = 0;
     let count = 0;
     let prevSpent = 0;
@@ -175,7 +180,14 @@ export function MonthlyExpensesHistoryView({
         count += 1;
       }
       if (!showAllMonths && tx.occurred_on.startsWith(prevYm)) {
-        prevSpent = round2(prevSpent + tx.amount);
+        if (isCurrentPartialMonth) {
+          const txDay = Number(tx.occurred_on.slice(8, 10)) || 31;
+          if (txDay <= todayDay) {
+            prevSpent = round2(prevSpent + tx.amount);
+          }
+        } else {
+          prevSpent = round2(prevSpent + tx.amount);
+        }
       }
     }
 
@@ -185,8 +197,19 @@ export function MonthlyExpensesHistoryView({
     const deltaPct =
       prevSpent > 0 ? Math.round(((spent - prevSpent) / prevSpent) * 100) : null;
 
-    return { spent, count, livingBudget, remainingBudget, usedPct, prevSpent, deltaPct };
-  }, [dailyExpensesOnly, selectedYm, showAllMonths, summary.recommendedTransferToDaily]);
+    return {
+      spent,
+      count,
+      livingBudget,
+      remainingBudget,
+      usedPct,
+      prevSpent,
+      deltaPct,
+      prevShortLabel: formatMonthShort(prevYm),
+      isCurrentPartialMonth,
+      todayDay,
+    };
+  }, [dailyExpensesOnly, selectedYm, currentYm, showAllMonths, summary.recommendedTransferToDaily]);
 
   // Répartition par catégorie des dépenses courantes de la période
   const categoryBreakdown = useMemo(() => {
@@ -360,7 +383,9 @@ export function MonthlyExpensesHistoryView({
                 ) : (
                   <TrendingUp className="h-3 w-3" />
                 )}
-                {monthStats.deltaPct > 0 ? `+${monthStats.deltaPct}%` : `${monthStats.deltaPct}%`} vs préc.
+                {monthStats.deltaPct > 0 ? `+${monthStats.deltaPct}%` : `${monthStats.deltaPct}%`} vs{" "}
+                {monthStats.prevShortLabel}
+                {monthStats.isCurrentPartialMonth ? ` (au j.${monthStats.todayDay})` : ""}
               </p>
             ) : (
               <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
@@ -431,7 +456,7 @@ export function MonthlyExpensesHistoryView({
               <CalendarDays className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
               Dépenses de vie courante (6 mois jusqu&apos;au mois affiché)
             </span>
-            <span>Touchez un mois</span>
+            <span>Touche un mois</span>
           </div>
 
           {availableDataMonths.length > 1 && (
@@ -463,7 +488,7 @@ export function MonthlyExpensesHistoryView({
             {sixMonthSeries.map((m) => {
               const isSelected = !showAllMonths && m.ym === selectedYm;
               const pct =
-                m.expenses > 0 ? Math.max(12, Math.round((m.expenses / maxBarExpense) * 100)) : 6;
+                m.expenses > 0 ? Math.max(4, Math.round((m.expenses / maxBarExpense) * 100)) : 2;
               return (
                 <button
                   key={m.ym}
@@ -474,8 +499,8 @@ export function MonthlyExpensesHistoryView({
                   }}
                   className="group flex flex-col items-center gap-1.5"
                 >
-                  <span className="text-[10px] font-medium tabular-nums text-[var(--text-muted)] group-hover:text-[var(--text-primary)]">
-                    {m.expenses > 0 ? `${Math.round(m.expenses)} €` : "0 €"}
+                  <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[var(--text-muted)] group-hover:text-[var(--text-primary)]">
+                    {m.expenses > 0 ? `${Math.round(m.expenses)}\u00A0€` : "0\u00A0€"}
                   </span>
                   <div className="flex h-20 w-full items-end justify-center">
                     <div
@@ -500,34 +525,69 @@ export function MonthlyExpensesHistoryView({
               );
             })}
           </div>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[var(--brand)]" /> Mois sélectionné
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[var(--border-strong)]" /> Mois précédents
+              </span>
+            </div>
+            <span className="tabular-nums">Échelle max : {formatEur(maxBarExpense)}</span>
+          </div>
         </div>
       </section>
 
       {/* 2. Répartition des dépenses courantes par catégorie */}
-      {categoryBreakdown.entries.length > 0 && (
+      {categoryBreakdown.entries.length > 0 && (() => {
+        const hasMore = categoryBreakdown.entries.length > 6;
+        const visibleEntries = showAllCategories
+          ? categoryBreakdown.entries
+          : categoryBreakdown.entries.slice(0, 6);
+        const visibleTotal = round2(visibleEntries.reduce((s, [, amt]) => s + amt, 0));
+        const visibleSharePct =
+          categoryBreakdown.total > 0
+            ? Math.min(100, Math.round((visibleTotal / categoryBreakdown.total) * 100))
+            : 100;
+        return (
         <section className="apple-card p-5">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <h3 className="text-[14.5px] font-semibold">
-                Postes de dépenses · {showAllMonths ? "Tout" : formatMonthLong(selectedYm)}
+                {hasMore && !showAllCategories ? "Top 6 postes de dépenses" : "Postes de dépenses"} ·{" "}
+                {showAllMonths ? "Tout" : formatMonthLong(selectedYm)}
               </h3>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Touchez un poste pour filtrer les achats ci-dessous
+                {hasMore && !showAllCategories
+                  ? `Représente ${visibleSharePct} % du total (${categoryBreakdown.entries.length} postes au total) · touche un poste pour filtrer`
+                  : "Touche un poste pour filtrer les achats ci-dessous"}
               </p>
             </div>
-            {selectedCategory && (
-              <button
-                type="button"
-                onClick={() => setSelectedCategory(null)}
-                className="text-[11.5px] font-semibold text-[var(--brand-strong)]"
-              >
-                Tout afficher
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-2">
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCategories((v) => !v)}
+                  className="text-[11.5px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  {showAllCategories ? "Top 6" : `Voir les ${categoryBreakdown.entries.length}`}
+                </button>
+              )}
+              {selectedCategory && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(null)}
+                  className="text-[11.5px] font-semibold text-[var(--brand-strong)]"
+                >
+                  Tout afficher
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2.5">
-            {categoryBreakdown.entries.slice(0, 6).map(([catName, amount]) => {
+            {visibleEntries.map(([catName, amount]) => {
               const meta = getCategoryMeta(catName);
               const pct =
                 categoryBreakdown.total > 0
@@ -570,7 +630,8 @@ export function MonthlyExpensesHistoryView({
             })}
           </div>
         </section>
-      )}
+        );
+      })()}
 
       {/* 3. Journal des dépenses du mois */}
       <section className="apple-card p-5">
@@ -692,7 +753,7 @@ export function MonthlyExpensesHistoryView({
               {showAllMonths ? "cette recherche" : formatMonthLong(selectedYm)}
             </p>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-              Vos factures fixes restent dans l&apos;onglet Factures et vos mensualités SPF dans SPF &amp; Impôts.
+              Tes factures fixes restent dans l&apos;onglet Factures et tes mensualités SPF dans SPF &amp; Impôts.
             </p>
           </div>
         ) : (

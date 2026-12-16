@@ -39,6 +39,7 @@ import { BottomSheet } from "./BottomSheet";
 import { AvatarCropModal } from "./AvatarCropModal";
 import { PasskeySetupCard } from "./PasskeySetupCard";
 import { TwoFactorSetupCard } from "./TwoFactorSetupCard";
+import { clearAnkoraLocalStorage } from "./CookieResetControls";
 import { UserAvatar } from "./UserAvatar";
 import { FeedbackKindIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
@@ -47,12 +48,14 @@ import { formatIbanLive, validateCardLast4Input, validateIbanInput } from "@/lib
 import { BankLogo } from "./BankLogos";
 import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
 import {
+  computeAnnualProjection,
   computeMonthlySummary,
   computeRecommendedSavings,
   DEFAULT_LIVING_FLOOR,
   formatEur,
   getLocalIsoDate,
   round2,
+  SMART_SAVINGS_RATIO,
 } from "@/lib/budget";
 import type {
   AccountRole,
@@ -212,6 +215,10 @@ export function ProfileSheet({
   // Profil
   const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
   const [email, setEmail] = useState(data.user?.email ?? "thierry@ankora.be");
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   // Ajout / Édition rapide de compte depuis le profil
   const [editingAccId, setEditingAccId] = useState<string | null>(null);
@@ -283,16 +290,35 @@ export function ProfileSheet({
   // Simulation en direct de l'objectif d'épargne
   const savingsPreview = useMemo(() => {
     const maxSafe = Math.max(0, summary.availableAfterCommitted);
+    const previewSettings = {
+      ...data.settings,
+      savings_target_mode: savingsMode,
+      savings_target_amount: savingsAmount,
+      savings_target_percent: savingsPercent,
+      living_floor_amount: livingFloor,
+    };
     const effective = computeRecommendedSavings(
-      {
-        savings_target_mode: savingsMode,
-        savings_target_amount: savingsAmount,
-        savings_target_percent: savingsPercent,
-        living_floor_amount: livingFloor,
-      },
+      previewSettings,
       summary.monthlyIncome,
       summary.availableAfterCommitted,
       summary.proactiveBufferAmount
+    );
+    const rawSmart20 = round2(Math.max(0, summary.availableAfterCommitted) * SMART_SAVINGS_RATIO);
+    const rawSmartUncapped = Math.max(
+      0,
+      Math.floor((rawSmart20 + Math.max(0, summary.proactiveBufferAmount)) / 5) * 5
+    );
+    const cappedByFloor =
+      savingsMode === "smart" &&
+      summary.availableAfterCommitted > 0 &&
+      effective < rawSmartUncapped;
+    const annualProjMonths = computeAnnualProjection(
+      previewSettings,
+      data.recurringItems,
+      data.commitments
+    );
+    const annualProjection = round2(
+      annualProjMonths.reduce((s, m) => s + m.freeSavings, 0)
     );
     const planned =
       savingsMode === "smart"
@@ -306,12 +332,23 @@ export function ProfileSheet({
       maxSafe,
       planned,
       effective,
-      annualProjection: round2(effective * 12),
+      rawSmart20,
+      cappedByFloor,
+      annualProjection,
       livingLeft,
       rate,
       exceedsBudget: savingsMode !== "smart" && planned > maxSafe,
     };
-  }, [summary, savingsMode, savingsAmount, savingsPercent, livingFloor]);
+  }, [
+    summary,
+    data.settings,
+    data.recurringItems,
+    data.commitments,
+    savingsMode,
+    savingsAmount,
+    savingsPercent,
+    livingFloor,
+  ]);
 
   const handleExportRgpdJson = () => {
     const safeExport = {
@@ -462,7 +499,7 @@ export function ProfileSheet({
         iban: cleanIban,
         card_last4: cleanLast4,
       });
-      flashSaved("Compte ajouté à votre profil");
+      flashSaved("Compte ajouté à ton profil");
     }
     setNewAccName("");
     setNewAccBank("");
@@ -540,7 +577,7 @@ export function ProfileSheet({
       flashSaved("Lien d'invitation Ankora copié !");
       window.setTimeout(() => setShareCopied(false), 2400);
     } catch {
-      flashSaved("Partagez ce lien : https://ankora.be/bienvenue");
+      flashSaved("Partage ce lien : https://ankora.be/bienvenue");
     }
   };
 
@@ -583,8 +620,8 @@ export function ProfileSheet({
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
-              aria-label="Choisir ou modifier votre photo de profil"
-              title="Modifier votre photo de profil (JPEG, PNG, WebP, HEIC iPhone)"
+              aria-label="Choisir ou modifier ta photo de profil"
+              title="Modifier ta photo de profil (JPEG, PNG, WebP, HEIC iPhone)"
               className="group relative rounded-full transition active:scale-95"
             >
               <UserAvatar
@@ -733,6 +770,21 @@ export function ProfileSheet({
               </div>
             </div>
 
+            {/* Formule actuelle transparente */}
+            <div className="apple-card flex flex-wrap items-center justify-between gap-2 border-[var(--brand)]/25 px-4 py-3">
+              <div>
+                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  Formule actuelle : Accès gratuit (lancement)
+                </p>
+                <p className="text-[11.5px] text-[var(--text-secondary)]">
+                  Toutes les fonctions budgétaires incluses · 0 pub · 0 revente de données
+                </p>
+              </div>
+              <span className="rounded-full border border-[var(--green)]/35 bg-[var(--green-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--green)]">
+                0{"\u00A0"}€ / mois
+              </span>
+            </div>
+
             {/* Apparence + Modules personnalisables */}
             <div className="apple-card flex items-center justify-between px-4 py-3.5">
               <div>
@@ -773,7 +825,7 @@ export function ProfileSheet({
                     { key: "lissage", label: "Lissage des factures annuelles" },
                     { key: "commitments", label: "Engagements modulables (SPF)" },
                     { key: "taxes", label: "Espace Impôts (Tax-on-web)" },
-                    { key: "csvImport", label: "Import de relevés CSV" },
+                    { key: "csvImport", label: "Import de relevés CSV / PDF" },
                   ] as const
                 ).map((m) => (
                   <div key={m.key} className="flex items-center justify-between gap-2">
@@ -808,8 +860,8 @@ export function ProfileSheet({
                 <div>
                   <p className="text-[14px] font-semibold">Partager Ankora avec un ami</p>
                   <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                    Votre proche arrive sur la page de découverte pour créer son propre espace
-                    vierge et privé. Aucune de vos données n&apos;est jamais partagée.
+                    Ton proche arrive sur la page de découverte pour créer son propre espace
+                    vierge et privé. Aucune de tes données n&apos;est jamais partagée.
                   </p>
                 </div>
               </div>
@@ -879,52 +931,6 @@ export function ProfileSheet({
               </p>
             </div>
 
-            {/* Raccourci / Widget écran verrouillé (Saisie Express 3 s) */}
-            <div className="apple-card space-y-2.5 p-4">
-              <div className="flex items-start justify-between gap-2.5">
-                <div>
-                  <p className="text-[14px] font-semibold">
-                    Widget écran verrouillé · Saisie Express (3 s)
-                  </p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                    Ouvre directement le pavé express sans charger tout le tableau de bord. Sur
-                    iPhone, crée un Raccourci Apple vers{" "}
-                    <code className="font-mono text-[11px] text-[var(--brand-strong)]">
-                      ankora.be/express
-                    </code>{" "}
-                    et épingle-le sur ton écran verrouillé ou d&apos;accueil.
-                  </p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <a
-                  href="/express"
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-3 py-2 text-[12.5px] font-semibold text-[var(--brand-strong)] transition active:scale-[0.98]"
-                >
-                  Ouvrir Saisie Express
-                </a>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const url =
-                      typeof window !== "undefined" && window.location.hostname === "localhost"
-                        ? `${window.location.origin}/express`
-                        : "https://ankora.be/express";
-                    try {
-                      await navigator.clipboard.writeText(url);
-                      flashSaved("Lien widget /express copié !");
-                    } catch {
-                      flashSaved("Lien : https://ankora.be/express");
-                    }
-                  }}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[12.5px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.98]"
-                >
-                  <Copy className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
-                  Copier /express
-                </button>
-              </div>
-            </div>
-
             {/* Clause de vérification & signalement d'anomalie */}
             <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
               <p className="font-semibold text-[var(--text-primary)]">
@@ -932,9 +938,9 @@ export function ProfileSheet({
               </p>
               <p className="mt-1">
                 Ankora fait son maximum pour afficher des calculs fiables à partir des données que
-                vous encodez, mais aucun outil informatique n&apos;est à l&apos;abri d&apos;une
+                tu saisis, mais aucun outil informatique n&apos;est à l&apos;abri d&apos;une
                 erreur. Ces chiffres restent purement indicatifs (aucun conseil financier ni fiscal)
-                : vérifiez toujours vos soldes bancaires et documents officiels.
+                : vérifie toujours tes soldes bancaires et documents officiels.
               </p>
               <button
                 type="button"
@@ -1216,10 +1222,18 @@ export function ProfileSheet({
                       </strong>
                     </div>
                     <p className="mt-1 text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                      Ankora recommande 20 % de votre disponible après charges (
-                      {formatEur(summary.availableAfterCommitted)}) et anticipe les mois plus
-                      chargés, sans jamais toucher à votre plancher de vie courante.
+                      Règle de base : 20 % du disponible après charges (
+                      {formatEur(summary.availableAfterCommitted)}, soit{" "}
+                      {formatEur(savingsPreview.rawSmart20)}), en protégeant toujours ton plancher
+                      de vie courante.
                     </p>
+                    {savingsPreview.cappedByFloor && (
+                      <p className="mt-1.5 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--gold)]">
+                        Plafonné à {formatEur(savingsPreview.effective)} ce mois-ci pour préserver
+                        ton plancher de {formatEur(livingFloor)} (au lieu de{" "}
+                        {formatEur(savingsPreview.rawSmart20)}).
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">
@@ -1330,15 +1344,15 @@ export function ProfileSheet({
                 </div>
               )}
 
-              {/* Impact en direct sur l'année et sur Revolut */}
+              {/* Impact en direct sur l'année (aligné avec la projection 12 mois) */}
               <div className="grid grid-cols-2 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3 text-[12px] tabular-nums">
                 <div>
-                  <p className="text-[var(--text-secondary)]">Épargne sur 1 an</p>
+                  <p className="text-[var(--text-secondary)]">Épargne sur 12 mois</p>
                   <p className="mt-0.5 text-[15px] font-bold text-[var(--green)]">
                     +{formatEur(savingsPreview.annualProjection)}
                   </p>
                   <p className="text-[10px] text-[var(--text-muted)]">
-                    Soit {savingsPreview.rate} % de vos rentrées
+                    Calculée mois par mois ({savingsPreview.rate} % ce mois)
                   </p>
                 </div>
                 <div className="border-l border-[var(--border-subtle)] pl-3">
@@ -1350,8 +1364,10 @@ export function ProfileSheet({
                   </p>
                   <p className="text-[10px] text-[var(--text-muted)]">
                     {savingsPreview.exceedsBudget
-                      ? "Plafonné à votre disponible"
-                      : "Équilibre sain"}
+                      ? "Plafonné à ton disponible"
+                      : savingsPreview.cappedByFloor
+                        ? "Plancher protégé"
+                        : "Équilibre sain"}
                   </p>
                 </div>
               </div>
@@ -1368,10 +1384,10 @@ export function ProfileSheet({
                       ? "Synchronisé · Espace chiffré UE"
                       : "Session temporaire"}
                   </p>
-                  <p className="mt-0.5">
-                    Vos comptes, factures et opérations sont sauvegardés automatiquement dans votre
-                    espace privé en Union européenne.
-                  </p>
+                    <p className="mt-0.5">
+                      Tes comptes, factures et opérations sont sauvegardés automatiquement dans ton
+                      espace privé en Union européenne.
+                    </p>
                 </div>
               </div>
             </div>
@@ -1425,7 +1441,7 @@ export function ProfileSheet({
                     Vérification en 2 étapes ({authPending2fa.email})
                   </div>
                   <label htmlFor="ankora-profile-2fa-code" className="block text-[12px] text-[var(--text-secondary)]">
-                    Saisissez le code à 6 chiffres de votre application d&apos;authentification ou un code de secours :
+                    Saisis le code à 6 chiffres de ton application d&apos;authentification ou un code de secours :
                   </label>
                   <input
                     id="ankora-profile-2fa-code"
@@ -1490,7 +1506,7 @@ export function ProfileSheet({
                   {authMode === "register" && (
                     <input
                       type="text"
-                      placeholder="Votre prénom"
+                      placeholder="Ton prénom"
                       value={authName}
                       onChange={(e) => setAuthName(e.target.value)}
                       required
@@ -1605,6 +1621,107 @@ export function ProfileSheet({
             >
               <LogOut className="h-4 w-4" /> Fermer la session active
             </button>
+
+            {/* Droit à l'effacement RGPD (Article 17) : suppression définitive du compte et de toutes les données */}
+            <div className="rounded-[18px] border border-[var(--red)]/30 bg-[var(--red-soft)]/45 p-4">
+              <p className="text-[13px] font-bold text-[var(--red)]">
+                Zone de danger · Effacement RGPD
+              </p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--text-secondary)]">
+                Supprime définitivement ton compte, tes comptes bancaires, factures, opérations,
+                passkeys et sessions. Pense à exporter ton JSON avant.
+              </p>
+
+              {!showDeleteAccount ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeleteAccount(true);
+                    setDeleteConfirmText("");
+                    setDeleteAccountError(null);
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--red)]/40 bg-[var(--bg-card)] px-3.5 py-2 text-[12px] font-semibold text-[var(--red)] transition hover:bg-[var(--red)] hover:text-white active:scale-95"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer définitivement mon compte et mes données
+                </button>
+              ) : (
+                <div className="mt-3 space-y-2.5 rounded-[14px] border border-[var(--red)]/35 bg-[var(--bg-card)] p-3">
+                  <label
+                    htmlFor="ankora-delete-account-confirm"
+                    className="block text-[11.5px] font-semibold text-[var(--text-primary)]"
+                  >
+                    Tape <span className="font-mono text-[var(--red)]">SUPPRIMER</span> pour
+                    confirmer l&apos;effacement irréversible :
+                  </label>
+                  <input
+                    id="ankora-delete-account-confirm"
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="SUPPRIMER"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    className="apple-input w-full px-3 py-2 font-mono text-[13px] font-semibold uppercase"
+                  />
+                  {deleteAccountError && (
+                    <p role="alert" className="text-[11.5px] font-medium text-[var(--red)]">
+                      {deleteAccountError}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={
+                        deletingAccount || deleteConfirmText.trim().toUpperCase() !== "SUPPRIMER"
+                      }
+                      onClick={async () => {
+                        setDeletingAccount(true);
+                        setDeleteAccountError(null);
+                        try {
+                          const res = await fetch("/api/auth", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "delete_account",
+                              confirm_text: deleteConfirmText.trim(),
+                            }),
+                          });
+                          const json = await res.json().catch(() => ({}));
+                          if (!res.ok) {
+                            setDeleteAccountError(
+                              json.error || "Impossible de supprimer le compte pour le moment."
+                            );
+                            return;
+                          }
+                          await clearAnkoraLocalStorage();
+                          window.location.href = "/bienvenue";
+                        } catch {
+                          setDeleteAccountError("Erreur réseau. Vérifie ta connexion.");
+                        } finally {
+                          setDeletingAccount(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[var(--red)] px-4 py-2 text-[12px] font-semibold text-white transition active:scale-95 disabled:opacity-45"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {deletingAccount ? "Suppression..." : "Confirmer la suppression définitive"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDeleteAccount(false);
+                        setDeleteConfirmText("");
+                        setDeleteAccountError(null);
+                      }}
+                      className="rounded-full border border-[var(--border-subtle)] px-3.5 py-2 text-[12px] font-semibold text-[var(--text-secondary)]"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1683,7 +1800,7 @@ export function ProfileSheet({
                   rows={3}
                   value={fbDesc}
                   onChange={(e) => setFbDesc(e.target.value)}
-                  placeholder="Décrivez ce que vous avez vu ou ce que vous aimeriez améliorer..."
+                  placeholder="Décris ce que tu as vu ou ce que tu aimerais améliorer..."
                   className="apple-input w-full resize-none px-3.5 py-2.5 text-[13px]"
                 />
               </div>
@@ -1714,8 +1831,8 @@ export function ProfileSheet({
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)]">
                     {data.user?.is_admin
-                      ? "Visible uniquement par votre compte administrateur · copie 1 clic pour l'IA"
-                      : "Vos messages restent privés entre vous et l'administrateur Ankora"}
+                      ? "Visible uniquement par ton compte administrateur · copie 1 clic pour l'IA"
+                      : "Tes messages restent privés entre toi et l'administrateur Ankora"}
                   </p>
                 </div>
                 {data.user?.is_admin && (data.feedbackItems ?? []).length > 0 && (
@@ -1853,7 +1970,7 @@ export function ProfileSheet({
                               onChange={(e) =>
                                 setReplyDraftById((prev) => ({ ...prev, [fb.id]: e.target.value }))
                               }
-                              placeholder="Votre réponse à l'utilisateur..."
+                              placeholder="Ta réponse à l'utilisateur..."
                               className="apple-input flex-1 px-3 py-1.5 text-[12px]"
                             />
                             <button

@@ -58,8 +58,8 @@ function isSecureRequest(request: Request): boolean {
 const StrongPasswordSchema = z
   .string()
   .min(8, "8 caractères minimum")
-  .regex(/[A-Z]/, "Ajoutez au moins une lettre majuscule")
-  .regex(/[0-9]/, "Ajoutez au moins un chiffre");
+  .regex(/[A-Z]/, "Ajoute au moins une lettre majuscule")
+  .regex(/[0-9]/, "Ajoute au moins un chiffre");
 
 const RegisterSchema = z.object({
   action: z.literal("register"),
@@ -77,11 +77,18 @@ const LoginSchema = z.object({
 const Verify2faSchema = z.object({
   action: z.literal("verify_2fa"),
   challengeToken: z.string().min(10),
-  code: z.string().min(6, "Saisissez votre code à 6 chiffres ou code de secours").max(32),
+  code: z.string().min(6, "Saisis ton code à 6 chiffres ou code de secours").max(32),
 });
 
 const LogoutSchema = z.object({
   action: z.literal("logout"),
+});
+
+const DeleteAccountSchema = z.object({
+  action: z.literal("delete_account"),
+  confirm_text: z.string().trim().refine((v) => v.toUpperCase() === "SUPPRIMER", {
+    message: "Tape SUPPRIMER pour confirmer l'effacement définitif.",
+  }),
 });
 
 const SAFE_AVATAR_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -95,7 +102,7 @@ const UpdateProfileSchema = z.object({
     .max(260_000, "Image trop volumineuse après compression.")
     .refine(
       (v) => v === "" || SAFE_AVATAR_DATA_URL_RE.test(v),
-      "Format d'image non pris en charge (utilisez JPEG, PNG, WebP ou HEIC)."
+      "Format d'image non pris en charge (utilise JPEG, PNG, WebP ou HEIC)."
     )
     .nullable()
     .optional(),
@@ -173,7 +180,7 @@ export async function POST(request: Request) {
     if (raw.action === "register") {
       if (isRateLimited(request)) {
         return NextResponse.json(
-          { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+          { error: "Trop de tentatives. Réessaie dans quelques minutes." },
           { status: 429 }
         );
       }
@@ -193,7 +200,7 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               error:
-                "Impossible de finaliser l'inscription avec cette adresse. Si vous avez déjà un compte, connectez-vous.",
+                "Impossible de finaliser l'inscription avec cette adresse. Si tu as déjà un compte, connecte-toi.",
             },
             { status: 400, headers: NO_STORE_HEADERS }
           );
@@ -240,7 +247,7 @@ export async function POST(request: Request) {
     if (raw.action === "login") {
       if (isRateLimited(request)) {
         return NextResponse.json(
-          { error: "Trop de tentatives de connexion. Réessayez dans quelques minutes." },
+          { error: "Trop de tentatives de connexion. Réessaie dans quelques minutes." },
           { status: 429 }
         );
       }
@@ -344,7 +351,7 @@ export async function POST(request: Request) {
     if (raw.action === "verify_2fa") {
       if (isRateLimited(request)) {
         return NextResponse.json(
-          { error: "Trop de tentatives. Réessayez dans quelques minutes." },
+          { error: "Trop de tentatives. Réessaie dans quelques minutes." },
           { status: 429, headers: NO_STORE_HEADERS }
         );
       }
@@ -354,7 +361,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Votre session de vérification a expiré (5 min). Reconnectez-vous avec votre mot de passe.",
+              "Ta session de vérification a expiré (5 min). Reconnecte-toi avec ton mot de passe.",
           },
           { status: 401, headers: NO_STORE_HEADERS }
         );
@@ -365,7 +372,7 @@ export async function POST(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Nombre maximal d'essais atteint pour ce défi. Reconnectez-vous avec votre mot de passe.",
+              "Nombre maximal d'essais atteint pour ce défi. Reconnecte-toi avec ton mot de passe.",
           },
           { status: 429, headers: NO_STORE_HEADERS }
         );
@@ -416,7 +423,7 @@ export async function POST(request: Request) {
           return NextResponse.json(
             {
               error:
-                "Code invalide ou déjà utilisé. Saisissez le code à 6 chiffres actuel de votre application ou un code de secours.",
+                "Code invalide ou déjà utilisé. Saisis le code à 6 chiffres actuel de ton application ou un code de secours.",
             },
             { status: 401, headers: NO_STORE_HEADERS }
           );
@@ -552,6 +559,58 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true }, { headers: NO_STORE_HEADERS });
     }
 
+    if (raw.action === "delete_account") {
+      DeleteAccountSchema.parse(raw);
+      if (await isDatabaseReady()) {
+        const currentUser = await getAuthenticatedUser();
+        if (!currentUser) {
+          return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+        }
+        const pool = getPool();
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("DELETE FROM user_sessions WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM user_passkeys WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM transactions WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM commitment_phases WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM commitments WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM recurring_items WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM accounts WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM category_budgets WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM savings_goals WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM user_feedback WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM app_settings WHERE user_id = $1", [currentUser.id]);
+          await client.query("DELETE FROM users WHERE id = $1", [currentUser.id]);
+          await client.query("COMMIT");
+        } catch (delErr) {
+          await client.query("ROLLBACK");
+          throw delErr;
+        } finally {
+          client.release();
+        }
+      } else {
+        const store = getMemoryStore();
+        store.user = null;
+        store.accounts = [];
+        store.recurringItems = [];
+        store.commitments = [];
+        store.transactions = [];
+        store.categoryBudgets = [];
+        store.savingsGoals = [];
+        store.feedbackItems = [];
+      }
+      const res = NextResponse.json({ ok: true, deleted: true }, { headers: NO_STORE_HEADERS });
+      res.cookies.set(SESSION_COOKIE_NAME, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isSecureRequest(request),
+        path: "/",
+        maxAge: 0,
+      });
+      return res;
+    }
+
     return NextResponse.json({ error: "Action inconnue" }, { status: 400 });
   } catch (err) {
     if (err instanceof z.ZodError) {
@@ -561,7 +620,7 @@ export async function POST(request: Request) {
       );
     }
     return NextResponse.json(
-      { error: "Erreur d'authentification. Veuillez réessayer." },
+      { error: "Erreur d'authentification. Réessaie dans un instant." },
       { status: 400, headers: NO_STORE_HEADERS }
     );
   }

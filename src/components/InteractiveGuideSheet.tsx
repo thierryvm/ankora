@@ -54,15 +54,15 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
     id: "flow",
     badge: "Étape 1 · Méthode 3 comptes",
-    title: "Votre vrai « Reste à vivre » en un coup d'œil",
+    title: "Ton vrai « Reste à vivre » en un coup d'œil",
     summary:
-      "Ankora sépare automatiquement l'argent réservé aux factures, l'argent mis de côté (provisions + épargne) et ce que vous pouvez dépenser librement au quotidien.",
+      "Ankora sépare automatiquement l'argent réservé aux factures, l'argent mis de côté (provisions + épargne) et ce que tu peux dépenser librement au quotidien.",
     highlights: [
-      "Compte Principal : reçoit vos rentrées et paie vos factures fixes.",
-      "Compte Épargne (double poche) : distingue vos provisions lissées de votre vraie épargne libre et de vos projets.",
-      "Épargne proactive intelligente : protège votre plancher de vie courante (ex. 600 €) et anticipe les mois plus chargés.",
+      "Compte Principal : reçoit tes rentrées et paie tes factures fixes.",
+      "Compte Épargne (double poche) : distingue tes provisions lissées de ta vraie épargne libre et de tes projets.",
+      "Épargne proactive intelligente : protège ton plancher de vie courante (ex. 600\u00A0€) et anticipe les mois plus chargés.",
     ],
-    tip: "Cliquez sur « Épargne intelligente · Régler » dans le Plan de virements pour choisir entre Intelligent, Fixe (€) ou %.",
+    tip: "Clique sur « Épargne intelligente · Régler » dans le Plan de virements pour choisir entre Intelligent, Fixe (€) ou %.",
     accent: "#14b8a6",
     targetTab: "overview",
     targetLabel: "Ouvrir l'Accueil",
@@ -72,13 +72,13 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     badge: "Étape 2 · Lissage & Rentrées",
     title: "Fini les mauvaises surprises des taxes annuelles",
     summary:
-      "Vos factures trimestrielles ou annuelles (eau, poubelles, taxe auto…) sont découpées en petites mensualités provisionnées chaque mois. Quand la facture tombe, l'argent attend déjà sur l'épargne.",
+      "Tes factures trimestrielles ou annuelles (eau, poubelles, taxe auto…) sont découpées en petites mensualités provisionnées chaque mois. Quand la facture tombe, l'argent attend déjà sur l'épargne.",
     highlights: [
-      "Rentrées multi-sources : cumulez salaire, mutuelle (Solidaris), Ethias, allocations…",
-      "Pointage en 1 tap : cochez chaque rentrée reçue et chaque facture payée ce mois-ci.",
-      "Alertes de rapatriement : Ankora vous prévient avant l'échéance pour ramener la somme vers le principal.",
+      "Rentrées multi-sources : cumule salaire, mutuelle (Solidaris), Ethias, allocations…",
+      "Pointage en 1 tap : coche chaque rentrée reçue et chaque facture payée ce mois-ci.",
+      "Alertes de rapatriement : Ankora te prévient avant l'échéance pour ramener la somme vers le principal.",
     ],
-    tip: "Utilisez −1 mois / +1 mois ou Annuler si vous cliquez trop vite : rien n'est jamais bloqué.",
+    tip: "Utilise −1 mois / +1 mois ou Annuler si tu cliques trop vite : rien n'est jamais bloqué.",
     accent: "#30d158",
     targetTab: "bills",
     targetLabel: "Voir Factures & Lissage",
@@ -88,13 +88,13 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     badge: "Étape 3 · Comptes, Projets & Dépenses",
     title: "Cartes bancaires, cagnottes et historique mensuel clair",
     summary:
-      "Comptes & Projets rassemble vos cartes (IBAN masqué AES-256) et vos projets d'épargne. L'onglet Dépenses par mois suit uniquement vos achats de vie courante, sans jamais les mélanger avec vos factures fixes.",
+      "Comptes & Projets rassemble tes cartes (IBAN masqué AES-256) et tes projets d'épargne. L'onglet Dépenses par mois suit uniquement tes achats de vie courante, sans jamais les mélanger avec tes factures fixes.",
     highlights: [
-      "Projets d'épargne : répartissez votre épargne libre en cagnottes (Fonds d'urgence, Vacances…) avec +50 € / +100 € en 1 tap.",
+      "Projets d'épargne : répartis ton épargne libre en cagnottes (Fonds d'urgence, Vacances…) avec +50\u00A0€ / +100\u00A0€ en 1 tap.",
       "Dépenses par mois : histogramme 6 mois, budget Reste à vivre restant, édition/suppression et bouton « Historique complet des opérations » si besoin.",
       "Import CSV ou PDF (Belfius, BNP, ING, CBC/KBC, Revolut, BoursoBank, Crédit Agricole…) avec détection anti-doublons automatique.",
     ],
-    tip: "Les enveloppes variables dans Analyse & Santé (Courses, Carburant, Restos & Sorties) se déduisent automatiquement dès que vous encodez une dépense avec +.",
+    tip: "Les enveloppes variables dans Analyse & Santé (Courses, Carburant, Restos & Sorties) se déduisent automatiquement dès que tu ajoutes une dépense avec +.",
     accent: "#0a84ff",
     targetTab: "accounts",
     targetLabel: "Gérer mes Comptes",
@@ -102,15 +102,15 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
     id: "commitments",
     badge: "Étape 4 · SPF & Impôts Belgique",
-    title: "Suivez vos plans d'apurement et préparez Tax-on-web",
+    title: "Suis tes plans d'apurement et prépare Tax-on-web",
     summary:
-      "Gérez les plans en plusieurs étapes (ex. 6 mensualités + solde final renégociable SPF Finances) et regroupez vos dépenses déductibles par cadre fiscal belge.",
+      "Gère les plans en plusieurs étapes (ex. 6 mensualités + solde final renégociable SPF Finances) et regroupe tes dépenses déductibles par cadre fiscal belge.",
     highlights: [
-      "Bouton Renégocier : recalcule instantanément vos futures mensualités si un accord change.",
+      "Bouton Renégocier : recalcule instantanément tes futures mensualités si un accord change.",
       "Cadres Tax-on-web à jour : pension alimentaire (70 % en 2025 · 60 % en 2026 · 50 % dès 2027), épargne-pension, titres-services, dons.",
-      "Export CSV & impression PDF prêts pour votre déclaration annuelle.",
+      "Export CSV & impression PDF prêts pour ta déclaration annuelle.",
     ],
-    tip: "Quand vous encodez une dépense avec +, dépliez « Options impôts » pour la classer en 2 secondes.",
+    tip: "Quand tu ajoutes une dépense avec +, déplie « Options impôts » pour la classer en 2 secondes.",
     accent: "#ffd60a",
     targetTab: "commitments",
     targetLabel: "Ouvrir SPF & Impôts",
@@ -120,13 +120,13 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     badge: "Étape 5 · Notifications, Sécurité & Support",
     title: "Alertes proactives, RGPD et espace Retours direct",
     summary:
-      "La cloche en haut à droite vous alerte avant chaque rapatriement ou facture importante. En cas de bug ou d'idée d'amélioration, écrivez directement depuis Profil → Retours.",
+      "La cloche en haut à droite t'alerte avant chaque rapatriement ou facture importante. En cas de bug ou d'idée d'amélioration, écris directement depuis Profil → Retours.",
     highlights: [
       "Cloche intelligente : rappels de rapatriement en 1 clic, factures imminentes et support Push iPhone (HTTPS).",
       "Confidentialité & Cookies : zéro traceur publicitaire, chiffrement AES-256-GCM des IBAN et export RGPD JSON.",
-      "Profil → Retours : signalez un bug, une incohérence d'interface ou proposez une idée en toute confidentialité.",
+      "Profil → Retours : signale un bug, une incohérence d'interface ou propose une idée en toute confidentialité.",
     ],
-    tip: "La clé d'accès (Face ID / Touch ID) et la double authentification (2FA) arrivent bientôt pour renforcer encore la sécurité de votre espace.",
+    tip: "Active ta clé d'accès Passkey (Face ID / empreinte / Windows Hello) et la double authentification (2FA) directement dans Profil → Sécurité.",
     accent: "#a855f7",
   },
 ];
@@ -135,28 +135,28 @@ const GUIDE_ARTICLES: GuideArticle[] = [
   {
     id: "create-account",
     category: "security",
-    question: "Comment créer un compte et valider son inscription ?",
+    question: "Comment créer un compte et accéder à mon espace ?",
     answer:
-      "Deux chemins très simples selon votre habitude : soit en 1 clic avec votre compte Google, Apple ou Microsoft (aucun mot de passe à retenir, compte vérifié instantanément), soit avec votre adresse e-mail et un mot de passe d'au moins 8 caractères.",
+      "Deux chemins très simples selon ton habitude : soit en 1 clic avec ton compte Google, soit avec ton adresse e-mail et un mot de passe d'au moins 8 caractères (avec 1 majuscule et 1 chiffre). L'accès est immédiat, sans e-mail de confirmation requis pour le moment.",
     steps: [
-      "Ouvrez votre profil (cercle avec vos initiales en haut à droite) → onglet Sécurité.",
-      "Choisissez votre méthode : compte Google/Microsoft/Apple ou E-mail + mot de passe.",
-      "En mode e-mail classique, cliquez sur le lien (ou entrez le code à 6 chiffres) reçu par e-mail pour confirmer votre adresse.",
-      "Votre espace privé est prêt : vos comptes, factures et opérations vous appartiennent exclusivement.",
+      "Ouvre la page de bienvenue ou ton profil (cercle avec tes initiales en haut à droite) → onglet Sécurité.",
+      "Choisis ta méthode : compte Google ou E-mail + mot de passe.",
+      "Accepte les mentions légales et la politique de confidentialité (RGPD) puis valide.",
+      "Ton espace privé est prêt immédiatement : tes comptes, factures et opérations t'appartiennent exclusivement.",
     ],
-    keywords: "inscription creer compte email gmail microsoft apple validation confirmation",
+    keywords: "inscription creer compte email gmail google validation confirmation",
   },
   {
     id: "passkey-explain",
     category: "security",
     question: "C'est quoi une Passkey, et comment faire sur un PC sans empreinte ni Face ID ?",
     answer:
-      "Une Passkey remplace le mot de passe classique par une clé cryptographique stockée dans votre appareil. Impossible à deviner ou à voler par phishing ! Et vous n'avez PAS besoin d'un lecteur d'empreinte sur votre ordinateur.",
+      "Une Passkey remplace le mot de passe classique par une clé cryptographique stockée dans ton appareil. Impossible à deviner ou à voler par phishing ! Et tu n'as PAS besoin d'un lecteur d'empreinte sur ton ordinateur.",
     steps: [
-      "Sur iPhone ou Android : votre téléphone vous demande simplement Face ID ou votre empreinte digitale.",
-      "Sur PC sans capteur biométrique (option 1 — la plus simple) : le PC affiche un QR code. Scannez-le avec l'appareil photo de votre téléphone et validez avec Face ID / empreinte sur votre téléphone.",
-      "Sur PC sans capteur (option 2) : utilisez simplement le code PIN Windows Hello qui sert déjà à déverrouiller votre PC.",
-      "Sur PC sans capteur (option 3) : votre gestionnaire de mots de passe (Dashlane, 1Password, iCloud, Google) enregistre et valide la Passkey automatiquement.",
+      "Sur iPhone ou Android : ton téléphone te demande simplement Face ID ou ton empreinte digitale.",
+      "Sur PC sans capteur biométrique (option 1 — la plus simple) : le PC affiche un QR code. Scanne-le avec l'appareil photo de ton téléphone et valide avec Face ID / empreinte sur ton téléphone.",
+      "Sur PC sans capteur (option 2) : utilise simplement le code PIN Windows Hello qui sert déjà à déverrouiller ton PC.",
+      "Sur PC sans capteur (option 3) : ton gestionnaire de mots de passe (Dashlane, 1Password, iCloud, Google) enregistre et valide la Passkey automatiquement.",
     ],
     keywords: "passkey empreinte face id ordinateur pc windows bluetooth qr code sans mot de passe",
   },
@@ -165,12 +165,12 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "security",
     question: "Quand et comment activer la double authentification (2FA) ?",
     answer:
-      "La double authentification (2FA) s'active uniquement APRÈS avoir créé votre compte, depuis Profil → Sécurité. Elle ajoute un code temporaire à 6 chiffres (changé toutes les 30 secondes) lors de la connexion sur un nouvel appareil.",
+      "La double authentification (2FA) s'active depuis Profil → Sécurité une fois ton compte créé. Elle ajoute un code temporaire à 6 chiffres (changé toutes les 30 secondes) lors de la connexion sur un nouvel appareil.",
     steps: [
-      "Créez et confirmez d'abord votre compte.",
-      "Allez dans Profil → Sécurité puis activez « Double authentification (2FA) ».",
-      "Scannez le QR code avec une application d'authentification (Apple Mots de passe, Google Authenticator ou Dashlane).",
-      "Conservez les codes de secours dans un endroit sûr au cas où vous changeriez de téléphone.",
+      "Crée d'abord ton compte.",
+      "Va dans Profil → Sécurité puis active « Double authentification (2FA) ».",
+      "Scanne le QR code avec une application d'authentification (Apple Mots de passe, Google Authenticator ou Dashlane).",
+      "Conserve les 8 codes de secours dans un endroit sûr au cas où tu changerais de téléphone.",
     ],
     keywords: "2fa double authentification code securite totp authenticator",
   },
@@ -179,11 +179,11 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "cards",
     question: "Est-ce dangereux d'enregistrer son numéro de compte (IBAN) sur sa carte ?",
     answer:
-      "Non pour un IBAN (BE.. .... .... ....), car un IBAN sert à recevoir des virements et ne permet pas à quelqu'un de débiter votre compte sans votre validation bancaire (itsme / Digipass). Dans Ankora, l'IBAN est chiffré en AES-256-GCM en base de données, masqué par défaut sur la carte et re-masqué automatiquement 15 secondes après clic sur l'œil.",
+      "Non pour un IBAN (BE.. .... .... ....), car un IBAN sert à recevoir des virements et ne permet pas à quelqu'un de débiter ton compte sans ta validation bancaire (itsme / Digipass). Dans Ankora, l'IBAN est chiffré en AES-256-GCM en base de données, masqué par défaut sur la carte et re-masqué automatiquement 15 secondes après clic sur l'œil.",
     steps: [
-      "Vous pouvez saisir votre IBAN dans Comptes → crayon sur la carte, ou dans Profil → Comptes.",
-      "Pour identifier une carte physique, indiquez uniquement les 4 derniers chiffres (ex. 4821).",
-      "Ne saisissez JAMAIS les 16 chiffres complets d'une carte Visa/Mastercard ni son code CVV.",
+      "Tu peux saisir ton IBAN dans Comptes → crayon sur la carte, ou dans Profil → Comptes.",
+      "Pour identifier une carte physique, indique uniquement les 4 derniers chiffres (ex. 4821).",
+      "Ne saisis JAMAIS les 16 chiffres complets d'une carte Visa/Mastercard ni son code CVV.",
     ],
     keywords: "iban numero compte securite dangereux carte visa mastercard cvv chiffrement oeil copier",
   },
@@ -192,12 +192,12 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "budget",
     question: "Comment ajouter plusieurs rentrées différentes (ex. Salaire + Solidaris + Ethias) ?",
     answer:
-      "Ankora gère autant de sources de revenus que nécessaire et additionne automatiquement leur total mensuel pour calculer votre reste à vivre et votre épargne.",
+      "Ankora gère autant de sources de revenus que nécessaire et additionne automatiquement leur total mensuel pour calculer ton reste à vivre et ton épargne.",
     steps: [
-      "Ouvrez l'onglet Factures → section « Rentrées mensuelles ».",
-      "Touchez « + Source » puis choisissez un raccourci belge (Salaire, Solidaris, Ethias, Allocations…) ou saisissez un nom libre.",
-      "Indiquez le montant, la fréquence (mensuel, trimestriel, annuel), le jour de versement et le compte de réception.",
-      "Cochez la pastille devant chaque rentrée dès qu'elle arrive sur votre compte bancaire.",
+      "Ouvre l'onglet Factures → section « Rentrées mensuelles ».",
+      "Touche « + Source » puis choisis un raccourci belge (Salaire, Solidaris, Ethias, Allocations…) ou saisis un nom libre.",
+      "Indique le montant, la fréquence (mensuel, trimestriel, annuel), le jour de versement et le compte de réception.",
+      "Coche la pastille devant chaque rentrée dès qu'elle arrive sur ton compte bancaire.",
     ],
     keywords: "rentree revenu salaire solidaris mutuelle ethias allocations plusieurs sources",
   },
@@ -206,15 +206,15 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "budget",
     question: "À quoi sert la « double poche » sur mon compte épargne ?",
     answer:
-      "Quand vous mettez de l'argent de côté sur votre compte épargne pour vos factures annuelles (provisions lissées), cet argent est déjà promis à l'eau, aux poubelles ou à la taxe auto. La double poche sépare visuellement cet argent réservé de votre vraie épargne disponible pour vos projets.",
+      "Quand tu mets de l'argent de côté sur ton compte épargne pour tes factures annuelles (provisions lissées), cet argent est déjà promis à l'eau, aux poubelles ou à la taxe auto. La double poche sépare visuellement cet argent réservé de ta vraie épargne disponible pour tes projets.",
     keywords: "double poche epargne provisions lissage libre reserve",
   },
   {
     id: "quick-expense",
     category: "cards",
-    question: "Comment encoder une dépense en 5 secondes avec les catégories intelligentes ?",
+    question: "Comment ajouter une dépense en 5 secondes avec les catégories intelligentes ?",
     answer:
-      "Touchez le bouton + au centre de la barre du bas. Tapez le montant (ou utilisez +10 €, +20 €, +50 €), touchez une enseigne belge/française/luxembourgeoise/allemande (Colruyt, Delhaize, Aldi, Lidl, DM, Intermarché…) : la catégorie est reconnue automatiquement et Ankora apprend vos habitudes si vous la modifiez ou créez la vôtre.",
+      "Touche le bouton + au centre de la barre du bas. Tape le montant (ou utilise +10\u00A0€, +20\u00A0€, +50\u00A0€), touche une enseigne belge/française/luxembourgeoise/allemande (Colruyt, Delhaize, Aldi, Lidl, DM, Intermarché…) : la catégorie est reconnue automatiquement et Ankora apprend tes habitudes si tu la modifies ou crées la tienne.",
     keywords: "depense operation rapide magasin colruyt categorie intelligente apprendre effacer",
   },
   {
@@ -222,7 +222,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "budget",
     question: "Comment fonctionne la barre de navigation mobile Liquid Glass ?",
     answer:
-      "Vous pouvez soit toucher directement un onglet, soit maintenir votre doigt sur la barre du bas et le faire glisser vers la gauche ou la droite : une loupe vitrée suit votre doigt et agrandit l'icône survolée, puis ouvre l'onglet quand vous relâchez.",
+      "Tu peux soit toucher directement un onglet, soit maintenir ton doigt sur la barre du bas et le faire glisser vers la gauche ou la droite : une loupe vitrée suit ton doigt et agrandit l'icône survolée, puis ouvre l'onglet quand tu relâches.",
     keywords: "menu dock mobile liquid glass loupe glisser navigation",
   },
   {
@@ -230,7 +230,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "taxes",
     question: "Comment gérer un plan d'apurement SPF Finances renégociable ?",
     answer:
-      "Dans l'onglet SPF & Impôts, chaque engagement peut combiner une phase de mensualités fixes (ex. 220 €/mois × 6 mois) et un solde final renégociable. Si vous obtenez un nouvel accord, touchez « Renégocier » pour ajuster la nouvelle mensualité et la durée sans perdre l'historique déjà payé.",
+      "Dans l'onglet SPF & Impôts, chaque engagement peut combiner une phase de mensualités fixes (ex. 220\u00A0€/mois × 6 mois) et un solde final renégociable. Si tu obtiens un nouvel accord, touche « Renégocier » pour ajuster la nouvelle mensualité et la durée sans perdre l'historique déjà payé.",
     keywords: "spf finances plan apurement credit renegocier mensualite impots tax-on-web",
   },
   {
@@ -238,11 +238,11 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "budget",
     question: "Comment fonctionnent les enveloppes mensuelles variables (Courses, Carburant, Restos) ?",
     answer:
-      "Les enveloppes mensuelles dans Accueil → Analyse & Santé sont 100 % automatiques. Dès que vous encodez une dépense avec le bouton +, Ankora reconnaît le magasin (Colruyt, Delhaize, TotalEnergies, Friterie…) et déduit instantanément le montant de l'enveloppe correspondante.",
+      "Les enveloppes mensuelles dans Accueil → Analyse & Santé sont 100 % automatiques. Dès que tu ajoutes une dépense avec le bouton +, Ankora reconnaît le magasin (Colruyt, Delhaize, TotalEnergies, Friterie…) et déduit instantanément le montant de l'enveloppe correspondante.",
     steps: [
-      "Ouvrez Accueil → Analyse & Santé → section « Enveloppes mensuelles variables ».",
-      "Ajustez les plafonds ou ajoutez une catégorie avec « + Enveloppe ».",
-      "Encodez vos achats quotidiens avec + : la barre de progression et le reste disponible se mettent à jour tout seuls, puis repartent à zéro le 1er du mois suivant.",
+      "Ouvre Accueil → Analyse & Santé → section « Enveloppes mensuelles variables ».",
+      "Ajuste les plafonds ou ajoute une catégorie avec « + Enveloppe ».",
+      "Ajoute tes achats quotidiens avec + : la barre de progression et le reste disponible se mettent à jour tout seuls, puis repartent à zéro le 1er du mois suivant.",
     ],
     keywords: "enveloppes mensuelles variables courses carburant restos sorties automatique plafond",
   },
@@ -251,11 +251,11 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "budget",
     question: "Comment fonctionne l'épargne libre intelligente et où régler mon objectif ?",
     answer:
-      "En mode Intelligent, Ankora calcule 20 % de ce qu'il reste après vos charges fixes, provisions et engagements, tout en protégeant votre plancher de reste à vivre (600 € par défaut) et en ajoutant un coussin proactif si un mois plus chargé arrive dans les 60 prochains jours.",
+      "En mode Intelligent, Ankora calcule 20 % de ce qu'il reste après tes charges fixes, provisions et engagements, tout en protégeant ton plancher de reste à vivre (600\u00A0€ par défaut) et en ajoutant un coussin proactif si un mois plus chargé arrive dans les 60 prochains jours.",
     steps: [
-      "Sur l'Accueil, cliquez directement sur « Épargne intelligente · Régler » dans le Plan de virements du mois (ou Profil → Épargne).",
-      "Choisissez votre mode : Intelligent (conseillé), Montant fixe (€) ou % des rentrées.",
-      "En mode Intelligent, réglez votre plancher minimum garanti sur Revolut.",
+      "Sur l'Accueil, clique directement sur « Épargne intelligente · Régler » dans le Plan de virements du mois (ou Profil → Épargne).",
+      "Choisis ton mode : Intelligent (conseillé), Montant fixe (€) ou % des rentrées.",
+      "En mode Intelligent, règle ton plancher minimum garanti pour la vie courante.",
     ],
     keywords: "epargne libre intelligente proactive coussin plancher pourcentage fixe objectif",
   },
@@ -264,11 +264,11 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "cards",
     question: "Où voir mes dépenses réalisées mois par mois (et pourquoi les factures n'y sont pas) ?",
     answer:
-      "Pour ne jamais mélanger vos achats quotidiens avec vos factures fixes ou mensualités SPF, l'onglet Comptes → Dépenses par mois affiche uniquement vos dépenses de vie courante face à votre budget Reste à vivre.",
+      "Pour ne jamais mélanger tes achats quotidiens avec tes factures fixes ou mensualités SPF, l'onglet Comptes → Dépenses par mois affiche uniquement tes dépenses de vie courante face à ton budget Reste à vivre.",
     steps: [
-      "Allez dans Comptes → sélecteur « Dépenses par mois » (ou cliquez sur « Dépenses par mois → » depuis l'Accueil).",
-      "Naviguez de mois en mois ou touchez une barre de l'histogramme sur 6 mois.",
-      "Modifiez (crayon), supprimez ou exportez en CSV. Pour voir aussi les factures, rentrées et virements internes, cliquez sur « Historique complet des opérations ».",
+      "Va dans Comptes → sélecteur « Dépenses par mois » (ou clique sur « Dépenses par mois → » depuis l'Accueil).",
+      "Navigue de mois en mois ou touche une barre de l'histogramme sur 6 mois.",
+      "Modifie (crayon), supprime ou exporte en CSV. Pour voir aussi les factures, rentrées et virements internes, clique sur « Historique complet des opérations ».",
     ],
     keywords: "depenses par mois historique complet operations modifier supprimer csv filtre",
   },
@@ -277,7 +277,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "cards",
     question: "À quoi servent les Projets d'épargne (Cagnottes) ?",
     answer:
-      "Dans Comptes → Comptes & Projets, les Projets d'épargne permettent de répartir votre épargne libre en objectifs concrets (Fonds d'urgence, Vacances, Voiture…) avec jauge de progression, date cible et boutons rapides +50 € / +100 € / −50 €.",
+      "Dans Comptes → Comptes & Projets, les Projets d'épargne permettent de répartir ton épargne libre en objectifs concrets (Fonds d'urgence, Vacances, Voiture…) avec jauge de progression, date cible et boutons rapides +50\u00A0€ / +100\u00A0€ / −50\u00A0€.",
     keywords: "projets epargne cagnottes objectifs fonds urgence vacances",
   },
   {
@@ -285,11 +285,11 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "security",
     question: "Comment activer les notifications iPhone et signaler un bug ou une idée ?",
     answer:
-      "Touchez la cloche en haut à droite pour voir vos rappels de rapatriements et activer les alertes push (actives sur écran verrouillé iPhone iOS 16.4+ dès que l'app est en HTTPS et ajoutée sur l'écran d'accueil). Pour signaler un bug, une incohérence d'interface ou proposer une amélioration, ouvrez Profil → Retours.",
+      "Touche la cloche en haut à droite pour voir tes rappels de rapatriements et activer les alertes push (actives sur écran verrouillé iPhone iOS 16.4+ dès que l'app est en HTTPS et ajoutée sur l'écran d'accueil). Pour signaler un bug, une incohérence d'interface ou proposer une amélioration, ouvre Profil → Retours.",
     steps: [
       "Cloche en haut à droite : rappels de rapatriement en 1 clic et alertes de réponses.",
-      "Profil → onglet Retours : choisissez Bug, Idée, Cohérence ou Question puis envoyez.",
-      "Vos messages restent strictement privés entre vous et l'administrateur Ankora.",
+      "Profil → onglet Retours : choisis Bug, Idée, Cohérence ou Question puis envoie.",
+      "Tes messages restent strictement privés entre toi et l'administrateur Ankora.",
     ],
     keywords: "notification cloche iphone veille push bug idee suggestion retour support coherence",
   },
@@ -474,7 +474,7 @@ export function InteractiveGuideSheet({
                 <Laptop className="h-4 w-4" /> PC sans empreinte
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                Scannez le QR code avec votre smartphone, ou utilisez votre code PIN Windows.
+                Scanne le QR code avec ton smartphone, ou utilise ton code PIN Windows.
               </p>
             </div>
           </section>
@@ -515,7 +515,7 @@ export function InteractiveGuideSheet({
         <div className="space-y-2">
           {filteredArticles.length === 0 ? (
             <div className="apple-card p-5 text-center text-[13px] text-[var(--text-secondary)]">
-              Aucun résultat pour « {query} ». Essayez *Passkey*, *IBAN*, *lissage* ou *Solidaris*.
+              Aucun résultat pour « {query} ». Essaie *Passkey*, *IBAN*, *lissage* ou *Solidaris*.
             </div>
           ) : (
             filteredArticles.map((art) => {

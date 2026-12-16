@@ -22,6 +22,7 @@ import { AnalyticsView } from "./AnalyticsView";
 import { InfoTooltip } from "./InfoTooltip";
 import { CategoryIcon, GoalIcon } from "./CategoryIcon";
 import {
+  buildCommitmentSchedule,
   computeAnnualProjection,
   computeGoalMonthlyPace,
   computeMonthlySummary,
@@ -176,7 +177,7 @@ function BudgetDonutRing({
               {activePct}%
             </span>
             <span className="mt-0.5 text-[9.5px] font-medium tabular-nums text-[var(--text-secondary)]">
-              {Math.round(activeSeg.value)} €
+              {Math.round(activeSeg.value)}{"\u00A0"}€
             </span>
           </>
         ) : (
@@ -501,7 +502,7 @@ export function OverviewTab({
                 </p>
 
                 <p className="mt-2.5 text-[13px] leading-snug text-[var(--text-secondary)]">
-                  Solde réel de vos comptes courants (
+                  Solde réel de tes comptes courants (
                   <strong className="text-[var(--text-primary)]">
                     {formatEur(livePosition.currentAccountsTotal)}
                   </strong>
@@ -521,7 +522,10 @@ export function OverviewTab({
                         style={{ backgroundColor: mainAccount?.color ?? "#C8102E" }}
                       />
                       <div className="min-w-0 sm:flex sm:items-center sm:gap-1.5">
-                        <span className="block truncate font-medium text-[var(--text-primary)]">
+                        <span
+                          title={mainAccount?.name ?? "Principal"}
+                          className="block font-medium leading-snug text-[var(--text-primary)]"
+                        >
                           {mainAccount?.name ?? "Principal"}
                         </span>
                         <span className="block whitespace-nowrap text-[11.5px] font-medium text-[var(--text-secondary)] sm:hidden">
@@ -545,7 +549,10 @@ export function OverviewTab({
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ backgroundColor: dailyAccount.color ?? "#0a84ff" }}
                         />
-                        <span className="truncate font-medium text-[var(--text-primary)]">
+                        <span
+                          title={dailyAccount.name}
+                          className="font-medium leading-snug text-[var(--text-primary)]"
+                        >
                           {dailyAccount.name}
                         </span>
                       </div>
@@ -564,7 +571,7 @@ export function OverviewTab({
                   >
                     <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
                     <span className="sm:hidden">Dépense</span>
-                    <span className="hidden sm:inline">Encoder une dépense</span>
+                    <span className="hidden sm:inline">Ajouter une dépense</span>
                   </button>
                   <button
                     type="button"
@@ -624,7 +631,7 @@ export function OverviewTab({
                       }
                     />
                     <span className="text-[10px] font-medium text-[var(--text-muted)]">
-                      {pinnedDonutIdx !== null ? "Touchez pour réinitialiser" : "Plan mensuel type"}
+                      {pinnedDonutIdx !== null ? "Touche pour réinitialiser" : "Plan mensuel type"}
                     </span>
                   </div>
                 );
@@ -695,7 +702,7 @@ export function OverviewTab({
                 <div>
                   <h2 className="text-[14px] font-semibold">Alertes & prochaines échéances</h2>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    Anticipez vos rapatriements depuis l&apos;épargne avant le prélèvement
+                    Anticipe tes rapatriements depuis l&apos;épargne avant le prélèvement
                   </p>
                 </div>
               </div>
@@ -844,29 +851,38 @@ export function OverviewTab({
               </p>
             </div>
 
-            {showCommitmentsKpi && (
-              <button
-                type="button"
-                onClick={() => onNavigate("commitments")}
-                className="apple-card p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
-              >
-                <p className="text-[11px] font-medium text-[var(--text-secondary)]">Solde SPF</p>
-                <p className="display-figure mt-1.5 text-[18px] font-bold text-[var(--gold)]">
-                  {formatEur(summary.totalCommitmentsRemaining)}
-                </p>
-              </button>
-            )}
+            {showCommitmentsKpi && (() => {
+              const activeComs = data.commitments.filter((c) => c.status === "active" && c.remaining_balance > 0);
+              const primarySchedule = activeComs[0] ? buildCommitmentSchedule(activeComs[0]) : null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("commitments")}
+                  className="apple-card p-3.5 text-left hover:border-[var(--border-strong)] active:scale-[0.98]"
+                >
+                  <p className="text-[11px] font-medium text-[var(--text-secondary)]">Restant dû SPF</p>
+                  <p className="display-figure mt-1.5 text-[18px] font-bold text-[var(--gold)]">
+                    {formatEur(summary.totalCommitmentsRemaining)}
+                  </p>
+                  {primarySchedule?.lastRegularMonthLabel && (
+                    <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                      Mensualités jusqu&apos;en {primarySchedule.lastRegularMonthLabel}
+                    </p>
+                  )}
+                </button>
+              );
+            })()}
           </div>
             );
           })()}
 
-          {/* Fil direct des dernières opérations (accès immédiat dès l'Accueil, inclut saisies Express & hors-ligne) */}
+          {/* Fil direct des dernières opérations (accès immédiat dès l'Accueil, inclut saisies hors-ligne) */}
           <section className="apple-card p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-[16px] font-semibold tracking-tight">Dernières opérations</h2>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Tes 5 dernières saisies (Express, vie courante &amp; rentrées)
+                  Tes 5 dernières saisies (vie courante &amp; rentrées)
                 </p>
               </div>
               <button
@@ -952,7 +968,7 @@ export function OverviewTab({
               <div>
                 <h2 className="text-[16px] font-semibold tracking-tight">Plan de virements du mois</h2>
                 <p className="text-[12px] text-[var(--text-secondary)]">
-                  Répartition prête depuis {mainAccount?.name ?? "votre compte principal"}
+                  Répartition prête depuis {mainAccount?.name ?? "ton compte principal"}
                 </p>
               </div>
             </div>
@@ -983,11 +999,11 @@ export function OverviewTab({
                 </button>
               </div>
               <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                Après vos charges & SPF, il reste{" "}
+                Après tes charges &amp; SPF, il reste{" "}
                 <strong className="text-[var(--text-primary)]">
                   {formatEur(summary.availableAfterCommitted)}
                 </strong>
-                . Vous pouvez mettre{" "}
+                . Tu peux mettre{" "}
                 <strong className="text-[var(--green)]">
                   {formatEur(summary.recommendedFreeSavings)}
                 </strong>{" "}
@@ -1033,9 +1049,9 @@ export function OverviewTab({
               <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[14px] font-semibold">
-                      <PiggyBank className="h-4 w-4 text-[var(--green)]" />
-                      <span className="truncate">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold leading-snug">
+                      <PiggyBank className="h-4 w-4 shrink-0 text-[var(--green)]" />
+                      <span>
                         {mainAccount?.name ?? "Principal"} → {savingsAccount?.name ?? "Épargne"}
                       </span>
                     </div>
@@ -1125,7 +1141,7 @@ export function OverviewTab({
                     </div>
                     <p className="text-[11px] text-[var(--text-muted)]">
                       {effectiveSavingsAmount >= summary.monthlySmoothedProvisions - 0.01
-                        ? `Incrémentera automatiquement toutes vos provisions lissées (${formatEur(summary.monthlySmoothedProvisions)}).`
+                        ? `Incrémentera automatiquement toutes tes provisions lissées (${formatEur(summary.monthlySmoothedProvisions)}).`
                         : `Montant inférieur aux ${formatEur(summary.monthlySmoothedProvisions)} de lissage : les provisions ne seront pas incrémentées automatiquement.`}
                     </p>
                   </div>
@@ -1200,16 +1216,16 @@ export function OverviewTab({
               <div className="rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[14px] font-semibold">
-                      <CreditCard className="h-4 w-4 text-[var(--blue)]" />
-                      <span className="truncate">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold leading-snug">
+                      <CreditCard className="h-4 w-4 shrink-0 text-[var(--blue)]" />
+                      <span>
                         {mainAccount?.name ?? "Principal"} → {dailyAccount?.name ?? "Compte quotidien"}
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
                       Budget vie courante du mois complet (courses, carburant, sorties) — optionnel,
-                      à virer en début de mois si vous payez le quotidien via{" "}
-                      {dailyAccount?.name ?? "votre compte quotidien"}.
+                      à virer en début de mois si tu paies le quotidien via{" "}
+                      {dailyAccount?.name ?? "ton compte quotidien"}.
                     </p>
                   </div>
                   <p className="display-figure shrink-0 text-[20px] font-bold text-[var(--blue)]">
@@ -1223,7 +1239,7 @@ export function OverviewTab({
                     <strong className="text-[var(--text-primary)]">
                       {formatEur(livePosition.mainFreeAfterBills)}
                     </strong>{" "}
-                    libres sur {mainAccount?.name ?? "Principal"} (après vos factures encore à
+                    libres sur {mainAccount?.name ?? "Principal"} (après tes factures encore à
                     passer), car le mois est déjà entamé.
                   </p>
                 )}
@@ -1280,10 +1296,13 @@ export function OverviewTab({
               </span>
             </div>
 
-            {/* Graphique à barres interactif style Apple Stocks / Health */}
+            {/* Graphique à barres proportionnel avec légende claire */}
             <div className="mt-5 grid grid-cols-12 items-end gap-1.5 pt-2">
               {annualProjection.map((m) => {
-                const heightPct = Math.max(18, Math.round((m.remainingForDaily / maxAnnualLiving) * 100));
+                const heightPct =
+                  m.remainingForDaily > 0
+                    ? Math.max(4, Math.round((m.remainingForDaily / maxAnnualLiving) * 100))
+                    : 2;
                 const hasAlert = m.balloonReviewAlerts.length > 0;
                 const hasAnnualBill = m.annualBillsDueCount > 0;
                 return (
@@ -1312,6 +1331,20 @@ export function OverviewTab({
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-sky-400" /> Mois standard
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-teal-400" /> Facture annuelle prévue
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-amber-400" /> Révision / renégociation SPF
+                </span>
+              </div>
+              <span className="tabular-nums">Pic : {formatEur(maxAnnualLiving)}</span>
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-4">
@@ -1348,7 +1381,7 @@ export function OverviewTab({
                 Projection mois par mois
               </p>
               <p className="text-[11.5px] text-[var(--text-muted)]">
-                Touchez un mois pour ouvrir sa cascade détaillée
+                Touche un mois pour ouvrir sa cascade détaillée
               </p>
             </div>
             {annualProjection.map((m) => {
@@ -1523,7 +1556,7 @@ export function OverviewTab({
                   </div>
                 </div>
 
-                {/* Virements réellement enregistrés sur vos relevés pour ce mois */}
+                {/* Virements réellement enregistrés sur tes relevés pour ce mois */}
                 {(() => {
                   const realMonthTransfers = data.transactions.filter(
                     (t) =>
@@ -1537,7 +1570,7 @@ export function OverviewTab({
                       </p>
                       {realMonthTransfers.length === 0 ? (
                         <p className="rounded-[12px] bg-[var(--bg-control)] px-3 py-2.5 text-[12.5px] text-[var(--text-secondary)]">
-                          Aucun virement interne enregistré sur vos extraits pour ce mois.
+                          Aucun virement interne enregistré sur tes extraits pour ce mois.
                         </p>
                       ) : (
                         <div className="space-y-2 text-[13px] tabular-nums">
@@ -1569,14 +1602,14 @@ export function OverviewTab({
                   );
                 })()}
 
-                {/* Plan indicatif (projection théorique — non exécuté tant que vous ne le validez pas) */}
+                {/* Plan indicatif (projection théorique — non exécuté tant que tu ne le valides pas) */}
                 <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
                   <p className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                     Plan de répartition conseillé (indicatif)
                   </p>
                   <p className="mb-2.5 text-[11px] text-[var(--text-muted)]">
                     Montants théoriques du budget mensuel — aucun virement n&apos;est considéré
-                    comme fait tant qu&apos;il n&apos;apparaît pas sur vos relevés.
+                    comme fait tant qu&apos;il n&apos;apparaît pas sur tes relevés.
                   </p>
                   <div className="space-y-2 text-[13px] tabular-nums">
                     <div className="flex items-center justify-between rounded-[12px] bg-[var(--bg-control)] px-3 py-2.5">
@@ -1593,7 +1626,7 @@ export function OverviewTab({
                         Budget vie courante{" "}
                         <span className="text-[11px] text-[var(--text-muted)]">
                           (à garder sur {mainAccount?.name ?? "Principal"} ou virer vers{" "}
-                          {dailyAccount?.name ?? "votre compte quotidien"})
+                          {dailyAccount?.name ?? "ton compte quotidien"})
                         </span>
                       </span>
                       <strong className="text-[var(--blue)]">
@@ -1614,12 +1647,12 @@ export function OverviewTab({
                       </span>
                     </div>
                     <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                      Votre effort lissé reste toujours à{" "}
+                      Ton effort lissé reste toujours à{" "}
                       <strong className="text-[var(--text-primary)]">
                         {formatEur(selectedAnnualMonth.smoothedTransfer)}/mois
                       </strong>
-                      . Rapatriez simplement ce montant depuis votre poche provisions vers{" "}
-                      {mainAccount?.name ?? "votre compte principal"} pour régler :
+                      . Rapatrie simplement ce montant depuis ta poche provisions vers{" "}
+                      {mainAccount?.name ?? "ton compte principal"} pour régler :
                     </p>
                     <div className="mt-2.5 space-y-1.5">
                       {selectedAnnualMonth.annualBillsDetails.map((b, i) => (

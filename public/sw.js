@@ -1,5 +1,5 @@
 // Service Worker Ankora V2 (v3.0) — Mode Hors-Ligne Complet + Background Sync + Notifications Push
-const SW_VERSION = "ankora-v3-2026-12-13a";
+const SW_VERSION = "ankora-v3-2026-12-16a";
 const STATIC_CACHE = `ankora-static-${SW_VERSION}`;
 const PAGE_CACHE = `ankora-pages-${SW_VERSION}`;
 
@@ -105,7 +105,7 @@ self.addEventListener("fetch", (event) => {
           const cached = (await cache.match(request)) || (await cache.match("/"));
           if (cached) return cached;
           return new Response(
-            `<!doctype html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Ankora — Hors ligne</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050608;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;text-align:center}.card{max-width:340px;padding:24px;border-radius:22px;background:#16181e;border:1px solid rgba(255,255,255,.1)}h1{margin:0 0 8px;font-size:18px}p{margin:0 0 18px;font-size:13px;color:#9a9da6;line-height:1.5}button{border:0;border-radius:999px;padding:10px 20px;background:#14b8a6;color:#fff;font-weight:600;font-size:13px}</style></head><body><div class="card"><h1>Mode hors ligne</h1><p>Ankora n&apos;a pas encore mis cette page en cache sur cet appareil. Reconnectez-vous une fois puis l&apos;accès hors ligne sera disponible.</p><button onclick="location.reload()">Réessayer</button></div></body></html>`,
+            `<!doctype html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Ankora — Hors ligne</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050608;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;text-align:center}.card{max-width:340px;padding:24px;border-radius:22px;background:#16181e;border:1px solid rgba(255,255,255,.1)}h1{margin:0 0 8px;font-size:18px}p{margin:0 0 18px;font-size:13px;color:#9a9da6;line-height:1.5}button{border:0;border-radius:999px;padding:10px 20px;background:#14b8a6;color:#fff;font-weight:600;font-size:13px}</style></head><body><div class="card"><h1>Mode hors ligne</h1><p>Ankora n&apos;a pas encore mis cette page en cache sur cet appareil. Reconnecte-toi une fois puis l&apos;accès hors ligne sera disponible.</p><button onclick="location.reload()">Réessayer</button></div></body></html>`,
             {
               status: 503,
               headers: { "Content-Type": "text/html; charset=utf-8" },
@@ -136,7 +136,7 @@ self.addEventListener("sync", (event) => {
 self.addEventListener("push", (event) => {
   let payload = {
     title: "Ankora · Rappel budget",
-    body: "Vous avez un rappel de virement ou d'échéance à consulter.",
+    body: "Tu as un rappel de virement ou d'échéance à consulter.",
     url: "/",
     tag: "ankora-reminder",
   };

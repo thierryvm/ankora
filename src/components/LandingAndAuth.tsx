@@ -70,10 +70,10 @@ function GoogleLogoGlyph() {
 }
 
 const SIM_PRESETS = [
-  { id: "solo", label: "Solo · 2 100 €", income: 2100, fixed: 1200, annual: 600 },
-  { id: "standard", label: "Standard · 2 600 €", income: 2600, fixed: 1450, annual: 720 },
-  { id: "confort", label: "Confort · 3 200 €", income: 3200, fixed: 1650, annual: 960 },
-  { id: "couple", label: "Couple · 4 400 €", income: 4400, fixed: 2250, annual: 1320 },
+  { id: "solo", label: "Solo · 2\u00A0100\u00A0€", income: 2100, fixed: 1200, annual: 600 },
+  { id: "standard", label: "Standard · 2\u00A0600\u00A0€", income: 2600, fixed: 1450, annual: 720 },
+  { id: "confort", label: "Confort · 3\u00A0200\u00A0€", income: 3200, fixed: 1650, annual: 960 },
+  { id: "couple", label: "Couple · 4\u00A0400\u00A0€", income: 4400, fixed: 2250, annual: 1320 },
 ];
 
 function fmtEur(n: number): string {
@@ -81,7 +81,10 @@ function fmtEur(n: number): string {
     style: "currency",
     currency: "EUR",
     maximumFractionDigits: 0,
-  }).format(n);
+  })
+    .format(n)
+    .replace(/\u202F/g, "\u00A0")
+    .replace(/ €/g, "\u00A0€");
 }
 
 function InteractiveDonut({
@@ -176,6 +179,7 @@ export function LandingAndAuth({
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [googleRedirecting, setGoogleRedirecting] = useState(false);
@@ -391,7 +395,7 @@ export function LandingAndAuth({
       if (err instanceof Error && err.name === "NotAllowedError") {
         setAuthError("Connexion par clé d'accès annulée.");
       } else {
-        setAuthError("Aucune clé d'accès trouvée sur cet appareil. Connectez-vous d'abord par e-mail ou Google.");
+        setAuthError("Aucune clé d'accès trouvée sur cet appareil. Connecte-toi d'abord par e-mail ou Google.");
       }
     } finally {
       setPasskeyLoading(false);
@@ -408,8 +412,8 @@ export function LandingAndAuth({
       if (cleanCode.length < 6) {
         setAuthError(
           useBackupCode
-            ? "Saisissez un code de secours valide (ex. A7K9-M4P2)."
-            : "Saisissez les 6 chiffres affichés dans votre application."
+            ? "Saisis un code de secours valide (ex. A7K9-M4P2)."
+            : "Saisis les 6 chiffres affichés dans ton application."
         );
         return;
       }
@@ -432,7 +436,7 @@ export function LandingAndAuth({
         }
         window.location.href = "/";
       } catch {
-        setAuthError("Erreur réseau. Vérifiez votre connexion.");
+        setAuthError("Erreur réseau. Vérifie ta connexion.");
       } finally {
         setAuthLoading(false);
       }
@@ -441,6 +445,10 @@ export function LandingAndAuth({
 
     if (authModal === "register" && !registerPasswordOk) {
       setAuthError("Le mot de passe doit contenir au moins 8 caractères, 1 majuscule et 1 chiffre.");
+      return;
+    }
+    if (authModal === "register" && !acceptTerms) {
+      setAuthError("Merci d'accepter les mentions légales et la politique de confidentialité pour créer ton compte.");
       return;
     }
     setAuthError(null);
@@ -471,14 +479,14 @@ export function LandingAndAuth({
       }
       window.location.href = "/";
     } catch {
-      setAuthError("Erreur réseau. Vérifiez votre connexion.");
+      setAuthError("Erreur réseau. Vérifie ta connexion.");
     } finally {
       setAuthLoading(false);
     }
   };
 
   return (
-    <div id="bienvenue" className="ankora-ambient relative min-h-dvh overflow-x-clip text-[var(--text-primary)]">
+    <div id="bienvenue" className="ankora-ambient ankora-landing-dark relative min-h-dvh overflow-x-clip text-[#f5f5f7]">
       {/* Halo Aurora cinématique + grille architecturale façon Apple / Linear */}
       <div
         aria-hidden="true"
@@ -490,7 +498,7 @@ export function LandingAndAuth({
       />
 
       {/* BARRE DE NAVIGATION FLOTTANTE — Safe Area iOS respectée */}
-      <header className="safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#07090e]/80 pb-3 backdrop-blur-2xl">
+      <header className="safe-pt sticky top-0 z-30 border-b border-white/[0.07] bg-[#07090e]/90 pb-2.5 backdrop-blur-2xl sm:pb-3">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <a href="#top" className="group flex items-center gap-2.5">
             <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.38)] transition duration-200 group-hover:scale-105" />
@@ -498,7 +506,7 @@ export function LandingAndAuth({
               <span className="block text-[17.5px] font-bold leading-none tracking-tight text-white">
                 Ankora
               </span>
-              <span className="mt-0.5 block text-[10.5px] font-medium text-[var(--text-muted)]">
+              <span className="mt-0.5 block text-[10.5px] font-medium text-slate-400">
                 Budget · Lissage · Projection
               </span>
             </div>
@@ -506,13 +514,16 @@ export function LandingAndAuth({
 
           <nav
             aria-label="Navigation principale"
-            className="hidden items-center gap-6 text-[13px] font-medium text-[var(--text-secondary)] md:flex"
+            className="hidden items-center gap-6 text-[13px] font-medium text-slate-300 md:flex"
           >
             <a href="#en-pratique" className="transition hover:text-white">
-              En pratique
+              Fonctionnalités
             </a>
             <a href="#simulateur" className="transition hover:text-white">
               Simulateur
+            </a>
+            <a href="#tarifs" className="transition hover:text-white">
+              Tarifs
             </a>
             <a href="#securite" className="transition hover:text-white">
               Sécurité
@@ -535,7 +546,7 @@ export function LandingAndAuth({
                 <button
                   type="button"
                   onClick={() => openAuth("login")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:border-teal-400/50 hover:bg-white/[0.09] active:scale-95"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-[12.5px] font-semibold text-white transition hover:border-teal-400/50 hover:bg-white/[0.1] active:scale-95"
                 >
                   <LogIn className="h-3.5 w-3.5 text-teal-300" />
                   Se connecter
@@ -551,6 +562,28 @@ export function LandingAndAuth({
             )}
           </div>
         </div>
+
+        {/* Navigation ancres mobile discrète (accessible au pouce sans surcharger l'en-tête) */}
+        <nav
+          aria-label="Navigation rapide mobile"
+          className="no-scrollbar mx-auto mt-2.5 flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 md:hidden"
+        >
+          {[
+            { href: "#en-pratique", label: "Fonctionnalités" },
+            { href: "#simulateur", label: "Simulateur" },
+            { href: "#tarifs", label: "Tarifs" },
+            { href: "#securite", label: "Sécurité" },
+            { href: "#faq", label: "FAQ" },
+          ].map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-slate-300 transition hover:border-teal-400/40 hover:text-white"
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
       </header>
 
       <main
@@ -632,7 +665,7 @@ export function LandingAndAuth({
                 {
                   icon: Lock,
                   title: "Passkey, 2FA & AES-256",
-                  sub: "Hébergé UE · RGPD",
+                  sub: "Données hébergées en UE · RGPD",
                   color: "text-sky-300",
                 },
               ].map((badge) => (
@@ -666,8 +699,8 @@ export function LandingAndAuth({
           {[
             {
               value: "3 sec",
-              label: "pour encoder une dépense",
-              sub: "ou 5 s par import de relevé CSV",
+              label: "pour ajouter une dépense",
+              sub: "ou 5 s par import de relevé CSV / PDF",
               accent: "text-teal-300",
             },
             {
@@ -679,7 +712,7 @@ export function LandingAndAuth({
             {
               value: "0",
               label: "mot de passe bancaire",
-              sub: "Passkey, 2FA, AES-256 · UE",
+              sub: "Passkey, 2FA, AES-256 · Données UE",
               accent: "text-emerald-300",
             },
           ].map((stat) => (
@@ -692,6 +725,23 @@ export function LandingAndAuth({
             </div>
           ))}
         </section>
+
+        {/* Bandeau transparence honnête (projet indépendant en lancement, sans témoignage inventé) */}
+        <div className="ankora-reveal -mt-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 rounded-2xl border border-white/[0.08] bg-[#0c0f16]/90 px-4 py-3 text-center text-[12px] text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-teal-200">
+            <ShieldCheck className="h-3.5 w-3.5 text-teal-300" />
+            Projet indépendant conçu en Belgique
+          </span>
+          <span className="hidden text-slate-600 sm:inline">·</span>
+          <span>Accès libre pendant tout le lancement</span>
+          <span className="hidden text-slate-600 sm:inline">·</span>
+          <span>
+            Une remarque ? Écris-nous directement dans l&apos;app ou à{" "}
+            <a href="mailto:contact@ankora.be" className="font-semibold text-teal-300 hover:underline">
+              contact@ankora.be
+            </a>
+          </span>
+        </div>
 
         {/* ============================================================
             SECTION 2 : LE DÉCLIC VISUEL INTERACTIF (BANQUE VS ANKORA)
@@ -707,8 +757,8 @@ export function LandingAndAuth({
                 <span className="text-[11px] font-medium text-rose-400">Solde trompeur</span>
               </div>
               <div className="mt-5 flex items-baseline gap-3">
-                <span className="display-figure text-[38px] font-bold text-slate-400 line-through decoration-rose-400/70 decoration-2">
-                  1 240 €
+                <span className="display-figure whitespace-nowrap text-[38px] font-bold text-slate-400 line-through decoration-rose-400/70 decoration-2">
+                  1{"\u00A0"}240{"\u00A0"}€
                 </span>
                 <span className="text-[13px] text-slate-500">affichés sur le compte</span>
               </div>
@@ -729,8 +779,8 @@ export function LandingAndAuth({
                 <span className="text-[11px] font-semibold text-emerald-300">Clarté en direct</span>
               </div>
               <div className="mt-5 flex items-baseline gap-3">
-                <span className="display-figure text-[40px] font-extrabold text-white transition-all">
-                  {declicTrueFree.toLocaleString("fr-FR")} €
+                <span className="display-figure whitespace-nowrap text-[40px] font-extrabold text-white transition-all">
+                  {fmtEur(declicTrueFree)}
                 </span>
                 <span className="text-[13px] font-medium text-teal-200">
                   vraiment libres aujourd&apos;hui
@@ -741,9 +791,9 @@ export function LandingAndAuth({
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5 tabular-nums">
                 {[
-                  { id: "fixes", label: "Fixes à venir", amt: "−280 €" },
-                  { id: "lissage", label: "Lissage annuel", amt: "−59 €" },
-                  { id: "epargne", label: "Épargne protégée", amt: "−150 €" },
+                  { id: "fixes", label: "Fixes à venir", amt: "−280\u00A0€" },
+                  { id: "lissage", label: "Lissage annuel", amt: "−59\u00A0€" },
+                  { id: "epargne", label: "Épargne protégée", amt: "−150\u00A0€" },
                 ].map((pill) => {
                   const active = declicDeducted[pill.id];
                   return (
@@ -781,7 +831,7 @@ export function LandingAndAuth({
            ============================================================ */}
         <section
           id="simulateur"
-          className="ankora-reveal relative overflow-hidden rounded-[32px] border border-white/12 bg-[linear-gradient(160deg,rgba(20,184,166,0.11)_0%,rgba(14,17,24,0.96)_42%,rgba(10,132,255,0.09)_100%)] p-6 shadow-2xl sm:p-10"
+          className="ankora-reveal scroll-mt-36 md:scroll-mt-24 relative overflow-hidden rounded-[32px] border border-white/12 bg-[linear-gradient(160deg,rgba(20,184,166,0.11)_0%,rgba(14,17,24,0.97)_42%,rgba(10,132,255,0.09)_100%)] p-5 shadow-2xl sm:p-10"
         >
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
@@ -868,23 +918,23 @@ export function LandingAndAuth({
                   key={ctrl.id}
                   className="rounded-[22px] border border-white/10 bg-[#0c0f15]/85 p-4 transition hover:border-white/20"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div className="min-w-0 flex-1">
                       <label
                         htmlFor={`sim-${ctrl.id}`}
-                        className="flex items-center gap-2 text-[14px] font-semibold text-white"
+                        className="flex items-center gap-2 text-[14px] font-semibold leading-snug text-white"
                       >
                         <span
                           className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{ backgroundColor: ctrl.color }}
                         />
-                        {ctrl.label}
+                        <span>{ctrl.label}</span>
                       </label>
-                      <p className="mt-0.5 text-[11.5px] text-slate-400">{ctrl.hint}</p>
+                      <p className="mt-0.5 text-[11.5px] leading-snug text-slate-400">{ctrl.hint}</p>
                     </div>
 
                     {/* Contrôle - / Saisie clavier directe / + */}
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center justify-end gap-1.5">
                       <button
                         type="button"
                         aria-label={`Diminuer ${ctrl.label}`}
@@ -1025,7 +1075,7 @@ export function LandingAndAuth({
 
               <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-white/10 pt-4 sm:flex-row">
                 <p className="text-[11.5px] text-slate-400">
-                  Plancher vie courante de <strong className="text-white">600 €</strong> protégé
+                  Plancher vie courante de <strong className="whitespace-nowrap text-white">600{"\u00A0"}€</strong> protégé
                   automatiquement.
                 </p>
                 {!isAuthenticated && (
@@ -1043,12 +1093,115 @@ export function LandingAndAuth({
         </section>
 
         {/* ============================================================
-            SECTION 5 : CONFIANCE, VIE PRIVÉE & INDÉPENDANCE
+            SECTION 4B : TARIFS TRANSPARENTS (ZÉRO PRIX INVENTÉ)
            ============================================================ */}
-        <section id="securite" className="ankora-reveal space-y-6">
+        <section id="tarifs" className="ankora-reveal scroll-mt-36 md:scroll-mt-24 space-y-6">
           <div className="max-w-2xl">
             <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
-              Sécurité & Indépendance
+              Tarifs &amp; transparence
+            </p>
+            <h2 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">
+              Gratuit pendant tout le lancement, sans piège caché.
+            </h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-slate-300">
+              Aucune carte bancaire demandée à l&apos;inscription, aucune publicité et aucune
+              revente de tes données.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Carte 1 : Accès Essentiel (gratuit) */}
+            <div className="ankora-bento-card flex flex-col justify-between border-teal-400/35 p-6">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full border border-teal-400/35 bg-teal-500/15 px-3 py-1 text-[11px] font-semibold text-teal-200">
+                    Disponible maintenant
+                  </span>
+                  <span className="text-[11.5px] font-medium text-slate-400">
+                    Sans carte bancaire
+                  </span>
+                </div>
+                <h3 className="mt-4 text-[21px] font-bold text-white">Ankora Essentiel</h3>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="display-figure whitespace-nowrap text-[34px] font-extrabold text-white">
+                    0{"\u00A0"}€
+                  </span>
+                  <span className="text-[13px] text-slate-400">/ mois · Accès complet au lancement</span>
+                </div>
+                <ul className="mt-4 space-y-2 text-[13px] text-slate-300">
+                  {[
+                    "Multi-comptes, vrai disponible du jour & lissage annuel",
+                    "Projection 12 mois, règle 50/30/20 & objectifs d'épargne",
+                    "Import de relevés bancaires CSV & PDF (analysés en RAM)",
+                    "Modules belges optionnels (SPF Finances, Tax-on-web, MyMinfin)",
+                    "Passkey (Face ID / empreinte), 2FA, export JSON/CSV & mode hors-ligne",
+                  ].map((feat) => (
+                    <li key={feat} className="flex items-start gap-2">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {!isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={() => openAuth("register")}
+                  className="apple-btn-primary mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-[13.5px] font-semibold"
+                >
+                  Créer mon compte gratuit <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {/* Carte 2 : Futures options avancées (honnête, sans prix inventé) */}
+            <div className="ankora-bento-card flex flex-col justify-between p-6">
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-slate-300">
+                    Plus tard · 100 % facultatif
+                  </span>
+                  <span className="text-[11.5px] font-medium text-slate-400">
+                    Tarif non arrêté
+                  </span>
+                </div>
+                <h3 className="mt-4 text-[21px] font-bold text-white">Futures options avancées</h3>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-[24px] font-bold text-slate-200">À définir</span>
+                  <span className="text-[13px] text-slate-400">· rien à payer aujourd&apos;hui</span>
+                </div>
+                <p className="mt-3 text-[13px] leading-relaxed text-slate-300">
+                  Le cœur budgétaire manuel a vocation à rester gratuit. Si des options entraînant
+                  un coût externe (comme une synchronisation bancaire automatique ou des exports
+                  avancés) sont proposées un jour :
+                </p>
+                <ul className="mt-3 space-y-2 text-[13px] text-slate-300">
+                  {[
+                    "Elles resteront strictement facultatives (aucun prélèvement automatique)",
+                    "Les tarifs définitifs seront annoncés clairement avant toute activation",
+                    "Tes données restent toujours exportables en 1 clic si tu pars",
+                  ].map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[12px] text-slate-400">
+                Financement transparent : projet indépendant sans publicité ni courtage de crédit.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            SECTION 5 : CONFIANCE, VIE PRIVÉE & INDÉPENDANCE
+           ============================================================ */}
+        <section id="securite" className="ankora-reveal scroll-mt-36 md:scroll-mt-24 space-y-6">
+          <div className="max-w-2xl">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
+              Sécurité &amp; Indépendance
             </p>
             <h2 className="mt-2 text-[26px] font-bold leading-tight tracking-tight text-white sm:text-[34px]">
               Ton argent reste privé. Point final.
@@ -1059,8 +1212,8 @@ export function LandingAndAuth({
             {[
               {
                 icon: Ban,
-                title: "0 connexion bancaire · CSV",
-                desc: "Saisis tes dépenses en 3 secondes ou importe tes relevés CSV en quelques secondes, sans jamais confier tes identifiants bancaires.",
+                title: "0 connexion bancaire · CSV / PDF",
+                desc: "Saisis tes dépenses en quelques secondes ou importe tes relevés CSV ou PDF (analysés en mémoire vive, jamais stockés), sans jamais confier tes identifiants bancaires.",
                 accent: "text-teal-300 bg-teal-500/12 border-teal-400/25",
               },
               {
@@ -1071,8 +1224,8 @@ export function LandingAndAuth({
               },
               {
                 icon: Globe,
-                title: "Hébergé en UE · RGPD",
-                desc: "Tes données restent isolées en Union européenne. Export complet en 1 clic ou suppression définitive quand tu veux.",
+                title: "Données hébergées en UE · RGPD",
+                desc: "Base PostgreSQL hébergée en Union européenne (interface web sur Vercel Edge). Export complet en 1 clic ou suppression définitive quand tu veux.",
                 accent: "text-sky-300 bg-sky-500/12 border-sky-400/25",
               },
               {
@@ -1098,7 +1251,7 @@ export function LandingAndAuth({
         {/* ============================================================
             SECTION 6 : FAQ ACCORDÉON (SYNCHRONISÉE AVEC JSON-LD SEO)
            ============================================================ */}
-        <section id="faq" className="ankora-reveal grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <section id="faq" className="ankora-reveal scroll-mt-36 md:scroll-mt-24 grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-teal-300">
               Questions fréquentes
@@ -1194,24 +1347,37 @@ export function LandingAndAuth({
       </main>
 
       {/* PIED DE PAGE LÉGAL */}
-      <footer className="border-t border-white/[0.08] bg-[#07090e]/80 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-[12px] text-[var(--text-muted)] sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2.5">
+      <footer className="border-t border-white/[0.08] bg-[#07090e]/95 py-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-[12px] text-slate-400 sm:flex-row sm:px-6">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
             <AnkoraLogoMark className="h-6 w-6 shrink-0" />
             <span>Ankora · Gestion budgétaire personnelle (UE) · 2026</span>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <a href="#tarifs" className="transition hover:text-white">
+              Tarifs
+            </a>
             <Link href="/confidentialite" className="transition hover:text-white">
               Confidentialité &amp; RGPD
             </Link>
             <Link href="/cookies" className="transition hover:text-white">
               Politique de cookies
             </Link>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("ankora:open-cookie-banner"))}
+              className="transition hover:text-white"
+            >
+              Préférences cookies
+            </button>
             <Link href="/mentions-legales" className="transition hover:text-white">
               Mentions légales
             </Link>
-            <a href="mailto:contact@ankora.be" className="transition hover:text-white">
-              Contact
+            <a
+              href="mailto:contact@ankora.be"
+              className="font-semibold text-teal-300 transition hover:text-white hover:underline"
+            >
+              contact@ankora.be
             </a>
             <a href="#faq" className="transition hover:text-white">
               FAQ
@@ -1220,9 +1386,8 @@ export function LandingAndAuth({
         </div>
         <p className="mx-auto mt-4 max-w-6xl border-t border-white/[0.06] px-4 pt-4 text-center text-[11px] leading-relaxed text-slate-400 sm:px-6 sm:text-left">
           Ankora est un outil personnel d&apos;organisation budgétaire fourni à titre purement
-          indicatif (aucun conseil financier, bancaire ou fiscal). Vérifiez toujours vos soldes
-          réels auprès de votre banque et vos plafonds officiels avant toute décision ou
-          déclaration.
+          indicatif (aucun conseil financier, bancaire ou fiscal). Vérifie toujours tes soldes
+          réels auprès de ta banque et tes plafonds officiels avant toute décision ou déclaration.
         </p>
       </footer>
 
@@ -1265,7 +1430,7 @@ export function LandingAndAuth({
                     {pending2fa
                       ? pending2fa.email
                       : authModal === "login"
-                        ? "Accédez à vos comptes et opérations isolés"
+                        ? "Accède à tes comptes et opérations isolés"
                         : "Espace 100 % vierge et privé · 0 carte requise"}
                   </p>
                 </div>
@@ -1474,7 +1639,7 @@ export function LandingAndAuth({
                       autoComplete={authModal === "login" ? "username" : "email"}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="vous@exemple.be"
+                      placeholder="toi@exemple.be"
                       className="apple-input w-full px-3.5 py-2.5 text-[16px] sm:text-[14px]"
                     />
                   </div>
@@ -1499,7 +1664,7 @@ export function LandingAndAuth({
                         placeholder={
                           authModal === "register"
                             ? "Min. 8 car., 1 majuscule, 1 chiffre"
-                            : "Votre mot de passe"
+                            : "Ton mot de passe"
                         }
                         className="apple-input w-full px-3.5 py-2.5 pr-10 text-[16px] sm:text-[14px]"
                       />
@@ -1523,22 +1688,58 @@ export function LandingAndAuth({
 
                     {/* Règles de sécurité en temps réel lors de l'inscription */}
                     {authModal === "register" && (
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[11px]">
-                        {[
-                          { ok: ruleLen, label: "8+ caractères" },
-                          { ok: ruleUpper, label: "1 majuscule" },
-                          { ok: ruleDigit, label: "1 chiffre" },
-                        ].map((r) => (
-                          <span
-                            key={r.label}
-                            className={`inline-flex items-center gap-1 font-medium transition ${
-                              r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
-                            }`}
-                          >
-                            <CheckCircle2 className="h-3 w-3" />
-                            {r.label}
+                      <div className="space-y-2.5 pt-0.5">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                          {[
+                            { ok: ruleLen, label: "8+ caractères" },
+                            { ok: ruleUpper, label: "1 majuscule" },
+                            { ok: ruleDigit, label: "1 chiffre" },
+                          ].map((r) => (
+                            <span
+                              key={r.label}
+                              className={`inline-flex items-center gap-1 font-medium transition ${
+                                r.ok ? "text-[var(--green)]" : "text-[var(--text-muted)]"
+                              }`}
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              {r.label}
+                            </span>
+                          ))}
+                        </div>
+
+                        <label className="flex cursor-pointer items-start gap-2 rounded-[12px] border border-white/10 bg-white/[0.03] px-3 py-2 text-[11.5px] leading-snug text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={acceptTerms}
+                            onChange={(e) => setAcceptTerms(e.target.checked)}
+                            required
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-teal-500"
+                          />
+                          <span>
+                            J&apos;accepte les{" "}
+                            <Link
+                              href="/mentions-legales"
+                              target="_blank"
+                              className="font-semibold text-teal-300 underline-offset-2 hover:underline"
+                            >
+                              Mentions légales
+                            </Link>{" "}
+                            et la{" "}
+                            <Link
+                              href="/confidentialite"
+                              target="_blank"
+                              className="font-semibold text-teal-300 underline-offset-2 hover:underline"
+                            >
+                              Politique de confidentialité (RGPD)
+                            </Link>
+                            .
                           </span>
-                        ))}
+                        </label>
+
+                        <p className="text-[11px] leading-snug text-slate-400">
+                          Accès immédiat dès la validation — aucun e-mail de confirmation requis
+                          pour le moment.
+                        </p>
                       </div>
                     )}
                   </div>
@@ -1554,7 +1755,10 @@ export function LandingAndAuth({
 
                   <button
                     type="submit"
-                    disabled={authLoading || (authModal === "register" && !registerPasswordOk)}
+                    disabled={
+                      authLoading ||
+                      (authModal === "register" && (!registerPasswordOk || !acceptTerms))
+                    }
                     className="apple-btn-primary flex w-full items-center justify-center gap-2 rounded-[15px] py-3 text-[14px] font-semibold disabled:opacity-50"
                   >
                     {authLoading

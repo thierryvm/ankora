@@ -28,6 +28,7 @@ import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleNumberStepper } from "./AppleStepperPicker";
 import {
+  buildCommitmentSchedule,
   estimateTaxCategoryBenefit,
   formatEur,
   formatShortDate,
@@ -396,11 +397,26 @@ export function CommitmentsAndTaxesTab({
         if (Number.isFinite(y) && y >= 2020) years.add(y);
       }
     }
+    for (const c of data.commitments) {
+      if (c.tax_category !== "impots_versements" && c.commitment_type !== "tax_plan") continue;
+      for (const ym of c.paid_months ?? []) {
+        const y = Number(ym.slice(0, 4));
+        if (Number.isFinite(y) && y >= 2020) years.add(y);
+      }
+      const sched = buildCommitmentSchedule(c);
+      for (const slot of sched.slots) {
+        if (slot.isPaid) {
+          const y = Number(slot.yearMonth.slice(0, 4));
+          if (Number.isFinite(y) && y >= 2020) years.add(y);
+        }
+      }
+    }
     return Array.from(years).sort((a, b) => b - a);
-  }, [data.transactions, data.recurringItems]);
+  }, [data.transactions, data.recurringItems, data.commitments]);
 
   // Données fiscales Belgique (Tax-on-web) :
-  // Agrège AUTOMATIQUEMENT les opérations étiquetées + les factures récurrentes déductibles pointées (ex. Pension alimentaire 120 €)
+  // Agrège AUTOMATIQUEMENT les opérations étiquetées, les factures récurrentes déductibles pointées
+  // ET les mensualités payées des plans d'apurement SPF Finances.
   const taxData = useMemo(() => {
     interface TaxEntry {
       id: string;
@@ -410,7 +426,7 @@ export function CommitmentsAndTaxesTab({
       occurred_on: string;
       receipt_label: string | null;
       notes: string;
-      source: "transaction" | "recurring";
+      source: "transaction" | "recurring" | "commitment";
     }
 
     const entries: TaxEntry[] = [];
@@ -456,6 +472,39 @@ export function CommitmentsAndTaxesTab({
       }
     }
 
+    // 3. Collecte automatique des mensualités payées des engagements SPF Finances
+    for (const com of data.commitments) {
+      const catCode =
+        com.tax_category || (com.commitment_type === "tax_plan" ? "impots_versements" : null);
+      if (!catCode) continue;
+
+      const schedule = buildCommitmentSchedule(com);
+      const paidSlots = schedule.slots.filter(
+        (s) => s.isPaid && !s.isBalloon && s.yearMonth.startsWith(`${taxYear}-`)
+      );
+
+      for (const slot of paidSlots) {
+        const alreadyLogged = entries.some(
+          (e) =>
+            e.tax_category === catCode &&
+            e.occurred_on.startsWith(slot.yearMonth) &&
+            Math.abs(e.amount - slot.amount) < 0.01
+        );
+        if (alreadyLogged) continue;
+
+        entries.push({
+          id: `com-${com.id}-${slot.yearMonth}`,
+          title: `${com.title} — ${formatYearMonthFr(slot.yearMonth)}`,
+          amount: slot.amount,
+          tax_category: catCode,
+          occurred_on: `${slot.yearMonth}-01`,
+          receipt_label: "Mensualité SPF payée",
+          notes: com.creditor,
+          source: "commitment",
+        });
+      }
+    }
+
     entries.sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
 
     const byCat = TAX_CATEGORIES.map((meta) => {
@@ -473,7 +522,7 @@ export function CommitmentsAndTaxesTab({
       totalsMap[c.meta.code] = c.total;
     }
     return { byCat, yearTxs: entries, grandTotal, totalEstimatedSaving, totalsMap };
-  }, [data.transactions, data.recurringItems, taxYear]);
+  }, [data.transactions, data.recurringItems, data.commitments, taxYear]);
 
   const copyTaxCode = async (code: string) => {
     try {
@@ -595,7 +644,7 @@ export function CommitmentsAndTaxesTab({
               Mensualité enregistrée ({formatEur(undoBanner.paidAmount)})
             </p>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {undoBanner.title} — cliquez sur Annuler en cas d&apos;erreur.
+              {undoBanner.title} — clique sur Annuler en cas d&apos;erreur.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -648,8 +697,9 @@ export function CommitmentsAndTaxesTab({
                 100,
                 Math.round((paidSoFar / Math.max(1, com.total_initial)) * 100)
               );
-              const totalMonthsPaid = com.phases.reduce((s, p) => s + p.months_paid, 0);
-              const totalInstallments = com.phases.reduce((s, p) => s + p.months_count, 0);
+              const schedule = buildCommitmentSchedule(com);
+              const totalMonthsPaid = schedule.totalPaid;
+              const totalInstallments = schedule.totalInstallments;
               const firstPhase = com.phases[0];
               const lastPhase = com.phases[com.phases.length - 1];
               const scheduleSummary =
@@ -659,7 +709,7 @@ export function CommitmentsAndTaxesTab({
               const breakdownSummary = com.phases
                 .map((p) =>
                   p.is_balloon_balance
-                    ? formatEur(p.monthly_amount)
+                    ? `solde final ${formatEur(p.monthly_amount)}`
                     : `${p.months_count} × ${formatEur(p.monthly_amount)}`
                 )
                 .join(" + ");
@@ -668,13 +718,16 @@ export function CommitmentsAndTaxesTab({
                 <section key={com.id} className="apple-card p-5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] text-[var(--gold)]">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-[var(--gold)]/30 bg-[var(--gold-soft)] text-[var(--gold)]">
                         <Landmark className="h-5 w-5" />
                       </span>
                       <div>
                         <h3 className="text-[16px] font-semibold tracking-tight">{com.title}</h3>
                         <p className="text-[12px] text-[var(--text-secondary)]">
-                          {com.creditor} · {totalMonthsPaid}/{totalInstallments} échéances
+                          {com.creditor} · {schedule.regularPaid}/{schedule.regularCount} mensualités
+                          {schedule.hasBalloon
+                            ? ` (${totalMonthsPaid}/${totalInstallments} échéances)`
+                            : ""}
                         </p>
                       </div>
                     </div>
@@ -702,17 +755,26 @@ export function CommitmentsAndTaxesTab({
                     </div>
                   </div>
 
-                  {/* Bandeau Échéancier clair */}
-                  {(scheduleSummary || breakdownSummary) && (
+                  {/* Bandeau Échéancier clair + marqueur renégociation prévue */}
+                  {(scheduleSummary || breakdownSummary || schedule.renegotiationLabel) && (
                     <div className="mt-3 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
                       {scheduleSummary && (
                         <p className="font-semibold text-[var(--text-primary)]">
                           Échéancier : {scheduleSummary}
+                          {schedule.lastRegularMonthLabel
+                            ? ` (mensualités jusqu'en ${schedule.lastRegularMonthLabel})`
+                            : ""}
                         </p>
                       )}
                       {breakdownSummary && (
                         <p className="mt-0.5 tabular-nums">
-                          {totalMonthsPaid}/{totalInstallments} échéances · {breakdownSummary}
+                          {schedule.regularPaid}/{schedule.regularCount} mensualités payées
+                          {schedule.hasBalloon ? ` · ${totalMonthsPaid}/${totalInstallments} échéances` : ""} · {breakdownSummary}
+                        </p>
+                      )}
+                      {schedule.renegotiationLabel && (
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-full border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--gold)]">
+                          {schedule.renegotiationLabel}
                         </p>
                       )}
                     </div>
@@ -747,8 +809,15 @@ export function CommitmentsAndTaxesTab({
                             : "border-[var(--border-subtle)] bg-[var(--bg-control)]"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[13px]">
-                          <span className="font-semibold">{p.label}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                          <span className="flex flex-wrap items-center gap-1.5 font-semibold">
+                            <span>{p.label}</span>
+                            {p.is_balloon_balance && com.renegotiable && (
+                              <span className="rounded-full border border-[var(--gold)]/45 bg-[var(--gold)]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[var(--gold)]">
+                                Renégociation prévue
+                              </span>
+                            )}
+                          </span>
                           <span className="font-bold tabular-nums">
                             {p.is_balloon_balance
                               ? formatEur(p.monthly_amount)
@@ -757,8 +826,12 @@ export function CommitmentsAndTaxesTab({
                         </div>
                         <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                           {p.is_balloon_balance
-                            ? `Échéance prévue : ${formatShortDate(p.start_date)} — modifiable avant échéance`
-                            : `${p.months_paid} / ${p.months_count} mensualités payées`}
+                            ? `Échéance prévue : ${formatShortDate(p.start_date || com.review_date)} — plan à renégocier avant cette date`
+                            : `${p.months_paid} / ${p.months_count} mensualités payées${
+                                schedule.lastRegularMonthLabel
+                                  ? ` · jusqu'en ${schedule.lastRegularMonthLabel}`
+                                  : ""
+                              }`}
                         </p>
                       </div>
                     ))}
@@ -825,7 +898,8 @@ export function CommitmentsAndTaxesTab({
                   {formatEur(taxData.grandTotal)}
                 </p>
                 <p className="mt-1 text-[12px] text-[var(--text-secondary)]">
-                  Total des éléments fiscaux suivis sur {taxYear} ({taxData.yearTxs.length} pièces)
+                  Total des éléments fiscaux suivis sur {taxYear} ({taxData.yearTxs.length}{" "}
+                  {taxData.yearTxs.length > 1 ? "pièces" : "pièce"})
                 </p>
                 {taxData.totalEstimatedSaving > 0 && (
                   <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--green)]/30 bg-[var(--green-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--green)] tabular-nums">
@@ -926,8 +1000,8 @@ export function CommitmentsAndTaxesTab({
             <p>
               <strong className="text-[var(--text-primary)]">Avertissement indicatif :</strong>{" "}
               Outil d&apos;aide à la préparation fiscale belge (revenus {taxYear}) — ne remplace pas
-              un comptable. Vérifiez toujours vos plafonds officiels sur MyMinfin avant de valider
-              votre déclaration.
+              un comptable. Vérifie toujours tes plafonds officiels sur MyMinfin avant de valider
+              ta déclaration.
             </p>
           </div>
 
@@ -1111,10 +1185,10 @@ export function CommitmentsAndTaxesTab({
                     4. Pourquoi pas d&apos;envoi direct vers Tax-on-web ?
                   </p>
                   <p className="mt-1 text-[var(--text-secondary)]">
-                    Pour votre sécurité, le SPF Finances réserve la soumission directe au portail
+                    Pour ta sécurité, le SPF Finances réserve la soumission directe au portail
                     officiel <strong>MyMinfin</strong> (Itsme / eID) ou au portail comptable agréé
-                    (TaxWorkBox). Ankora prépare votre dossier légal complet : copiez chaque code en
-                    1 clic, exportez votre PDF/CSV et vérifiez le calcul final dans{" "}
+                    (TaxWorkBox). Ankora prépare ton dossier légal complet : copie chaque code en
+                    1 clic, exporte ton PDF/CSV et vérifie le calcul final dans{" "}
                     <strong>Tax-Calc</strong> sur MyMinfin.
                   </p>
                 </div>
@@ -1138,7 +1212,7 @@ export function CommitmentsAndTaxesTab({
         open={Boolean(editTarget)}
         onClose={() => setEditTarget(null)}
         title="Modifier l'engagement"
-        subtitle="Corrigez librement le solde, les montants, la date ou vos notes"
+        subtitle="Corrige librement le solde, les montants, la date ou tes notes"
       >
         <form onSubmit={handleSaveEdit} className="space-y-4">
           <div className="apple-card space-y-3.5 p-4">
@@ -1322,7 +1396,7 @@ export function CommitmentsAndTaxesTab({
             <span>
               {renegBalloonPreview > 0
                 ? `Après ${renegMonths} mois, il restera un solde renégociable de ${formatEur(renegBalloonPreview)}.`
-                : "Ce nouveau plan solde l'intégralité de votre engagement !"}
+                : "Ce nouveau plan solde l'intégralité de ton engagement !"}
             </span>
           </div>
 

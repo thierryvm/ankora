@@ -5,9 +5,9 @@
   color-scheme: dark;
   --bg-canvas: #050608;
   --bg-elevated: #0e1015;
-  --bg-card: rgba(24, 26, 32, 0.78);
+  --bg-card: rgba(20, 22, 29, 0.92);
   --bg-card-solid: #16181e;
-  --bg-card-hover: rgba(34, 37, 46, 0.88);
+  --bg-card-hover: rgba(30, 33, 42, 0.95);
   --bg-control: rgba(255, 255, 255, 0.065);
   --bg-control-strong: rgba(255, 255, 255, 0.11);
   --border-subtle: rgba(255, 255, 255, 0.085);
@@ -80,6 +80,55 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+  scroll-behavior: smooth;
+}
+
+/* Marge d'ancrage globale pour que les liens #faq, #simulateur, #tarifs, #en-pratique ne glissent jamais sous l'en-tête sticky (mobile 122px / desktop 76px) */
+section[id],
+div[id] {
+  scroll-margin-top: 140px;
+}
+
+@media (min-width: 768px) {
+  section[id],
+  div[id] {
+    scroll-margin-top: 96px;
+  }
+}
+
+/* Verrouillage sombre de la vitrine publique (évite tout contraste blanc sur clair si data-theme="light" ou repli backdrop-filter) */
+.ankora-landing-dark {
+  color-scheme: dark;
+  background-color: #050608 !important;
+  color: #f5f5f7 !important;
+  --bg-canvas: #050608;
+  --bg-elevated: #0e1015;
+  --bg-card: rgba(20, 22, 29, 0.94);
+  --bg-card-solid: #16181e;
+  --bg-control: rgba(255, 255, 255, 0.065);
+  --bg-control-strong: rgba(255, 255, 255, 0.11);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f7;
+  --text-secondary: #a8adb8;
+  --text-muted: #8b909d;
+}
+
+.ankora-landing-dark .apple-sheet {
+  background: rgba(14, 16, 22, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f5f5f7;
+}
+
+.ankora-landing-dark .apple-input {
+  background-color: rgba(255, 255, 255, 0.065);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+}
+
+.ankora-landing-dark .apple-segmented {
+  background-color: rgba(0, 0, 0, 0.48);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 /* Équilibre typographique (ECC make-interfaces-feel-better) */
@@ -116,8 +165,11 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-/* Carte Apple Liquid Glass avec reflet spéculaire supérieur */
+/* Carte Apple Liquid Glass avec reflet spéculaire supérieur + repli solide sur navigateurs mobiles */
 .apple-card {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--bg-card-solid);
   background: var(--bg-card);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
@@ -137,6 +189,9 @@ p {
 }
 
 .apple-hero {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--bg-card-solid);
   background: var(--hero-gradient);
   backdrop-filter: blur(26px) saturate(180%);
   -webkit-backdrop-filter: blur(26px) saturate(180%);
@@ -356,8 +411,10 @@ p {
 
 .ankora-bento-card {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
-  background: linear-gradient(165deg, rgba(26, 29, 38, 0.86) 0%, rgba(15, 17, 23, 0.92) 100%);
+  background-color: #13161e;
+  background: linear-gradient(165deg, rgba(24, 28, 38, 0.94) 0%, rgba(14, 16, 22, 0.97) 100%);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 26px;
   box-shadow:
