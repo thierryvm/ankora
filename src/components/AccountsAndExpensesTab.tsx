@@ -494,7 +494,7 @@ export function AccountsAndExpensesTab({
     const isCsv = lowerName.endsWith(".csv") || file.type === "text/csv" || file.type === "application/vnd.ms-excel";
 
     if (!isPdf && !isCsv) {
-      setCsvError("Format non pris en charge. Choisissez un relevé bancaire .CSV ou .PDF.");
+      setCsvError("Format non pris en charge. Choisis un relevé bancaire .CSV ou .PDF.");
       return;
     }
 
@@ -542,7 +542,7 @@ export function AccountsAndExpensesTab({
         if (enriched.length === 0) {
           setCsvError(
             payload.parsed.warnings[0] ||
-              "Aucune opération bancaire détectée dans ce PDF. Vérifiez qu'il ne s'agit pas d'un scan image."
+              "Aucune opération bancaire détectée dans ce PDF. Vérifie qu'il ne s'agit pas d'un scan image."
           );
         } else {
           const bankLabel = payload.parsed.bankDetected ? `${payload.parsed.bankDetected} · ` : "";
@@ -577,7 +577,7 @@ export function AccountsAndExpensesTab({
 
       if (result.items.length === 0) {
         setCsvError(
-          result.warnings[0] || "Aucune opération valide détectée. Vérifiez le format de votre relevé CSV."
+          result.warnings[0] || "Aucune opération valide détectée. Vérifie le format de ton relevé CSV."
         );
       } else {
         const bankLabel = result.bankDetected ? `${result.bankDetected} · ` : "";
@@ -588,7 +588,7 @@ export function AccountsAndExpensesTab({
         setCsvFeedback(`Relevé CSV analysé (${bankLabel}${result.items.length} lignes)${learnedNote}.`);
       }
     } catch {
-      setCsvError("Erreur lors de la lecture du fichier. Réessayez avec l'extrait officiel de votre banque.");
+      setCsvError("Erreur lors de la lecture du fichier. Réessaie avec l'extrait officiel de ta banque.");
     } finally {
       setParsingStatement(false);
     }
@@ -759,7 +759,7 @@ export function AccountsAndExpensesTab({
           <div className="mb-3.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 px-3.5 py-2.5 text-[12px]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[var(--text-secondary)]">
-                Effort mensuel pour tenir vos dates cibles :
+                Effort mensuel pour tenir tes dates cibles :
               </span>
               <strong
                 className={`tabular-nums ${
@@ -773,15 +773,15 @@ export function AccountsAndExpensesTab({
             </div>
             <p className="mt-1 text-[11px] text-[var(--text-muted)]">
               {goalsPlan.totalMonthlyNeeded <= summary.recommendedFreeSavings
-                ? `Couvert par votre épargne libre recommandée (${formatEur(summary.recommendedFreeSavings)}/mois).`
-                : `Votre épargne libre recommandée est de ${formatEur(summary.recommendedFreeSavings)}/mois (plancher vie courante protégé). Écart de ${formatEur(round2(goalsPlan.totalMonthlyNeeded - summary.recommendedFreeSavings))}/mois : ajustez une date cible ou priorisez un projet.`}
+                ? `Couvert par ton épargne libre recommandée (${formatEur(summary.recommendedFreeSavings)}/mois).`
+                : `Ton épargne libre recommandée est de ${formatEur(summary.recommendedFreeSavings)}/mois (plancher vie courante protégé). Écart de ${formatEur(round2(goalsPlan.totalMonthlyNeeded - summary.recommendedFreeSavings))}/mois : ajuste une date cible ou priorise un projet.`}
             </p>
           </div>
         )}
 
         {goals.length === 0 ? (
           <p className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-4 py-5 text-center text-[12.5px] text-[var(--text-muted)]">
-            Créez une cagnotte (Fonds d&apos;urgence, Vacances, Auto…) pour donner un but clair à votre épargne libre.
+            Crée une cagnotte (Fonds d&apos;urgence, Vacances, Auto…) pour donner un but clair à ton épargne libre.
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1086,7 +1086,7 @@ export function AccountsAndExpensesTab({
         open={goalSheetOpen}
         onClose={() => setGoalSheetOpen(false)}
         title={editingGoal ? "Modifier le projet" : "Nouveau projet d'épargne"}
-        subtitle="Donnez un objectif concret à votre épargne libre"
+        subtitle="Donne un objectif concret à ton épargne libre"
       >
         <form onSubmit={handleSaveGoal} className="space-y-4">
           <div className="space-y-1">
@@ -1349,7 +1349,7 @@ export function AccountsAndExpensesTab({
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
               <span>
                 L&apos;IBAN reste masqué sur la carte (bouton œil + copie 1 tap, re-masquage auto 15 s).
-                Ne saisissez jamais les 16 chiffres ni le CVV d&apos;une carte bancaire.
+                Ne saisis jamais les 16 chiffres ni le CVV d&apos;une carte bancaire.
               </span>
             </div>
 
@@ -1403,7 +1403,7 @@ export function AccountsAndExpensesTab({
                   role="alert"
                   className="rounded-[10px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--gold)]"
                 >
-                  Saisissez exactement 4 chiffres (jamais le code CVV à 3 chiffres au dos).
+                  Saisis exactement 4 chiffres (jamais le code CVV à 3 chiffres au dos).
                 </p>
               )}
               <p className="text-[11px] text-[var(--text-muted)]">
@@ -1566,7 +1566,7 @@ export function AccountsAndExpensesTab({
                                 )
                               );
                               setCsvFeedback(
-                                `Règle mémorisée : « ${item.title.slice(0, 24)} » → ${nextCat} pour vos prochains imports.`
+                                `Règle mémorisée : « ${item.title.slice(0, 24)} » → ${nextCat} pour tes prochains imports.`
                               );
                             }}
                             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-control)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]"

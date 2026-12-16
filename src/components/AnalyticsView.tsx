@@ -177,30 +177,35 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         : 1;
 
     let score = 50;
-    if (fixedRatio <= 0.5) score += 18;
-    else if (fixedRatio <= 0.6) score += 10;
-    else score -= 8;
+    const fixedPts = fixedRatio <= 0.5 ? 18 : fixedRatio <= 0.6 ? 10 : -8;
+    const savingsPts = savingsRatio >= 0.1 ? 15 : savingsRatio >= 0.05 ? 8 : 0;
+    const provPts = provisionCoverage >= 0.5 ? 10 : 4;
+    const cushionPts =
+      summary.savingsFreePocket >= summary.monthlyFixedBills
+        ? 10
+        : summary.savingsFreePocket > 0
+          ? 5
+          : -12;
+    const commitPts = commitRatio > 0.15 ? -8 : 0;
 
-    if (savingsRatio >= 0.1) score += 15;
-    else if (savingsRatio >= 0.05) score += 8;
-
-    if (provisionCoverage >= 0.5) score += 10;
-    else score += 4;
-
-    if (summary.savingsFreePocket >= summary.monthlyFixedBills) score += 10;
-    else if (summary.savingsFreePocket > 0) score += 5;
-    else score -= 12;
-
-    if (commitRatio > 0.15) score -= 8;
-
+    score += fixedPts + savingsPts + provPts + cushionPts + commitPts;
     score = Math.max(15, Math.min(98, Math.round(score)));
+
+    const breakdown = [
+      { label: "Base", pts: 50 },
+      { label: "Charges fixes", pts: fixedPts },
+      { label: "Épargne", pts: savingsPts },
+      { label: "Provisions", pts: provPts },
+      { label: "Coussin libre", pts: cushionPts },
+      ...(commitPts !== 0 ? [{ label: "Engagements > 15 %", pts: commitPts }] : []),
+    ];
 
     const strengths: string[] = [];
     const warnings: string[] = [];
 
     if (savingsRatio >= 0.06) {
       strengths.push(
-        `Épargne libre équilibrée : ${Math.round(savingsRatio * 100)} % de vos rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
+        `Épargne libre équilibrée : ${Math.round(savingsRatio * 100)} % de tes rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
       );
     } else {
       warnings.push(
@@ -210,7 +215,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
     if (summary.savingsFreePocket > 0) {
       strengths.push(
-        `Épargne libre (${formatEur(summary.savingsFreePocket)}) protégée au-delà de vos provisions (${formatEur(summary.totalProvisionedReserve)}).`
+        `Épargne libre (${formatEur(summary.savingsFreePocket)}) protégée au-delà de tes provisions (${formatEur(summary.totalProvisionedReserve)}).`
       );
     } else {
       warnings.push(
@@ -233,7 +238,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         `Engagements en cours (SPF / crédits) : ${formatEur(summary.totalCommitmentsRemaining)} restants à suivre.`
       );
     } else {
-      strengths.push("Aucun solde d'engagement ou de crédit restant.");
+      strengths.push("Aucun restant dû d'engagement ou de crédit.");
     }
 
     const label =
@@ -241,7 +246,17 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     const accent =
       score >= 80 ? palette.sage : score >= 65 ? palette.slateBlue : palette.warmSand;
 
-    return { score, label, accent, strengths, warnings, fixedRatio, commitRatio, savingsRatio };
+    return {
+      score,
+      label,
+      accent,
+      breakdown,
+      strengths,
+      warnings,
+      fixedRatio,
+      commitRatio,
+      savingsRatio,
+    };
   }, [summary, data.recurringItems, palette.sage, palette.slateBlue, palette.warmSand]);
 
   // Courbe moderne de vélocité des dépenses du mois (courbe lissée + dégradé + point interactif)
@@ -363,26 +378,29 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const netWorthReal = round2(summary.totalNetWorth - summary.totalCommitmentsRemaining);
   const liquidVsDebtMax = Math.max(1, summary.totalNetWorth, summary.totalCommitmentsRemaining);
 
-  // Règle 50 / 30 / 20
+  // Règle 50 / 30 / 20 avec arrondi aux plus forts restes (totalise toujours exactement 100 %)
   const hasIncome = summary.monthlyIncome > 0;
-  const needsPct = hasIncome
-    ? Math.round(
-        ((summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / summary.monthlyIncome) *
-          100
-      )
-    : 0;
-  const wantsPct = hasIncome
-    ? Math.round((summary.recommendedTransferToDaily / summary.monthlyIncome) * 100)
-    : 0;
-  const saveDebtPct = hasIncome
-    ? Math.max(
-        0,
-        Math.round(
-          ((summary.recommendedFreeSavings + summary.monthlyCommitments) / summary.monthlyIncome) *
-            100
-        )
-      )
-    : 0;
+  const [needsPct, wantsPct, saveDebtPct] = useMemo(() => {
+    if (!hasIncome) return [0, 0, 0] as const;
+    const rawVals = [
+      Math.max(0, summary.monthlyFixedBills + summary.monthlySmoothedProvisions),
+      Math.max(0, summary.recommendedTransferToDaily),
+      Math.max(0, summary.recommendedFreeSavings + summary.monthlyCommitments),
+    ];
+    const total = rawVals.reduce((s, v) => s + v, 0);
+    if (total <= 0) return [0, 0, 0] as const;
+    const exact = rawVals.map((v) => (v / total) * 100);
+    const floors = exact.map((v) => Math.floor(v));
+    let remainder = 100 - floors.reduce((s, v) => s + v, 0);
+    const order = exact
+      .map((v, idx) => ({ idx, frac: v - floors[idx] }))
+      .sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < order.length && remainder > 0; i++) {
+      floors[order[i].idx] += 1;
+      remainder -= 1;
+    }
+    return [floors[0], floors[1], floors[2]] as const;
+  }, [hasIncome, summary]);
 
   return (
     <div className="space-y-4 pb-6">
@@ -396,8 +414,21 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             </div>
             <h2 className="mt-2.5 text-[23px] font-semibold tracking-tight">{health.label}</h2>
             <p className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)]">
-              Lecture synthétique de votre équilibre mensuel, vos provisions et votre épargne.
+              Lecture synthétique de ton équilibre mensuel, tes provisions et ton épargne.
             </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
+              {health.breakdown.map((b) => (
+                <span
+                  key={b.label}
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2 py-0.5 text-[var(--text-secondary)]"
+                >
+                  {b.label}{" "}
+                  <strong className="text-[var(--text-primary)]">
+                    {b.label === "Base" ? b.pts : b.pts > 0 ? `+${b.pts}` : b.pts}
+                  </strong>
+                </span>
+              ))}
+            </div>
           </div>
 
           <div className="relative flex h-24 w-24 shrink-0 items-center justify-center">
@@ -702,7 +733,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             <div>
               <h3 className="text-[14.5px] font-semibold">Enveloppes mensuelles variables</h3>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Suivi de vos dépenses du mois face à vos repères
+                Suivi de tes dépenses du mois face à tes repères
               </p>
             </div>
           </div>
@@ -719,7 +750,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
         {(data.categoryBudgets ?? []).length === 0 ? (
           <p className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/50 px-4 py-5 text-center text-[12.5px] text-[var(--text-muted)]">
-            Aucune enveloppe configurée. Ajoutez un repère mensuel (Courses, Loisirs, Carburant…).
+            Aucune enveloppe configurée. Ajoute un repère mensuel (Courses, Loisirs, Carburant…).
           </p>
         ) : (
           <div className="space-y-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Sparkles,
   Calendar,
@@ -102,8 +102,7 @@ export function QuickExpenseSheet({
     accounts.find((a) => a.role === "savings")?.id ?? accounts[1]?.id ?? "";
 
   const [kind, setKind] = useState<TransactionKind>("expense");
-  const [entryMode, setEntryMode] = useState<"detailed" | "express">("detailed");
-  const [expressBusyCat, setExpressBusyCat] = useState<string | null>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
   const [amountStr, setAmountStr] = useState("");
   const [title, setTitle] = useState("");
   const [accountId, setAccountId] = useState(defaultExpenseAccount);
@@ -134,6 +133,13 @@ export function QuickExpenseSheet({
       return next;
     });
   };
+
+  // Focus immédiat sur le montant dès l'ouverture pour saisir en 2 taps sur mobile
+  useEffect(() => {
+    if (!open) return;
+    const id = window.setTimeout(() => amountInputRef.current?.focus(), 80);
+    return () => window.clearTimeout(id);
+  }, [open]);
 
   // S'assurer que le compte sélectionné existe toujours quand les comptes chargent/changent
   useEffect(() => {
@@ -279,7 +285,7 @@ export function QuickExpenseSheet({
 
     const numeric = parseAmount(amountStr);
     if (!Number.isFinite(numeric) || numeric <= 0) {
-      setErrorMsg("Indiquez un montant supérieur à 0 €.");
+      setErrorMsg("Indique un montant supérieur à 0\u00A0€.");
       return;
     }
 
@@ -292,7 +298,7 @@ export function QuickExpenseSheet({
         : null;
 
     if (kind === "transfer" && !effectiveToAccountId) {
-      setErrorMsg("Choisissez un compte de destination différent.");
+      setErrorMsg("Choisis un compte de destination différent.");
       return;
     }
 
@@ -320,7 +326,7 @@ export function QuickExpenseSheet({
       });
 
       if (!result.ok) {
-        setErrorMsg(result.error || "Impossible d'enregistrer l'opération. Réessayez.");
+        setErrorMsg(result.error || "Impossible d'enregistrer l'opération. Réessaie.");
         return;
       }
 
@@ -333,49 +339,9 @@ export function QuickExpenseSheet({
       setErrorMsg(null);
       onClose();
     } catch {
-      setErrorMsg("Connexion au serveur impossible pour le moment. Réessayez dans un instant.");
+      setErrorMsg("Connexion au serveur impossible pour le moment. Réessaie dans un instant.");
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleExpressCategoryTap = async (categoryId: string) => {
-    setErrorMsg(null);
-    const numeric = parseAmount(amountStr);
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      setErrorMsg("Saisis d'abord le montant en € puis touche une catégorie.");
-      return;
-    }
-    const effectiveAccountId = defaultExpenseAccount || defaultMainAccount || null;
-    setSaving(true);
-    setExpressBusyCat(categoryId);
-    try {
-      const result = await onSubmit({
-        title: title.trim() || categoryId,
-        amount: numeric,
-        kind: "expense",
-        account_id: effectiveAccountId,
-        to_account_id: null,
-        category: categoryId,
-        tax_category: null,
-        receipt_label: null,
-        occurred_on: getLocalIsoDate(),
-        notes: "",
-      });
-      if (!result.ok) {
-        setErrorMsg(result.error || "Impossible d'enregistrer l'opération. Réessayez.");
-        return;
-      }
-      setAmountStr("");
-      setTitle("");
-      setManualCategory(null);
-      setErrorMsg(null);
-      onClose();
-    } catch {
-      setErrorMsg("Connexion au serveur impossible pour le moment. Réessayez.");
-    } finally {
-      setSaving(false);
-      setExpressBusyCat(null);
     }
   };
 
@@ -384,110 +350,8 @@ export function QuickExpenseSheet({
       open={open}
       onClose={onClose}
       title="Nouvelle opération"
-      subtitle="Encodage complet ou saisie express en 3 secondes"
+      subtitle="Saisie rapide en quelques secondes"
     >
-      <div className="mb-3 flex items-center justify-between gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-1 text-[12px] font-semibold">
-        <button
-          type="button"
-          onClick={() => {
-            setEntryMode("detailed");
-            setErrorMsg(null);
-          }}
-          className={`flex-1 rounded-[11px] py-1.5 transition ${
-            entryMode === "detailed"
-              ? "apple-segmented-active"
-              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          Complet (Dépense / Rentrée / Virement)
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setEntryMode("express");
-            setKind("expense");
-            setErrorMsg(null);
-          }}
-          className={`shrink-0 rounded-[11px] px-3 py-1.5 transition ${
-            entryMode === "express"
-              ? "apple-segmented-active"
-              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
-        >
-          ⚡ Express 3 s
-        </button>
-      </div>
-
-      {entryMode === "express" ? (
-        <div className="space-y-4">
-          <div className="apple-hero p-4 text-center">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-strong)]">
-              Dépense rapide · 1. Montant · 2. Touche une catégorie
-            </p>
-            <div className="mt-2 flex items-center justify-center gap-1">
-              <input
-                type="text"
-                inputMode="decimal"
-                autoFocus
-                placeholder="0,00"
-                value={amountStr}
-                onChange={(e) => {
-                  setAmountStr(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                className="display-figure w-48 bg-transparent text-center text-[44px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
-              <span className="text-[24px] font-semibold text-[var(--text-muted)]">€</span>
-            </div>
-            <div className="mt-2.5 flex justify-center gap-1.5">
-              {QUICK_AMOUNTS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => addQuickAmount(val)}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)] tabular-nums transition active:scale-95"
-                >
-                  +{val} €
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-[14px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--red)]"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          <div className="apple-card p-3.5">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {availableCategories.slice(0, 8).map((cat) => {
-                const shortLabel = cat.id.split(" & ")[0];
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    disabled={saving}
-                    onClick={() => handleExpressCategoryTap(cat.id)}
-                    className="flex flex-col items-center justify-center gap-1.5 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-2 py-3 text-center transition hover:border-[var(--brand)] active:scale-95 disabled:opacity-50"
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
-                      <CategoryIcon category={cat.key} className="h-4.5 w-4.5" />
-                    </span>
-                    <span className="text-[11.5px] font-semibold leading-tight text-[var(--text-primary)]">
-                      {expressBusyCat === cat.id ? "Envoi…" : shortLabel}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      ) : (
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented Control Apple haute lisibilité */}
         <div className="apple-segmented grid grid-cols-3 text-[13px] font-semibold">
@@ -536,22 +400,26 @@ export function QuickExpenseSheet({
               ? "Dépense de vie courante"
               : kind === "income"
                 ? "Rentrée ponctuelle reçue"
-                : "Virement entre vos comptes"}
+                : "Virement entre tes comptes"}
           </p>
           <p className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">
             {kind === "expense"
               ? "Courses, essence, sorties… (les factures fixes se gèrent dans Factures)"
               : kind === "income"
                 ? "Prime, remboursement… (les revenus mensuels se gèrent dans Factures)"
-                : "Déplace de l'argent d'un de vos comptes vers un autre"}
+                : "Déplace de l'argent d'un de tes comptes vers un autre"}
           </p>
           <div className="mt-1 flex items-center justify-center gap-1">
             <input
+              ref={amountInputRef}
               type="text"
               inputMode="decimal"
               placeholder="0,00"
               value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
+              onChange={(e) => {
+                setAmountStr(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
               required
               className="display-figure w-48 bg-transparent text-center text-[42px] font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
@@ -566,7 +434,7 @@ export function QuickExpenseSheet({
                 onClick={() => addQuickAmount(val)}
                 className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)] tabular-nums transition active:scale-95"
               >
-                +{val} €
+                +{val}{"\u00A0"}€
               </button>
             ))}
           </div>
@@ -594,10 +462,10 @@ export function QuickExpenseSheet({
                 type="text"
                 placeholder={
                   kind === "expense"
-                    ? "Tapez ou choisissez ci-dessous (Colruyt, Intermarché...)"
+                    ? "Tape ou choisis ci-dessous (Colruyt, Intermarché…)"
                     : kind === "income"
-                      ? "Ex. Salaire, Remboursement, Prime... (optionnel)"
-                      : "Ex. Virement épargne, Revolut... (optionnel)"
+                      ? "Ex. Salaire, Remboursement, Prime… (optionnel)"
+                      : "Ex. Virement épargne, Revolut… (optionnel)"
                 }
                 value={title}
                 onChange={(e) => {
@@ -660,7 +528,7 @@ export function QuickExpenseSheet({
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-soft)] px-3 py-1 text-[12px] font-medium text-[var(--brand-strong)]">
               <Sparkles className="h-3.5 w-3.5" />
               {learnedFromHistory
-                ? `Appris de vos habitudes : ${learnedFromHistory}`
+                ? `Appris de tes habitudes : ${learnedFromHistory}`
                 : `Catégorie détectée : ${detected!.label}`}
             </div>
           )}
@@ -1018,15 +886,20 @@ export function QuickExpenseSheet({
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="apple-btn-primary w-full rounded-[16px] py-3.5 text-[15px] font-semibold disabled:opacity-60"
-        >
-          {saving ? "Enregistrement..." : "Enregistrer l'opération"}
-        </button>
+        <div className="sticky bottom-0 z-10 -mx-1 bg-[var(--bg-elevated)]/95 pb-1 pt-2 backdrop-blur-md">
+          <button
+            type="submit"
+            disabled={saving}
+            className="apple-btn-primary w-full rounded-[16px] py-3.5 text-[15px] font-semibold disabled:opacity-60"
+          >
+            {saving
+              ? "Enregistrement..."
+              : amountStr.trim() && Number.isFinite(parseAmount(amountStr)) && parseAmount(amountStr) > 0
+                ? `Enregistrer · ${formatEur(parseAmount(amountStr))}`
+                : "Enregistrer l'opération"}
+          </button>
+        </div>
       </form>
-      )}
     </BottomSheet>
   );
 }

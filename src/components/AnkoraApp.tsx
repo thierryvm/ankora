@@ -728,7 +728,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     {!isOnline
                       ? pendingSyncCount > 0
                         ? `Hors ligne · ${pendingSyncCount} opération${pendingSyncCount > 1 ? "s" : ""} en attente de synchro`
-                        : "Mode hors ligne actif — vos saisies seront synchronisées dès le retour du réseau."
+                        : "Mode hors ligne actif — tes saisies seront synchronisées dès le retour du réseau."
                       : `${pendingSyncCount} opération${pendingSyncCount > 1 ? "s" : ""} hors ligne en attente de synchronisation.`}
                   </span>
                 </div>

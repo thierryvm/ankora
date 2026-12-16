@@ -20,6 +20,7 @@ import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { AppleDayOfMonthPicker } from "./AppleStepperPicker";
 import {
+  buildCommitmentSchedule,
   formatEur,
   formatShortDate,
   FREQUENCY_LABELS,
@@ -136,6 +137,7 @@ export function BillsAndSmoothingTab({
   const [taxCategory, setTaxCategory] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const yearMonth = `${selectedYear}-${String(selectedMonth + 1).padStart(2, "0")}`;
   const monthLabel = `${MONTH_FR[selectedMonth]} ${selectedYear}`;
@@ -172,15 +174,33 @@ export function BillsAndSmoothingTab({
     [data.commitments]
   );
 
+  // Source unique de vérité calendrier pour les engagements du mois affiché
+  const commitmentsForSelectedMonth = useMemo(() => {
+    return activeCommitments.map((com) => {
+      const schedule = buildCommitmentSchedule(com);
+      const monthSlots = schedule.byYearMonth.get(yearMonth) ?? [];
+      const regularSlot = monthSlots.find((s) => !s.isBalloon) ?? null;
+      const balloonSlot = monthSlots.find((s) => s.isBalloon) ?? null;
+      return {
+        com,
+        schedule,
+        regularSlot,
+        balloonSlot,
+        costForMonth: regularSlot ? regularSlot.amount : 0,
+      };
+    });
+  }, [activeCommitments, yearMonth]);
+
   const monthlyStats = useMemo(() => {
-    let totalDue = 0;
+    let fixedBillsTotal = 0;
+    let commitmentsTotal = 0;
     let remainingDue = 0;
     let paidCount = 0;
     let totalCount = 0;
 
     for (const bill of monthlyBills) {
       totalCount++;
-      totalDue += bill.amount;
+      fixedBillsTotal += bill.amount;
       if (bill.paid_months.includes(yearMonth)) {
         paidCount++;
       } else {
@@ -188,32 +208,37 @@ export function BillsAndSmoothingTab({
       }
     }
 
-    for (const com of activeCommitments) {
-      const cost = getMonthlyCommitmentCost(com);
+    for (const { com, costForMonth } of commitmentsForSelectedMonth) {
+      if (costForMonth <= 0) continue;
       totalCount++;
-      totalDue += cost;
+      commitmentsTotal += costForMonth;
       if (com.paid_months.includes(yearMonth)) {
         paidCount++;
       } else {
-        remainingDue += cost;
+        remainingDue += costForMonth;
       }
     }
 
+    const totalDue = round2(fixedBillsTotal + commitmentsTotal);
     const smoothedMonthlyEffort = round2(
       smoothedItems.reduce((s, i) => s + toMonthlyAmount(i.amount, i.frequency), 0)
     );
-    const totalCountedMonthly = round2(totalDue + smoothedMonthlyEffort);
+    const permanentMonthly = round2(fixedBillsTotal + smoothedMonthlyEffort);
+    const totalCountedMonthly = round2(permanentMonthly + commitmentsTotal);
 
     return {
-      totalDue: round2(totalDue),
+      totalDue,
+      fixedBillsTotal: round2(fixedBillsTotal),
+      commitmentsTotal: round2(commitmentsTotal),
       remainingDue: round2(remainingDue),
       paidCount,
       totalCount,
       smoothedMonthlyEffort,
+      permanentMonthly,
+      permanentAnnual: round2(permanentMonthly * 12),
       totalCountedMonthly,
-      totalCountedAnnual: round2(totalCountedMonthly * 12),
     };
-  }, [monthlyBills, activeCommitments, smoothedItems, yearMonth]);
+  }, [monthlyBills, commitmentsForSelectedMonth, smoothedItems, yearMonth]);
 
   const openCreateSheet = (presetKind: RecurringKind) => {
     const defaultMain = data.accounts.find((a) => a.role === "main")?.id ?? data.accounts[0]?.id ?? "";
@@ -448,7 +473,7 @@ export function BillsAndSmoothingTab({
 
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3.5">
           <p className="text-[12px] text-[var(--text-secondary)]">
-            Touchez une pastille pour pointer vos paiements.
+            Touche une pastille pour pointer tes paiements.
           </p>
           <button
             type="button"
@@ -467,8 +492,8 @@ export function BillsAndSmoothingTab({
             <h3 className="text-[14px] font-semibold">Rentrées mensuelles</h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
               {incomes.length > 0
-                ? `${incomes.length} source${incomes.length > 1 ? "s" : ""} · ${incomes.filter((i) => i.paid_months.includes(yearMonth)).length}/${incomes.length} reçue${incomes.length > 1 ? "s" : ""} ce mois`
-                : "Cumulez plusieurs sources (salaire, Solidaris, Ethias...)"}
+                ? `${incomes.length} source${incomes.length > 1 ? "s" : ""} · ${incomes.filter((i) => i.paid_months.includes(yearMonth)).length}/${incomes.length} pointée${incomes.length > 1 ? "s" : ""} reçue${incomes.length > 1 ? "s" : ""} ce mois`
+                : "Cumule plusieurs sources (salaire, Solidaris, Ethias…)"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -487,11 +512,14 @@ export function BillsAndSmoothingTab({
         <div className="divide-y divide-[var(--border-subtle)]">
           {incomes.length === 0 ? (
             <div className="px-4 py-5 text-center text-[13px] text-[var(--text-secondary)]">
-              Aucune rentrée configurée. Ajoutez vos sources (salaire, mutuelle, indemnités…).
+              Aucune rentrée configurée. Ajoute tes sources (salaire, mutuelle, indemnités…).
             </div>
           ) : (
             incomes.map((inc) => {
               const isReceived = inc.paid_months.includes(yearMonth);
+              const isCurrentMonthView =
+                selectedYear === now.getFullYear() && selectedMonth === now.getMonth();
+              const isEarlyReceived = isReceived && isCurrentMonthView && now.getDate() < inc.due_day;
               const targetAcc = data.accounts.find((a) => a.id === inc.account_id);
               const monthlyEq = toMonthlyAmount(inc.amount, inc.frequency);
               return (
@@ -513,16 +541,21 @@ export function BillsAndSmoothingTab({
                     className="min-w-0 flex-1 cursor-pointer"
                     onClick={() => onToggleRecurringPaid(inc.id, yearMonth)}
                   >
-                    <p className="truncate text-[14px] font-medium">
-                      {inc.title}
-                      {isReceived && (
-                        <span className="ml-1.5 rounded-full bg-[var(--green)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--green)]">
-                          Reçue
+                    <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-medium">
+                      <span className="truncate">{inc.title}</span>
+                      {isReceived ? (
+                        <span className="shrink-0 rounded-full bg-[var(--green)]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--green)]">
+                          {isEarlyReceived ? "Pointée reçue" : "Reçue"}
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                          Prévue le {inc.due_day}
                         </span>
                       )}
                     </p>
                     <p className="truncate text-[12px] text-[var(--text-secondary)]">
-                      Le {inc.due_day} · {FREQUENCY_LABELS[inc.frequency]}
+                      {isReceived ? `Prévue le ${inc.due_day}` : `Jour ${inc.due_day}`} ·{" "}
+                      {FREQUENCY_LABELS[inc.frequency]}
                       {targetAcc ? ` · ${targetAcc.name}` : ""}
                       {inc.notes ? ` · ${inc.notes}` : ""}
                     </p>
@@ -530,11 +563,11 @@ export function BillsAndSmoothingTab({
 
                   <div className="flex shrink-0 items-center gap-1">
                     <div className="text-right">
-                      <span className="block text-[14px] font-semibold text-[var(--green)] tabular-nums">
+                      <span className="block whitespace-nowrap text-[14px] font-semibold text-[var(--green)] tabular-nums">
                         +{formatEur(inc.amount)}
                       </span>
                       {inc.frequency !== "monthly" && (
-                        <span className="block text-[10px] text-[var(--text-muted)] tabular-nums">
+                        <span className="block whitespace-nowrap text-[10px] text-[var(--text-muted)] tabular-nums">
                           {formatEur(monthlyEq)}/mois
                         </span>
                       )}
@@ -542,19 +575,37 @@ export function BillsAndSmoothingTab({
                     <button
                       type="button"
                       onClick={() => openEditSheet(inc)}
-                      aria-label="Modifier"
+                      aria-label={`Modifier ${inc.title}`}
+                      title={`Modifier ${inc.title}`}
                       className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteRecurring(inc.id)}
-                      aria-label="Supprimer"
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {confirmDeleteId === inc.id ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          void onDeleteRecurring(inc.id);
+                        }}
+                        className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10.5px] font-bold text-white"
+                      >
+                        Confirmer
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmDeleteId(inc.id);
+                          setTimeout(() => setConfirmDeleteId((cur) => (cur === inc.id ? null : cur)), 4000);
+                        }}
+                        aria-label={`Supprimer ${inc.title}`}
+                        title={`Supprimer ${inc.title}`}
+                        className="p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -603,12 +654,19 @@ export function BillsAndSmoothingTab({
                   className="min-w-0 flex-1 cursor-pointer"
                   onClick={() => onToggleRecurringPaid(bill.id, yearMonth)}
                 >
-                  <p
-                    className={`truncate text-[14px] font-medium ${
-                      isPaid ? "text-[var(--text-secondary)] line-through" : "text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {bill.title}
+                  <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-medium">
+                    <span
+                      className={`truncate ${
+                        isPaid ? "text-[var(--text-secondary)]" : "text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {bill.title}
+                    </span>
+                    {isPaid && (
+                      <span className="shrink-0 rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                        Payée
+                      </span>
+                    )}
                   </p>
                   <p className="text-[12px] text-[var(--text-muted)]">
                     Jour {bill.due_day} · Mensuel
@@ -617,8 +675,8 @@ export function BillsAndSmoothingTab({
                 </div>
 
                 <span
-                  className={`text-[14px] font-semibold tabular-nums ${
-                    isPaid ? "text-[var(--text-muted)]" : "text-[var(--text-primary)]"
+                  className={`shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums ${
+                    isPaid ? "text-[var(--text-secondary)]" : "text-[var(--text-primary)]"
                   }`}
                 >
                   {formatEur(bill.amount)}
@@ -627,65 +685,115 @@ export function BillsAndSmoothingTab({
                 <button
                   type="button"
                   onClick={() => openEditSheet(bill)}
-                  aria-label="Modifier"
+                  aria-label={`Modifier ${bill.title}`}
+                  title={`Modifier ${bill.title}`}
                   className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteRecurring(bill.id)}
-                  aria-label="Supprimer"
-                  className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                {confirmDeleteId === bill.id ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      void onDeleteRecurring(bill.id);
+                    }}
+                    className="rounded-full bg-[var(--red)] px-2 py-0.5 text-[10.5px] font-bold text-white"
+                  >
+                    Confirmer
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteId(bill.id);
+                      setTimeout(() => setConfirmDeleteId((cur) => (cur === bill.id ? null : cur)), 4000);
+                    }}
+                    aria-label={`Supprimer ${bill.title}`}
+                    title={`Supprimer ${bill.title}`}
+                    className="p-1 text-[var(--text-muted)] hover:text-[var(--red)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* Section 3 : Engagements du mois (SPF Finances, etc.) */}
-      {activeCommitments.length > 0 && (
+      {/* Section 3 : Engagements du mois (SPF Finances, etc.) — synchronisés sur l'échéancier unique */}
+      {commitmentsForSelectedMonth.some((c) => c.costForMonth > 0 || c.balloonSlot) && (
         <section className="apple-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
             <h3 className="text-[14px] font-semibold">Engagements du mois</h3>
-            <span className="text-[13px] font-semibold text-[var(--gold)] tabular-nums">
-              {formatEur(activeCommitments.reduce((s, c) => s + getMonthlyCommitmentCost(c), 0))}
+            <span className="whitespace-nowrap text-[13px] font-semibold text-[var(--gold)] tabular-nums">
+              {formatEur(monthlyStats.commitmentsTotal)}
             </span>
           </div>
           <div className="divide-y divide-[var(--border-subtle)]">
-            {activeCommitments.map((com) => {
-              const isPaid = com.paid_months.includes(yearMonth);
-              const phase = getActivePhase(com);
-              const cost = getMonthlyCommitmentCost(com);
-              return (
-                <div key={com.id} className="flex items-center gap-3 px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => onToggleCommitmentPaid(com.id, yearMonth)}
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
-                      isPaid
-                        ? "border-[var(--brand)] bg-[var(--brand)] text-white"
-                        : "border-[var(--border-strong)]"
-                    }`}
-                  >
-                    {isPaid && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-medium">{com.title}</p>
-                    <p className="text-[12px] text-[var(--text-secondary)]">
-                      {com.creditor}
-                      {phase ? ` · Échéance ${phase.months_paid}/${phase.months_count}` : ""}
-                    </p>
+            {commitmentsForSelectedMonth
+              .filter((entry) => entry.costForMonth > 0 || entry.balloonSlot)
+              .map(({ com, schedule, balloonSlot, costForMonth }) => {
+                const isPaid = com.paid_months.includes(yearMonth);
+                const phase = getActivePhase(com);
+                return (
+                  <div key={com.id} className="flex items-center gap-3 px-4 py-3">
+                    {costForMonth > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleCommitmentPaid(com.id, yearMonth)}
+                        aria-label={`Pointer ${com.title}`}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
+                          isPaid
+                            ? "border-[var(--brand)] bg-[var(--brand)] text-white"
+                            : "border-[var(--border-strong)]"
+                        }`}
+                      >
+                        {isPaid && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                      </button>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-medium">
+                        <span className="truncate">{com.title}</span>
+                        {isPaid && costForMonth > 0 && (
+                          <span className="shrink-0 rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">
+                            Payée
+                          </span>
+                        )}
+                        {balloonSlot?.renegotiationPlanned && (
+                          <span className="shrink-0 rounded-full border border-[var(--gold)]/40 bg-[var(--gold-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--gold)]">
+                            Renégociation prévue
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[12px] text-[var(--text-secondary)]">
+                        {com.creditor}
+                        {schedule.regularCount > 0
+                          ? ` · Mensualité ${schedule.regularPaid}/${schedule.regularCount}${
+                              schedule.hasBalloon
+                                ? ` (${schedule.totalPaid}/${schedule.totalInstallments} échéances)`
+                                : ""
+                            }`
+                          : phase
+                            ? ` · Échéance ${phase.months_paid}/${phase.months_count}`
+                            : ""}
+                        {schedule.lastRegularMonthLabel ? ` · jusqu'en ${schedule.lastRegularMonthLabel}` : ""}
+                      </p>
+                      {balloonSlot && (
+                        <p className="mt-0.5 text-[11.5px] font-medium text-[var(--gold)]">
+                          Solde final prévu : {formatEur(balloonSlot.amount)} (à renégocier avant échéance)
+                        </p>
+                      )}
+                    </div>
+                    {costForMonth > 0 && (
+                      <span className="shrink-0 whitespace-nowrap text-[14px] font-semibold text-[var(--gold)] tabular-nums">
+                        {formatEur(costForMonth)}
+                      </span>
+                    )}
                   </div>
-                  <span className="text-[14px] font-semibold text-[var(--gold)] tabular-nums">
-                    {formatEur(cost)}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
           </div>
         </section>
       )}
@@ -834,19 +942,26 @@ export function BillsAndSmoothingTab({
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[var(--text-secondary)]">Échéances d&apos;engagement</span>
-            <span className="font-medium text-[var(--gold)] tabular-nums">
-              {formatEur(activeCommitments.reduce((s, c) => s + getMonthlyCommitmentCost(c), 0))}
+            <span className="text-[var(--text-secondary)]">Échéances d&apos;engagement (temporaires)</span>
+            <span className="whitespace-nowrap font-medium text-[var(--gold)] tabular-nums">
+              {formatEur(monthlyStats.commitmentsTotal)}
             </span>
           </div>
-          <div className="mt-2 flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-2.5">
-            <div>
-              <p className="font-semibold">Total engagé par mois</p>
+          <div className="mt-2 flex items-baseline justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+            <div className="min-w-0">
+              <p className="font-semibold">Total engagé ce mois</p>
               <p className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                Soit {formatEur(monthlyStats.totalCountedAnnual)} par an
+                Charges récurrentes : {formatEur(monthlyStats.permanentAnnual)} / an
+                {monthlyStats.commitmentsTotal > 0 && (() => {
+                  const endLabels = commitmentsForSelectedMonth
+                    .filter((e) => e.costForMonth > 0 && e.schedule.lastRegularMonthLabel)
+                    .map((e) => e.schedule.lastRegularMonthLabel);
+                  const endTxt = endLabels.length > 0 ? ` jusqu'en ${endLabels[0]}` : "";
+                  return ` · Engagements temporaires non annualisés${endTxt}`;
+                })()}
               </p>
             </div>
-            <span className="text-[18px] font-bold tabular-nums">
+            <span className="shrink-0 whitespace-nowrap text-[18px] font-bold tabular-nums">
               {formatEur(monthlyStats.totalCountedMonthly)}
             </span>
           </div>
@@ -860,7 +975,7 @@ export function BillsAndSmoothingTab({
         title={editingItem ? `Modifier « ${editingItem.title} »` : "Ajouter un flux récurrent"}
         subtitle={
           editingItem
-            ? "Ajustez le montant, la date d'échéance ou la cagnotte provisionnée"
+            ? "Ajuste le montant, la date d'échéance ou la cagnotte provisionnée"
             : "Rentrée, facture mensuelle ou charge à lisser"
         }
       >

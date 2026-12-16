@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Cookie, ShieldCheck, X } from "lucide-react";
+import { Cookie, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { clearAnkoraLocalStorage } from "./CookieResetControls";
 
 const STORAGE_KEY = "ankora_cookie_notice_v1";
 
 export function CookieConsentBanner() {
   const [visible, setVisible] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -17,6 +19,12 @@ export function CookieConsentBanner() {
     } catch {
       // Ignore storage restrictions
     }
+    const handleReopen = () => {
+      setShowDetails(true);
+      setVisible(true);
+    };
+    window.addEventListener("ankora:open-cookie-banner", handleReopen);
+    return () => window.removeEventListener("ankora:open-cookie-banner", handleReopen);
   }, []);
 
   const acknowledge = (choice: "essential_only" | "acknowledged") => {
@@ -52,7 +60,7 @@ export function CookieConsentBanner() {
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                 Ankora utilise uniquement un cookie technique{" "}
                 <strong className="text-[var(--text-primary)]">strictement nécessaire</strong> à
-                votre session chiffrée, ainsi qu&apos;une mesure de performance{" "}
+                ta session chiffrée, ainsi qu&apos;une mesure de performance{" "}
                 <strong className="text-[var(--text-primary)]">sans cookie</strong> (anonyme).
                 Aucun traceur publicitaire ni revente de données.
               </p>
@@ -79,7 +87,7 @@ export function CookieConsentBanner() {
               </span>
             </div>
             <p>
-              Indispensable pour garder votre compte connecté de manière chiffrée. Exempté de
+              Indispensable pour garder ton compte connecté de manière chiffrée. Exempté de
               consentement préalable selon la directive ePrivacy.
             </p>
             <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2">
@@ -101,6 +109,33 @@ export function CookieConsentBanner() {
               <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                 Aucun (0)
               </span>
+            </div>
+            <div className="border-t border-[var(--border-subtle)] pt-2.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await fetch("/api/auth", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "logout" }),
+                    });
+                  } catch {
+                    // Ignore offline error
+                  }
+                  await clearAnkoraLocalStorage();
+                  setResetNotice("Cookie de session et préférences locales effacés.");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--red)] transition hover:brightness-110 active:scale-95"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Supprimer le cookie de session &amp; réinitialiser le stockage local
+              </button>
+              {resetNotice && (
+                <p role="status" className="mt-1.5 text-[11px] font-medium text-[var(--green)]">
+                  {resetNotice}
+                </p>
+              )}
             </div>
           </div>
         )}

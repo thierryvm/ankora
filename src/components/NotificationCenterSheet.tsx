@@ -74,7 +74,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
         priority: a.daysUntil <= 15 ? "urgent" : "soon",
         kind: "repatriate",
         title: `Rapatrier pour ${a.title}`,
-        message: `N'oubliez pas de rapatrier ${formatEur(a.amount)} de ${savingsAcc?.name ?? "votre épargne"} vers ${mainAcc?.name ?? "votre compte principal"} avant le ${formatShortDate(a.dueDate)}.`,
+        message: `N'oublie pas de rapatrier ${formatEur(a.amount)} de ${savingsAcc?.name ?? "ton épargne"} vers ${mainAcc?.name ?? "ton compte principal"} avant le ${formatShortDate(a.dueDate)}.`,
         amount: a.amount,
         dueLabel,
         actionLabel: `Rapatrier ${formatEur(a.amount)}`,
@@ -115,7 +115,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
           diff < 0
             ? `Prévue le ${bill.due_day} du mois (${formatEur(bill.amount)}). Pensez à la pointer dès qu'elle est payée.`
             : diff === 0
-              ? `Prélèvement prévu aujourd'hui (${formatEur(bill.amount)}) sur ${mainAcc?.name ?? "votre compte principal"}.`
+              ? `Prélèvement prévu aujourd'hui (${formatEur(bill.amount)}) sur ${mainAcc?.name ?? "ton compte principal"}.`
               : `Prélèvement prévu dans ${diff} jour${diff > 1 ? "s" : ""} (le ${bill.due_day}) pour ${formatEur(bill.amount)}.`,
         amount: bill.amount,
         dueLabel: diff <= 0 ? `Le ${bill.due_day} du mois` : `Dans ${diff} j`,
@@ -144,7 +144,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       priority: "info",
       kind: "savings",
       title: `Épargne conseillée ce mois : ${formatEur(summary.recommendedFreeSavings)}`,
-      message: `Après vos charges, il vous reste ${formatEur(summary.availableAfterCommitted)}. Vous pouvez mettre ${formatEur(summary.recommendedFreeSavings)} de côté sans toucher à votre plancher.`,
+      message: `Après tes charges, il te reste ${formatEur(summary.availableAfterCommitted)}. Tu peux mettre ${formatEur(summary.recommendedFreeSavings)} de côté sans toucher à ton plancher.`,
       amount: summary.recommendedFreeSavings,
       dueLabel: "Conseil mensuel",
       actionLabel: "Voir le plan",
@@ -216,7 +216,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       kind: "feedback",
       title: isAdmin
         ? `Retour (${kindLabel}) · ${fb.title}`
-        : `Réponse à votre retour · ${fb.title}`,
+        : `Réponse à ton retour · ${fb.title}`,
       message: isAdmin
         ? fb.description ||
           `Nouveau message envoyé${fb.user_email ? ` par ${fb.user_email}` : ""}${fb.page_context ? ` depuis ${fb.page_context}` : ""}.`
@@ -320,7 +320,7 @@ export function NotificationCenterSheet({
     setPushFeedback(null);
     if (typeof window === "undefined" || !("Notification" in window)) {
       setPushFeedback(
-        "Sur iPhone, ajoutez Ankora sur l'écran d'accueil en HTTPS (après mise en ligne Vercel) pour activer les alertes écran verrouillé."
+        "Sur iPhone, ajoute Ankora sur l'écran d'accueil en HTTPS pour activer les alertes écran verrouillé."
       );
       return;
     }
@@ -333,7 +333,7 @@ export function NotificationCenterSheet({
         const title = firstAlert ? `Ankora · ${firstAlert.title}` : "Ankora · Alertes activées";
         const body =
           firstAlert?.message ??
-          "Vous recevrez vos rappels de rapatriement et d'échéances directement sur votre écran.";
+          "Tu recevras tes rappels de rapatriement et d'échéances directement sur ton écran.";
         if (reg && "showNotification" in reg) {
           await reg.showNotification(title, {
             body,
@@ -346,7 +346,7 @@ export function NotificationCenterSheet({
         setPushFeedback("Notifications activées ! Un exemple vient d'être envoyé.");
       } else if (perm === "denied") {
         setPushFeedback(
-          "Autorisation refusée dans le navigateur. Vous pouvez la réactiver dans Réglages → Notifications."
+          "Autorisation refusée dans le navigateur. Tu peux la réactiver dans Réglages → Notifications."
         );
       }
     } catch {
@@ -377,7 +377,7 @@ export function NotificationCenterSheet({
                 </p>
                 <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
                   {pushState === "granted"
-                    ? "Activé sur cet appareil. Testez un rappel ou recevez vos alertes d'échéances."
+                    ? "Activé sur cet appareil. Teste un rappel ou reçois tes alertes d'échéances."
                     : "Recevez un rappel avant chaque grosse facture annuelle même lorsque l'iPhone est en veille."}
                 </p>
               </div>

@@ -84,7 +84,7 @@ export function TwoFactorSetupCard({
       setCode("");
       setMode("setup");
     } catch {
-      setError("Erreur réseau. Vérifiez votre connexion.");
+      setError("Erreur réseau. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -114,7 +114,7 @@ export function TwoFactorSetupCard({
       setMode("backup_display");
       onNotify("Double authentification (2FA) activée !");
     } catch {
-      setError("Erreur réseau. Vérifiez votre connexion.");
+      setError("Erreur réseau. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -142,7 +142,7 @@ export function TwoFactorSetupCard({
       setMode("idle");
       onNotify("Double authentification désactivée");
     } catch {
-      setError("Erreur réseau. Vérifiez votre connexion.");
+      setError("Erreur réseau. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -171,7 +171,7 @@ export function TwoFactorSetupCard({
       setMode("backup_display");
       onNotify("8 nouveaux codes de secours générés");
     } catch {
-      setError("Erreur réseau. Vérifiez votre connexion.");
+      setError("Erreur réseau. Vérifie ta connexion.");
     } finally {
       setLoading(false);
     }
@@ -344,7 +344,7 @@ export function TwoFactorSetupCard({
 
             <p className="text-[11px] leading-snug text-[var(--text-muted)]">
               Dans <strong>Dashlane</strong> : ouvrez la fiche <strong>Ankora</strong> →{" "}
-              <em>Modifier</em> → section <strong>Double authentification (2FA)</strong> → supprimez
+              <em>Modifier</em> → section <strong>Double authentification (2FA)</strong> → supprime
               l&apos;ancienne clé si présente → <em>Ajouter / Saisir la clé manuellement</em> → collez
               la clé ci-dessus.
             </p>
@@ -361,7 +361,7 @@ export function TwoFactorSetupCard({
                 htmlFor="ankora-2fa-setup-code"
                 className="block text-[12px] font-bold text-[var(--text-primary)]"
               >
-                2. Saisissez le code à 6 chiffres affiché
+                2. Saisis le code à 6 chiffres affiché
               </label>
               <input
                 ref={codeInputRef}
@@ -426,11 +426,11 @@ export function TwoFactorSetupCard({
             />
             <div className="space-y-0.5">
               <p className="text-[13px] font-bold text-[var(--text-primary)]">
-                Sauvegardez vos 8 codes de secours
+                Sauvegarde tes 8 codes de secours
               </p>
               <p className="text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                Conservez-les dans Dashlane ou en lieu sûr. Ils ne seront plus réaffichés et vous
-                permettront de vous connecter si vous changez de téléphone.
+                Conserve-les dans Dashlane ou en lieu sûr. Ils ne seront plus réaffichés et te
+                permettront de te connecter si tu changes de téléphone.
               </p>
             </div>
           </div>
@@ -491,13 +491,13 @@ export function TwoFactorSetupCard({
               className="block text-[12.5px] font-bold text-[var(--text-primary)]"
             >
               {mode === "disable"
-                ? "Confirmez la désactivation de la 2FA"
+                ? "Confirme la désactivation de la 2FA"
                 : "Générer 8 nouveaux codes de secours"}
             </label>
             <p className="text-[11.5px] text-[var(--text-secondary)]">
               {mode === "disable"
-                ? "Saisissez le code à 6 chiffres de votre application (ou un code de secours) :"
-                : "Les anciens codes de secours seront remplacés. Saisissez votre code à 6 chiffres :"}
+                ? "Saisis le code à 6 chiffres de ton application (ou un code de secours) :"
+                : "Les anciens codes de secours seront remplacés. Saisis ton code à 6 chiffres :"}
             </p>
             <input
               ref={codeInputRef}

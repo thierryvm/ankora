@@ -93,7 +93,7 @@ export function PasskeySetupCard({
     e?.preventDefault();
     setError(null);
     if (!supported) {
-      setError("Votre navigateur actuel ne prend pas en charge les clés d'accès (Passkey).");
+      setError("Ton navigateur actuel ne prend pas en charge les clés d'accès (Passkey).");
       return;
     }
     setAdding(true);
@@ -135,11 +135,11 @@ export function PasskeySetupCard({
       onNotify("Clé d'accès (Passkey) enregistrée !");
     } catch (err) {
       if (err instanceof Error && err.name === "NotAllowedError") {
-        setError("Ajout annulé. Cliquez à nouveau lorsque vous êtes prêt.");
+        setError("Ajout annulé. Clique à nouveau lorsque tu es prêt.");
       } else if (err instanceof Error && err.name === "InvalidStateError") {
         setError("Cet appareil possède déjà une clé d'accès enregistrée pour Ankora.");
       } else {
-        setError("Échec de l'enregistrement de la clé d'accès. Vérifiez Face ID / Touch ID / Dashlane.");
+        setError("Échec de l'enregistrement de la clé d'accès. Vérifie Face ID / Touch ID / Dashlane.");
       }
     } finally {
       setAdding(false);

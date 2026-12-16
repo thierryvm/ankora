@@ -1,7 +1,7 @@
 {
   "name": "Ankora — Gestion budgétaire",
   "short_name": "Ankora",
-  "description": "Application francophone de budget personnel : vrai disponible, lissage de factures annuelles, import CSV et projection 12 mois.",
+  "description": "Application francophone de budget personnel : vrai disponible, lissage de factures annuelles, import CSV/PDF et projection 12 mois.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -20,21 +20,6 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Dépense express (3 s)",
-      "short_name": "Express",
-      "description": "Encoder une dépense en 3 secondes sans ouvrir tout le tableau de bord",
-      "url": "/express",
-      "icons": [
-        {
-          "src": "/apple-icon?v=2",
-          "sizes": "180x180",
-          "type": "image/png"
-        }
-      ]
     }
   ]
 }

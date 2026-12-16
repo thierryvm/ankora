@@ -123,7 +123,7 @@ export function estimateTaxCategoryBenefit(
       const deductibleBase = round2(total * rate);
       return {
         estimatedSaving: 0,
-        note: `Base déductible ${year} (${Math.round(rate * 100)} % SPF) : ${formatEur(deductibleBase)} (réduit votre revenu imposable à votre taux marginal)`,
+        note: `Base déductible ${year} (${Math.round(rate * 100)} % SPF) : ${formatEur(deductibleBase)} (réduit ton revenu imposable à ton taux marginal)`,
         warning: null,
       };
     }
@@ -141,7 +141,7 @@ export function estimateTaxCategoryBenefit(
           estimatedSaving: at25,
           note: `Réduction estimée 25 % : ${formatEur(at25)}`,
           warning:
-            "Zone piège fiscal (1 051 € à 1 260 €) : à 25 %, l'avantage est inférieur au plafond de 1 050 € à 30 % (315 €). Restez à 1 050 € ou dépassez 1 260 €.",
+            "Zone piège fiscal (1 051 € à 1 260 €) : à 25 %, l'avantage est inférieur au plafond de 1 050 € à 30 % (315 €). Reste à 1 050 € ou dépasse 1 260 €.",
         };
       }
       const capped = Math.min(total, 1350);
@@ -194,7 +194,7 @@ export function estimateTaxCategoryBenefit(
         return {
           estimatedSaving: 0,
           note: `Inférieur au forfait légal salarié (${formatEur(flatCap)} en ${year})`,
-          warning: `Conseil comptable : le forfait automatique (${formatEur(flatCap)}) reste plus avantageux que vos frais réels saisis. Ne remplissez pas le code 1258 sauf dépassement prouvé.`,
+          warning: `Conseil comptable : le forfait automatique (${formatEur(flatCap)}) reste plus avantageux que tes frais réels saisis. Ne remplis pas le code 1258 sauf dépassement prouvé.`,
         };
       }
       return {
@@ -213,7 +213,7 @@ export const TAX_CATEGORIES: TaxCategoryMeta[] = [
     code: "pension_alimentaire",
     label: "Pension / Rente alimentaire",
     shortLabel: "Pension alimentaire",
-    hint: "Réforme fiscale Belgique : 70 % en 2025 · 60 % en 2026 · 50 % dès 2027 (bénéficiaire dans l'EEE/Suisse). Déclarez 100 % des sommes versées, le SPF applique le taux automatiquement.",
+    hint: "Réforme fiscale Belgique : 70 % en 2025 · 60 % en 2026 · 50 % dès 2027 (bénéficiaire dans l'EEE/Suisse). Déclare 100 % des sommes versées, le SPF applique le taux automatiquement.",
     taxOnWebCode: "Cadre VIII — 1390 / 2390",
     copyCode: "1390",
     ficheRef: "Preuves de paiement + jugement/convention",
@@ -225,7 +225,7 @@ export const TAX_CATEGORIES: TaxCategoryMeta[] = [
     ceiling: 1050,
     ceilingExtended: 1350,
     benefitRate: 0.3,
-    hint: "30 % jusqu'à 1 050 € (max 315 €) ou 25 % jusqu'à 1 350 € (max 337,50 €). Évitez la zone 1 051–1 260 €.",
+    hint: "30 % jusqu'à 1 050 € (max 315 €) ou 25 % jusqu'à 1 350 € (max 337,50 €). Évite la zone 1 051–1 260 €.",
     taxOnWebCode: "Cadre X — 1361 / 2361",
     copyCode: "1361",
     ficheRef: "Fiche 281.60",
@@ -247,7 +247,7 @@ export const TAX_CATEGORIES: TaxCategoryMeta[] = [
     shortLabel: "Dividendes",
     ceiling: 833,
     benefitRate: 0.3,
-    hint: "Actions ordinaires (hors fonds/SICAV) : récupérez 30 % de précompte retenu jusqu'à 833 € de dividendes (max 249,90 € remboursés). Encodez le précompte retenu au code 1437.",
+    hint: "Actions ordinaires (hors fonds/SICAV) : récupère 30 % de précompte retenu jusqu'à 833 € de dividendes (max 249,90 € remboursés). Saisis le précompte retenu au code 1437.",
     taxOnWebCode: "Cadre VII — 1437 / 2437",
     copyCode: "1437",
     ficheRef: "Relevés banque / courtier",
@@ -356,14 +356,16 @@ export function todayBrusselsIso(): string {
 export function formatEur(value: number, compact = false): string {
   const abs = Math.abs(value);
   if (compact && abs >= 10000) {
-    return `${(value / 1000).toFixed(1).replace(".", ",")} k€`;
+    return `${(value / 1000).toFixed(1).replace(".", ",")}\u00A0k€`;
   }
-  return new Intl.NumberFormat("fr-BE", {
+  const formatted = new Intl.NumberFormat("fr-BE", {
     style: "currency",
     currency: "EUR",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);
+  // Empêche le symbole € et les milliers de passer seuls à la ligne sur mobile
+  return formatted.replace(/[\s\u202F]+€/g, "\u00A0€").replace(/(\d)\s+(?=\d)/g, "$1\u00A0");
 }
 
 export function formatShortDate(isoDate: string | null | undefined): string {
@@ -381,6 +383,213 @@ export function formatShortDate(isoDate: string | null | undefined): string {
     month: "short",
     year: "numeric",
   }).format(parsed);
+}
+
+export interface CommitmentScheduleSlot {
+  yearMonth: string;
+  amount: number;
+  isBalloon: boolean;
+  isPaid: boolean;
+  phaseLabel: string;
+  installmentIndex: number;
+  renegotiationPlanned: boolean;
+}
+
+export interface CommitmentSchedule {
+  slots: CommitmentScheduleSlot[];
+  byYearMonth: Map<string, CommitmentScheduleSlot[]>;
+  regularPaid: number;
+  regularCount: number;
+  totalPaid: number;
+  totalInstallments: number;
+  hasBalloon: boolean;
+  balloonAmount: number;
+  balloonYearMonth: string | null;
+  balloonDate: string | null;
+  lastRegularYearMonth: string | null;
+  lastRegularMonthLabel: string | null;
+  balloonMonthLabel: string | null;
+  renegotiationLabel: string | null;
+}
+
+const SHORT_MONTHS_LOWER = [
+  "janv.",
+  "févr.",
+  "mars",
+  "avr.",
+  "mai",
+  "juin",
+  "juil.",
+  "août",
+  "sept.",
+  "oct.",
+  "nov.",
+  "déc.",
+];
+
+function addMonthsYm(year: number, monthIndex0: number, delta: number): string {
+  const d = new Date(year, monthIndex0 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function formatYmShortFr(ym: string | null | undefined): string | null {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m || m < 1 || m > 12) return null;
+  return `${SHORT_MONTHS_LOWER[m - 1]} ${y}`;
+}
+
+/**
+ * Source unique de vérité pour l'échéancier calendrier d'un engagement (plan SPF, crédit…).
+ * Aligne le tableau de bord, Factures, Engagements & SPF et la Projection 12 mois sur les mêmes mois.
+ */
+export function buildCommitmentSchedule(
+  commitment: Commitment,
+  referenceDate: Date = new Date()
+): CommitmentSchedule {
+  const ordered = [...commitment.phases].sort((a, b) => a.phase_order - b.phase_order);
+  const paidSet = new Set(commitment.paid_months ?? []);
+  const slots: CommitmentScheduleSlot[] = [];
+  const byYearMonth = new Map<string, CommitmentScheduleSlot[]>();
+
+  let regularPaid = 0;
+  let regularCount = 0;
+  let totalPaid = 0;
+  let totalInstallments = 0;
+  let hasBalloon = false;
+  let balloonAmount = 0;
+  let balloonYearMonth: string | null = null;
+  let balloonDate: string | null = null;
+  let lastRegularYearMonth: string | null = null;
+
+  let cursorYear = referenceDate.getFullYear();
+  let cursorMonth = referenceDate.getMonth();
+  let cursorInitialized = false;
+
+  const parseIsoYm = (iso: string | null | undefined): { y: number; m0: number } | null => {
+    if (!iso || !/^\d{4}-\d{2}/.test(iso)) return null;
+    const y = Number(iso.slice(0, 4));
+    const m = Number(iso.slice(5, 7));
+    if (!y || !m || m < 1 || m > 12) return null;
+    return { y, m0: m - 1 };
+  };
+
+  let runningIndex = 0;
+
+  for (const phase of ordered) {
+    const count = Math.max(0, phase.months_count);
+    const paidInPhase = Math.max(0, Math.min(count, phase.months_paid));
+    totalInstallments += count;
+    totalPaid += paidInPhase;
+
+    if (phase.is_balloon_balance) {
+      hasBalloon = true;
+      balloonAmount = round2(phase.monthly_amount);
+      const explicitDate = phase.start_date || commitment.review_date || null;
+      balloonDate = explicitDate;
+      const explicitYm = parseIsoYm(explicitDate);
+      const ym = explicitYm
+        ? `${explicitYm.y}-${String(explicitYm.m0 + 1).padStart(2, "0")}`
+        : addMonthsYm(cursorYear, cursorMonth, 0);
+      balloonYearMonth = ym;
+      runningIndex += 1;
+
+      const slot: CommitmentScheduleSlot = {
+        yearMonth: ym,
+        amount: balloonAmount,
+        isBalloon: true,
+        isPaid: paidInPhase >= 1 || paidSet.has(ym),
+        phaseLabel: phase.label,
+        installmentIndex: runningIndex,
+        renegotiationPlanned: Boolean(commitment.renegotiable),
+      };
+      slots.push(slot);
+      byYearMonth.set(ym, [...(byYearMonth.get(ym) ?? []), slot]);
+
+      const nextBase = parseIsoYm(ym);
+      if (nextBase) {
+        const nextD = new Date(nextBase.y, nextBase.m0 + 1, 1);
+        cursorYear = nextD.getFullYear();
+        cursorMonth = nextD.getMonth();
+        cursorInitialized = true;
+      }
+      continue;
+    }
+
+    regularCount += count;
+    regularPaid += paidInPhase;
+
+    const explicitStart = parseIsoYm(phase.start_date);
+    if (explicitStart) {
+      cursorYear = explicitStart.y;
+      cursorMonth = explicitStart.m0;
+      cursorInitialized = true;
+    } else if (!cursorInitialized) {
+      const sortedPaid = [...paidSet].filter((s) => /^\d{4}-\d{2}$/.test(s)).sort();
+      const earliestPaid = sortedPaid[0] ? parseIsoYm(sortedPaid[0]) : null;
+      if (earliestPaid) {
+        cursorYear = earliestPaid.y;
+        cursorMonth = earliestPaid.m0;
+      } else if (paidInPhase > 0) {
+        const curYm = getLocalYearMonth(referenceDate);
+        const shiftBack = paidSet.has(curYm) ? paidInPhase - 1 : paidInPhase;
+        const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - shiftBack, 1);
+        cursorYear = d.getFullYear();
+        cursorMonth = d.getMonth();
+      }
+      cursorInitialized = true;
+    }
+
+    for (let i = 0; i < count; i++) {
+      const ym = addMonthsYm(cursorYear, cursorMonth, i);
+      runningIndex += 1;
+      const isPaid = i < paidInPhase || paidSet.has(ym);
+      const slot: CommitmentScheduleSlot = {
+        yearMonth: ym,
+        amount: round2(phase.monthly_amount),
+        isBalloon: false,
+        isPaid,
+        phaseLabel: phase.label,
+        installmentIndex: runningIndex,
+        renegotiationPlanned: false,
+      };
+      slots.push(slot);
+      byYearMonth.set(ym, [...(byYearMonth.get(ym) ?? []), slot]);
+      lastRegularYearMonth = ym;
+    }
+
+    const afterD = new Date(cursorYear, cursorMonth + count, 1);
+    cursorYear = afterD.getFullYear();
+    cursorMonth = afterD.getMonth();
+  }
+
+  const lastRegularMonthLabel = formatYmShortFr(lastRegularYearMonth);
+  const balloonMonthLabel = formatYmShortFr(balloonYearMonth);
+  const renegotiationLabel =
+    hasBalloon && commitment.renegotiable
+      ? balloonDate
+        ? `Renégociation prévue avant le ${formatShortDate(balloonDate)}`
+        : balloonMonthLabel
+          ? `Renégociation prévue (${balloonMonthLabel})`
+          : "Renégociation prévue"
+      : null;
+
+  return {
+    slots,
+    byYearMonth,
+    regularPaid,
+    regularCount,
+    totalPaid,
+    totalInstallments,
+    hasBalloon,
+    balloonAmount,
+    balloonYearMonth,
+    balloonDate,
+    lastRegularYearMonth,
+    lastRegularMonthLabel,
+    balloonMonthLabel,
+    renegotiationLabel,
+  };
 }
 
 export function getActivePhase(commitment: Commitment): CommitmentPhase | null {
@@ -458,22 +667,18 @@ export function computeProactiveBuffer(
     }
   }
 
-  // 2. Comparaison avec les engagements du mois suivant (offset = 1)
+  // 2. Comparaison avec les engagements du mois suivant (source unique calendrier)
+  const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const nextMonthYm = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, "0")}`;
   let nextMonthCommitments = 0;
   for (const c of commitments) {
     if (c.status !== "active" || c.remaining_balance <= 0) continue;
-    const ordered = [...c.phases].sort((a, b) => a.phase_order - b.phase_order);
-    let cursor = 0;
-    for (const phase of ordered) {
-      const rem = Math.max(0, phase.months_count - phase.months_paid);
-      if (rem === 0) continue;
-      if (1 >= cursor && 1 < cursor + rem) {
-        if (!phase.is_balloon_balance) {
-          nextMonthCommitments += phase.monthly_amount;
-        }
-        break;
+    const schedule = buildCommitmentSchedule(c, now);
+    const nextSlots = schedule.byYearMonth.get(nextMonthYm) ?? [];
+    for (const slot of nextSlots) {
+      if (!slot.isBalloon) {
+        nextMonthCommitments += slot.amount;
       }
-      cursor += rem;
     }
   }
 
@@ -494,7 +699,7 @@ export function computeProactiveBuffer(
       );
     }
     if (nextMonthDeficit > 0) {
-      reasons.push(`mois prochain sous votre plancher de ${formatEur(livingFloor)}`);
+      reasons.push(`mois prochain sous ton plancher de ${formatEur(livingFloor)}`);
     }
     return {
       bufferAmount,
@@ -508,7 +713,7 @@ export function computeProactiveBuffer(
     bufferAmount: 0,
     tightNextMonth: false,
     headline: "Mois prochains sereins",
-    detail: `Vos provisions et échéances des 60 prochains jours sont couvertes (plancher ${formatEur(livingFloor)} protégé).`,
+    detail: `Tes provisions et échéances des 60 prochains jours sont couvertes (plancher ${formatEur(livingFloor)} protégé).`,
   };
 }
 
@@ -710,6 +915,10 @@ export function computeAnnualProjection(
 
   const projections: AnnualMonthProjection[] = [];
 
+  const commitmentSchedules = commitments
+    .filter((c) => c.status === "active" && c.remaining_balance > 0)
+    .map((c) => ({ commitment: c, schedule: buildCommitmentSchedule(c, now) }));
+
   for (let offset = 0; offset < 12; offset++) {
     const targetDate = new Date(startYear, startMonth + offset, 1);
     const y = targetDate.getFullYear();
@@ -719,24 +928,18 @@ export function computeAnnualProjection(
     let commitmentsDue = 0;
     const balloonReviewAlerts: string[] = [];
 
-    for (const c of commitments) {
-      if (c.status !== "active" || c.remaining_balance <= 0) continue;
-      const ordered = [...c.phases].sort((a, b) => a.phase_order - b.phase_order);
-      let monthsCursor = 0;
-      for (const phase of ordered) {
-        const remainingInPhase = Math.max(0, phase.months_count - phase.months_paid);
-        if (remainingInPhase === 0) continue;
-        if (offset >= monthsCursor && offset < monthsCursor + remainingInPhase) {
-          if (phase.is_balloon_balance) {
-            balloonReviewAlerts.push(
-              `${c.title} : révision / solde de ${formatEur(phase.monthly_amount)}`
-            );
-          } else {
-            commitmentsDue += phase.monthly_amount;
-          }
-          break;
+    for (const { commitment: c, schedule } of commitmentSchedules) {
+      const monthSlots = schedule.byYearMonth.get(yearMonth) ?? [];
+      for (const slot of monthSlots) {
+        if (slot.isBalloon) {
+          balloonReviewAlerts.push(
+            slot.renegotiationPlanned
+              ? `${c.title} : renégociation prévue (solde final ${formatEur(slot.amount)})`
+              : `${c.title} : solde final de ${formatEur(slot.amount)}`
+          );
+        } else {
+          commitmentsDue += slot.amount;
         }
-        monthsCursor += remainingInPhase;
       }
     }
 
@@ -817,8 +1020,8 @@ export function computeUpcomingAlerts(
         urgency: daysUntil <= 14 ? "soon" : "upcoming",
         message:
           missing > 0.5
-            ? `Pensez à rapatrier ${formatEur(item.amount)} vers votre compte principal (${formatEur(item.provisioned_so_far)} provisionnés, il manque ${formatEur(missing)}).`
-            : `Provision complète (${formatEur(item.provisioned_so_far)} prêts) : rapatriez ${formatEur(item.amount)} de l'épargne vers votre compte principal.`,
+            ? `Pense à rapatrier ${formatEur(item.amount)} vers ton compte principal (${formatEur(item.provisioned_so_far)} provisionnés, il manque ${formatEur(missing)}).`
+            : `Provision complète (${formatEur(item.provisioned_so_far)} prêts) : rapatrie ${formatEur(item.amount)} de l'épargne vers ton compte principal.`,
       });
     }
   }
@@ -838,7 +1041,7 @@ export function computeUpcomingAlerts(
         daysUntil,
         amount: com.remaining_balance,
         urgency: daysUntil <= 21 ? "soon" : "upcoming",
-        message: `Accord avec ${com.creditor} à renégocier avant le ${formatShortDate(com.review_date)} (solde : ${formatEur(com.remaining_balance)}).`,
+        message: `Accord avec ${com.creditor} à renégocier avant le ${formatShortDate(com.review_date)} (restant dû : ${formatEur(com.remaining_balance)}).`,
       });
     }
   }

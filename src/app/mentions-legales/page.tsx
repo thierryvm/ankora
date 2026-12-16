@@ -56,7 +56,10 @@ export default function MentionsLegalesPage() {
               francophone de gestion budgétaire personnelle.
               <br />
               <strong className="text-[var(--text-primary)]">Responsable de publication :</strong>{" "}
-              Thierry Vanmeeteren (Belgique, Union européenne).
+              Thierry Vanmeeteren — éditeur indépendant à titre non commercial (particulier résidant
+              en Belgique, Union européenne). Les coordonnées professionnelles complètes et le
+              numéro d&apos;entreprise BCE seront publiés sur cette page dès l&apos;ouverture
+              éventuelle d&apos;une activité commerciale.
               <br />
               <strong className="text-[var(--text-primary)]">Contact :</strong>{" "}
               <a
@@ -102,21 +105,28 @@ export default function MentionsLegalesPage() {
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               <strong className="text-[var(--text-primary)]">Obligation de vérification :</strong>{" "}
               bien qu&apos;Ankora mette tout en œuvre pour fournir des calculs fiables et ajustés
-              aux informations que vous encodez, aucun logiciel n&apos;est totalement à l&apos;abri
+              aux informations que tu saisis, aucun logiciel n&apos;est totalement à l&apos;abri
               d&apos;une erreur informatique, d&apos;une mauvaise interprétation ou d&apos;une
               évolution légale. L&apos;ensemble des soldes calculés, projections 12 mois,
               estimations d&apos;épargne et résultats fiscaux sont fournis{" "}
               <strong className="text-[var(--text-primary)]">à titre purement indicatif</strong>{" "}
-              (obligation de moyens uniquement). Il appartient toujours à l&apos;utilisateur de
-              vérifier ses soldes réels auprès de sa banque et ses montants officiels sur MyMinfin
-              avant toute décision financière ou validation fiscale.
+              (obligation de moyens uniquement). Pense toujours à vérifier tes soldes réels auprès
+              de ta banque et tes montants officiels sur MyMinfin avant toute décision financière
+              ou validation fiscale.
             </p>
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               <strong className="text-[var(--text-primary)]">Signalement d&apos;anomalie :</strong>{" "}
-              si vous constatez un bug, un écart de calcul ou une incohérence d&apos;affichage,
-              n&apos;hésitez pas à nous le signaler immédiatement via l&apos;onglet{" "}
+              si tu constates un bug, un écart de calcul ou une incohérence d&apos;affichage,
+              signale-le directement via l&apos;onglet{" "}
               <strong className="text-[var(--text-primary)]">Profil → Retours</strong> intégré à
-              l&apos;application (Bug, Idée, Cohérence UI ou Question).
+              l&apos;application (Bug, Idée, Cohérence UI ou Question), ou par e-mail à{" "}
+              <a
+                href="mailto:contact@ankora.be"
+                className="font-semibold text-[var(--brand-strong)] hover:underline"
+              >
+                contact@ankora.be
+              </a>
+              .
             </p>
           </section>
 
@@ -128,8 +138,8 @@ export default function MentionsLegalesPage() {
             <p className="text-[13px] leading-relaxed text-[var(--text-secondary)]">
               L&apos;ensemble des textes, interfaces, illustrations et éléments graphiques d&apos;Ankora
               sont protégés par le droit d&apos;auteur. Pour tout renseignement relatif au RGPD ou pour
-              exercer vos droits d&apos;accès, d&apos;export ou d&apos;effacement, consultez nos pages
-              dédiées ou écrivez à{" "}
+              exercer tes droits d&apos;accès, d&apos;export ou d&apos;effacement, consulte nos pages
+              dédiées ou écris à{" "}
               <a
                 href="mailto:contact@ankora.be"
                 className="font-semibold text-[var(--brand-strong)] hover:underline"

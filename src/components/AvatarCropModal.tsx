@@ -43,7 +43,7 @@ function isHeicFile(file: File): boolean {
 
 async function decodeImageFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("Cette image dépasse 18 Mo. Choisissez une photo plus légère.");
+    throw new Error("Cette image dépasse 18 Mo. Choisis une photo plus légère.");
   }
 
   const tryLoadUrl = (src: string, shouldRevoke: boolean) =>
@@ -85,7 +85,7 @@ async function decodeImageFile(file: File): Promise<{ img: HTMLImageElement; obj
 
         if (res.status === 413) {
           throw new Error(
-            "Cette photo iPhone est trop volumineuse pour la conversion en ligne (> 4 Mo). Choisissez une photo plus légère ou en JPEG."
+            "Cette photo iPhone est trop volumineuse pour la conversion en ligne (> 4 Mo). Choisis une photo plus légère ou en JPEG."
           );
         }
 
@@ -311,7 +311,7 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: AvatarCropModalPr
         <div className="flex items-center justify-between gap-2">
           <div>
             <h3 id="ankora-avatar-crop-title" className="text-[16px] font-bold tracking-tight">
-              Recadrer votre photo
+              Recadrer ta photo
             </h3>
             <p className="text-[11.5px] text-[var(--text-secondary)]">
               Glissez pour centrer et ajustez le zoom
