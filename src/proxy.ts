@@ -16,20 +16,31 @@ const BLOCKED_PATH_PREFIXES = [
   "/pnpm-lock.yaml",
   "/yarn.lock",
   "/docker-compose.yml",
+  "/wp-admin",
+  "/wp-login",
+  "/wp-includes",
+  "/wp-content",
+  "/xmlrpc.php",
+  "/media/system",
+  "/sitemap_index.xml",
+  "/es/sitemap_index.xml",
+  "/.well-known/poppy.json",
 ];
 
 /**
  * Défense périmétrique & protection CSRF renforcée (Next.js 16 proxy.ts) :
- * 1) Bloque explicitement les fichiers cachés, métadonnées Git et lockfiles (404)
+ * 1) Bloque immédiatement les sondes robots CMS/PHP/secrets en 404 sec (zéro rendu Next.js ni hit Analytics)
  * 2) Bloque les requêtes API mutantes cross-site (Sec-Fetch-Site + Origin/Host)
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const lowerPath = pathname.toLowerCase();
 
   if (
     (pathname.startsWith("/.") && !PUBLIC_WELL_KNOWN_PATHS.has(pathname)) ||
+    lowerPath.endsWith(".php") ||
     BLOCKED_PATH_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+      (prefix) => lowerPath === prefix || lowerPath.startsWith(`${prefix}/`)
     )
   ) {
     return new NextResponse(null, { status: 404 });
@@ -91,5 +102,15 @@ export const config = {
     "/pnpm-lock.yaml",
     "/yarn.lock",
     "/docker-compose.yml",
+    "/wp-admin/:path*",
+    "/wp-login.php",
+    "/wp-includes/:path*",
+    "/wp-content/:path*",
+    "/xmlrpc.php",
+    "/media/system/:path*",
+    "/sitemap_index.xml",
+    "/es/sitemap_index.xml",
+    "/.well-known/poppy.json",
+    "/:path*.php",
   ],
 };
