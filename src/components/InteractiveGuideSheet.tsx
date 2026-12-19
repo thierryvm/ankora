@@ -234,6 +234,20 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     keywords: "spf finances plan apurement credit renegocier mensualite impots tax-on-web",
   },
   {
+    id: "tax-auditor-explain",
+    category: "taxes",
+    question: "Comment fonctionne l'Auditeur fiscal MyMinfin (multi-années) et pourquoi je paie parfois un gros supplément ?",
+    answer:
+      "L'Auditeur fiscal lit tes Avertissements-Extraits de Rôle (AER) ou Propositions de déclaration simplifiée (PDS) en mémoire vive (jamais sauvegardés) — de 1 jusqu'à 5 années en un seul envoi — pour vérifier chaque point comme un comptable belge et expliquer la vraie cause de ton solde à payer ou à récupérer.",
+    steps: [
+      "Ce que l'auditeur contrôle : revenus bruts (salaires 1250, indemnités mutuelle/remplacement 1266/1271, chômage 1260), précompte retenu à la source (1286/1287) et son taux réel, taxe communale, CSSS, déductions (1390, 1361, 1353, 3366, 1394…), et contrôle d'ordre de grandeur sur le barème progressif IPP belge (25 %, 40 %, 45 %, 50 %).",
+      "Pourquoi un gros supplément arrive souvent en Belgique : les indemnités de mutuelle (1266) subissent un précompte légal réduit (souvent 11,11 %, voire 0 % sur certains compléments), n'ouvrent pas droit au forfait frais pro, et en cas de cumul employeur + mutuelle la même année, chaque payeur applique les tranches basses séparément avant que le SPF n'additionne tout.",
+      "Comparaison multi-années (2, 3, 4 ou 5 PDF) : sélectionne plusieurs AER/PDS d'un coup pour afficher le tableau comparatif année par année (brut, précompte %, déductions, solde AER), repérer toute déduction disparue et connaître le délai légal belge (réclamation 1 an art. 371 ou dégrèvement d'office 5 ans art. 376 CIR 92).",
+      "Anticiper sans stress : crée une provision lissée dédiée dans Factures ou utilise les leviers légaux (ex. épargne-pension code 1361 : jusqu'à −315\u00A0€/an de réduction fédérale).",
+    ],
+    keywords: "auditeur fiscal myminfin aer pds impots supplement remboursement precompte mutuelle 1266 1250 1286 multi annees bareme ipp",
+  },
+  {
     id: "monthly-envelopes",
     category: "budget",
     question: "Comment fonctionnent les enveloppes mensuelles variables (Courses, Carburant, Restos) ?",
