@@ -75,6 +75,7 @@ interface OverviewTabProps {
     updater: (prev: Record<string, TransferResultMeta>) => Record<string, TransferResultMeta>
   ) => void;
   onNavigate: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
+  forceMonthlySignal?: number;
 }
 
 interface DonutSegment {
@@ -207,6 +208,7 @@ export function OverviewTab({
   transferMetaByKey,
   onTransferMetaChange,
   onNavigate,
+  forceMonthlySignal,
 }: OverviewTabProps) {
   const [mode, setMode] = useState<"monthly" | "annual" | "analytics">("monthly");
   useEffect(() => {
@@ -219,6 +221,16 @@ export function OverviewTab({
       // Ignore
     }
   }, []);
+  useEffect(() => {
+    if (forceMonthlySignal && forceMonthlySignal > 0) {
+      setMode("monthly");
+      try {
+        window.sessionStorage.setItem("ankora_overview_mode_v1", "monthly");
+      } catch {
+        // Ignore
+      }
+    }
+  }, [forceMonthlySignal]);
   const handleModeChange = (next: "monthly" | "annual" | "analytics") => {
     setMode(next);
     try {
@@ -960,7 +972,7 @@ export function OverviewTab({
           </section>
 
           {/* Assistant de répartition multi-comptes */}
-          <section className="apple-card p-5">
+          <section id="section-plan-virements" className="apple-card scroll-mt-24 p-5">
             <div className="mb-4 flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
                 <Sparkles className="h-4.5 w-4.5" />

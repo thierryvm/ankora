@@ -42,6 +42,11 @@ export interface SmartNotificationItem {
     notes: string;
   };
   navigateTab?: "overview" | "bills" | "accounts" | "commitments";
+  scrollToId?: string;
+  accountsSubView?: "accounts" | "history";
+  secondaryActionLabel?: string;
+  secondaryNavigateTab?: "overview" | "bills" | "accounts" | "commitments";
+  secondaryScrollToId?: string;
   openFeedbackTab?: boolean;
 }
 
@@ -113,7 +118,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
         title: `Facture à régler · ${bill.title}`,
         message:
           diff < 0
-            ? `Prévue le ${bill.due_day} du mois (${formatEur(bill.amount)}). Pensez à la pointer dès qu'elle est payée.`
+            ? `Prévue le ${bill.due_day} du mois (${formatEur(bill.amount)}). Pense à la pointer dès qu'elle est payée.`
             : diff === 0
               ? `Prélèvement prévu aujourd'hui (${formatEur(bill.amount)}) sur ${mainAcc?.name ?? "ton compte principal"}.`
               : `Prélèvement prévu dans ${diff} jour${diff > 1 ? "s" : ""} (le ${bill.due_day}) pour ${formatEur(bill.amount)}.`,
@@ -121,6 +126,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
         dueLabel: diff <= 0 ? `Le ${bill.due_day} du mois` : `Dans ${diff} j`,
         actionLabel: "Ouvrir Factures",
         navigateTab: "bills",
+        scrollToId: "section-factures-mensuelles",
       });
     }
   }
@@ -135,8 +141,12 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       message: summary.proactiveDetail,
       amount: summary.proactiveBufferAmount,
       dueLabel: "Anticipation 60 j",
-      actionLabel: "Voir le plan du mois",
-      navigateTab: "overview",
+      actionLabel: "Voir les provisions",
+      navigateTab: "bills",
+      scrollToId: "section-provisions-lissees",
+      secondaryActionLabel: "Plan du mois",
+      secondaryNavigateTab: "overview",
+      secondaryScrollToId: "section-plan-virements",
     });
   } else if (summary.recommendedFreeSavings > 0) {
     items.push({
@@ -149,6 +159,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       dueLabel: "Conseil mensuel",
       actionLabel: "Voir le plan",
       navigateTab: "overview",
+      scrollToId: "section-plan-virements",
     });
   }
 
@@ -186,6 +197,7 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
       dueLabel: "Bilan hebdo",
       actionLabel: "Voir mes dépenses",
       navigateTab: "accounts",
+      accountsSubView: "history",
     });
   }
 
@@ -246,7 +258,10 @@ interface NotificationCenterSheetProps {
     provisionId?: string | null;
     notes: string;
   }) => Promise<void>;
-  onNavigateTab: (tab: "overview" | "bills" | "accounts" | "commitments") => void;
+  onNavigateTab: (
+    tab: "overview" | "bills" | "accounts" | "commitments",
+    options?: { scrollToId?: string; accountsSubView?: "accounts" | "history" }
+  ) => void;
   onOpenFeedback?: () => void;
 }
 
@@ -558,17 +573,36 @@ export function NotificationCenterSheet({
                       {notif.actionLabel ?? "Consulter le retour"}
                     </button>
                   ) : notif.navigateTab ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigateTab(notif.navigateTab!);
-                        onClose();
-                      }}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)]"
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
-                      {notif.actionLabel ?? "Consulter"}
-                    </button>
+                    <div className={notif.secondaryNavigateTab ? "grid grid-cols-2 gap-2" : ""}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigateTab(notif.navigateTab!, {
+                            scrollToId: notif.scrollToId,
+                            accountsSubView: notif.accountsSubView,
+                          });
+                          onClose();
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--brand)]/30 bg-[var(--brand-soft)] py-2 text-[12px] font-semibold text-[var(--brand-strong)] transition hover:border-[var(--brand)] active:scale-[0.98]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{notif.actionLabel ?? "Consulter"}</span>
+                      </button>
+                      {notif.secondaryNavigateTab && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onNavigateTab(notif.secondaryNavigateTab!, {
+                              scrollToId: notif.secondaryScrollToId,
+                            });
+                            onClose();
+                          }}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)] py-2 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.98]"
+                        >
+                          <span className="truncate">{notif.secondaryActionLabel ?? "Plan"}</span>
+                        </button>
+                      )}
+                    </div>
                   ) : null}
                 </div>
               );
