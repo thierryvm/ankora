@@ -13,6 +13,7 @@ import {
   Sparkles,
   CheckCheck,
   RotateCcw,
+  ArrowRightLeft,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { IncomePresetIcon } from "./CategoryIcon";
@@ -62,6 +63,15 @@ interface BillsAndSmoothingTabProps {
   onUnfundProvisionMonth: (id: string) => Promise<void>;
   onMarkProvisionPaid: (id: string) => Promise<UndoPaidMeta | null>;
   onUndoMarkProvisionPaid: (meta: UndoPaidMeta) => Promise<void>;
+  onExecuteMonthlyProvisions?: (payload: {
+    title: string;
+    amount: number;
+    fromAccountId: string;
+    toAccountId: string;
+    fundProvisionIds: string[];
+    repatriateProvisionIds: string[];
+    notes: string;
+  }) => Promise<void>;
   onCreateRecurring: (payload: {
     title: string;
     kind: RecurringKind;
@@ -127,6 +137,7 @@ export function BillsAndSmoothingTab({
   onUnfundProvisionMonth,
   onMarkProvisionPaid,
   onUndoMarkProvisionPaid,
+  onExecuteMonthlyProvisions,
   onCreateRecurring,
   onUpdateRecurring,
   onDeleteRecurring,
@@ -139,6 +150,7 @@ export function BillsAndSmoothingTab({
   const [undoBanner, setUndoBanner] = useState<UndoPaidMeta | null>(null);
   const [syncBalanceOnCheck, setSyncBalanceOnCheck] = useState<boolean>(true);
   const [billSyncNotice, setBillSyncNotice] = useState<string | null>(null);
+  const [busyProvTransfer, setBusyProvTransfer] = useState(false);
 
   useEffect(() => {
     try {
@@ -232,6 +244,67 @@ export function BillsAndSmoothingTab({
         .sort((a, b) => a.title.localeCompare(b.title)),
     [data.recurringItems]
   );
+
+  // Pilote Net Mensuel des Provisions Lissées pour le mois sélectionné (compensation auto avec les échéances dues ce mois-là)
+  const smoothingMonthPlan = useMemo(() => {
+    const mainAcc = data.accounts.find((a) => a.role === "main") ?? data.accounts[0] ?? null;
+    const savingsAcc =
+      data.accounts.find((a) => a.role === "savings") ??
+      data.accounts.find((a) => a.id !== mainAcc?.id) ??
+      null;
+
+    const isDueInSelectedMonth = (item: RecurringItem): boolean => {
+      if (!item.next_due_date || !/^\d{4}-\d{2}-\d{2}$/.test(item.next_due_date)) return false;
+      const [dueY, dueM] = item.next_due_date.split("-").map(Number);
+      const diffMonths = (selectedYear - dueY) * 12 + (selectedMonth + 1 - dueM);
+      if (diffMonths < 0) return false;
+      const step =
+        item.frequency === "quarterly"
+          ? 3
+          : item.frequency === "semiannual"
+            ? 6
+            : item.frequency === "annual"
+              ? 12
+              : 1;
+      return diffMonths % step === 0;
+    };
+
+    const dueItems = smoothedItems.filter(isDueInSelectedMonth);
+    const ongoingItems = smoothedItems.filter((i) => !isDueInSelectedMonth(i));
+
+    const ongoingMonthlyTotal = round2(
+      ongoingItems.reduce((s, i) => s + toMonthlyAmount(i.amount, i.frequency), 0)
+    );
+    const dueTotalAmount = round2(dueItems.reduce((s, i) => s + i.amount, 0));
+    const repatriateReserveTotal = round2(
+      dueItems.reduce((s, i) => s + Math.min(i.amount, i.provisioned_so_far), 0)
+    );
+    const remainingCashToComplete = round2(Math.max(0, dueTotalAmount - repatriateReserveTotal));
+    // > 0 : virer net vers Épargne ; < 0 : rapatrier net vers Principal
+    const netToSavings = round2(ongoingMonthlyTotal - repatriateReserveTotal);
+
+    const validatedTx = data.transactions.find(
+      (tx) =>
+        tx.kind === "transfer" &&
+        tx.occurred_on.startsWith(yearMonth) &&
+        (tx.is_provision_transfer ||
+          tx.category.toLowerCase().includes("provision") ||
+          tx.notes.toLowerCase().includes("provisions lissées"))
+    );
+
+    return {
+      mainAcc,
+      savingsAcc,
+      dueItems,
+      ongoingItems,
+      ongoingMonthlyTotal,
+      dueTotalAmount,
+      repatriateReserveTotal,
+      remainingCashToComplete,
+      netToSavings,
+      validatedTx: validatedTx ?? null,
+    };
+  }, [smoothedItems, data.accounts, data.transactions, selectedYear, selectedMonth, yearMonth]);
   const activeCommitments = useMemo(
     () => data.commitments.filter((c) => c.status === "active" && getMonthlyCommitmentCost(c) > 0),
     [data.commitments]
@@ -905,6 +978,112 @@ export function BillsAndSmoothingTab({
             <Plus className="h-3.5 w-3.5" /> Taxe / charge
           </button>
         </div>
+
+        {/* Pilote Net Mensuel des Provisions Lissées (1 clic + compensation auto les mois d'échéance) */}
+        {smoothedItems.length > 0 && smoothingMonthPlan.mainAcc && smoothingMonthPlan.savingsAcc && (
+          <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-control)]/55 px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ArrowRightLeft className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
+                <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  Mouvement net conseillé · {monthLabel}
+                </p>
+              </div>
+              {smoothingMonthPlan.validatedTx ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--green)]">
+                  <Check className="h-3 w-3" /> Validé ce mois ({formatEur(smoothingMonthPlan.validatedTx.amount)})
+                </span>
+              ) : (
+                <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]">
+                  Confirmation manuelle
+                </span>
+              )}
+            </div>
+
+            {smoothingMonthPlan.dueItems.length > 0 ? (
+              <div className="mt-2.5 space-y-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/75 p-3 text-[12px] tabular-nums">
+                <div className="flex items-center justify-between gap-2 text-[var(--text-secondary)]">
+                  <span>
+                    Autres charges à lisser ({smoothingMonthPlan.ongoingItems.length})
+                  </span>
+                  <strong className="text-[var(--text-primary)]">
+                    +{formatEur(smoothingMonthPlan.ongoingMonthlyTotal)}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[var(--text-secondary)]">
+                  <span className="truncate">
+                    Échéance ce mois : {smoothingMonthPlan.dueItems.map((i) => i.title).join(", ")} (
+                    {formatEur(smoothingMonthPlan.dueTotalAmount)})
+                  </span>
+                  <strong className="shrink-0 text-[var(--gold)]">
+                    −{formatEur(smoothingMonthPlan.repatriateReserveTotal)} en épargne
+                  </strong>
+                </div>
+                {smoothingMonthPlan.remainingCashToComplete > 0.01 && (
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Les {formatEur(smoothingMonthPlan.remainingCashToComplete)} restants pour payer la
+                    facture restent directement sur {smoothingMonthPlan.mainAcc.name} (sans aller-retour
+                    inutile vers l&apos;épargne).
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                Aucune échéance lissée en {monthLabel}. Confirme ton virement mensuel de{" "}
+                <strong className="tabular-nums text-[var(--text-primary)]">
+                  {formatEur(smoothingMonthPlan.ongoingMonthlyTotal)}
+                </strong>{" "}
+                ({smoothingMonthPlan.mainAcc.name} → {smoothingMonthPlan.savingsAcc.name}) pour mettre
+                à jour tes soldes et tes {smoothingMonthPlan.ongoingItems.length} jauges en 1 clic.
+              </p>
+            )}
+
+            {onExecuteMonthlyProvisions && Math.abs(smoothingMonthPlan.netToSavings) >= 0.01 && (
+              <button
+                type="button"
+                disabled={busyProvTransfer}
+                onClick={async () => {
+                  if (!smoothingMonthPlan.mainAcc || !smoothingMonthPlan.savingsAcc) return;
+                  setBusyProvTransfer(true);
+                  try {
+                    const isOutToSavings = smoothingMonthPlan.netToSavings > 0;
+                    const absNet = round2(Math.abs(smoothingMonthPlan.netToSavings));
+                    const dueNames = smoothingMonthPlan.dueItems.map((i) => i.title).join(", ");
+                    await onExecuteMonthlyProvisions({
+                      title: isOutToSavings
+                        ? dueNames
+                          ? `Provisions lissées nettes (${monthLabel})`
+                          : `Provisions lissées · ${monthLabel}`
+                        : `Rapatriement net · ${dueNames || monthLabel}`,
+                      amount: absNet,
+                      fromAccountId: isOutToSavings
+                        ? smoothingMonthPlan.mainAcc.id
+                        : smoothingMonthPlan.savingsAcc.id,
+                      toAccountId: isOutToSavings
+                        ? smoothingMonthPlan.savingsAcc.id
+                        : smoothingMonthPlan.mainAcc.id,
+                      fundProvisionIds: smoothingMonthPlan.ongoingItems.map((i) => i.id),
+                      repatriateProvisionIds: smoothingMonthPlan.dueItems.map((i) => i.id),
+                      notes: dueNames
+                        ? `Provisions lissées ${monthLabel} · compensé avec ${dueNames}`
+                        : `Provisions lissées ${monthLabel} (+1 mois sur ${smoothingMonthPlan.ongoingItems.length} charges)`,
+                    });
+                  } finally {
+                    setBusyProvTransfer(false);
+                  }
+                }}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-[13px] border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--brand-strong)] transition hover:border-[var(--brand)] active:scale-[0.99] disabled:opacity-60"
+              >
+                <CheckCheck className="h-4 w-4 shrink-0" />
+                {busyProvTransfer
+                  ? "Enregistrement..."
+                  : smoothingMonthPlan.netToSavings > 0
+                    ? `Confirmer le virement net : ${formatEur(smoothingMonthPlan.netToSavings)} → ${smoothingMonthPlan.savingsAcc.name}`
+                    : `Confirmer le rapatriement net : ${formatEur(Math.abs(smoothingMonthPlan.netToSavings))} → ${smoothingMonthPlan.mainAcc.name}`}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="divide-y divide-[var(--border-subtle)]">
           {smoothedItems.map((item) => {
