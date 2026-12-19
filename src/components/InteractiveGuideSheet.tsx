@@ -298,16 +298,16 @@ const GUIDE_ARTICLES: GuideArticle[] = [
   {
     id: "cash-wallet",
     category: "cards",
-    question: "Comment suivre mes retraits et dépenses en espèces (Portefeuille Espèces) ?",
+    question: "Comment suivre mes retraits DAB et mes dépenses en espèces (Portefeuille Espèces) ?",
     answer:
-      "Le Portefeuille Espèces évite que tes retraits au distributeur soient comptés comme une dépense aveugle. Un retrait devient un transfert vers ton portefeuille (ton disponible réel ne change pas), puis tu notes chaque achat payé en billets sans jamais compter deux fois.",
+      "Le Portefeuille Espèces évite qu'un retrait au distributeur soit compté comme une dépense aveugle. Le retrait est un simple transfert vers ta poche liquide (ton Disponible réel ne change pas), puis chaque achat en billets baisse ton portefeuille et entre dans tes vraies catégories — sans jamais compter deux fois.",
     steps: [
-      "Ouvre l'onglet Comptes et touche « Activer Espèces » (ou crée un compte avec le rôle Portefeuille espèces).",
-      "Lors d'un retrait au DAB, touche « Retrait DAB » sur ta carte Espèces (ou « Retrait DAB → Cash » dans + Nouvelle opération) : ton compte bancaire baisse et ton portefeuille augmente du même montant.",
-      "Quand tu paies en liquide (boulangerie, coiffeur, marché…), choisis le bouton « Cash » dans + Nouvelle opération : tu sais à tout moment combien il te reste en poche et où est passé ton liquide.",
-      "Bonus : lors d'un import CSV/PDF bancaire, les retraits d'espèces sont automatiquement transférés vers ton Portefeuille Espèces s'il est activé.",
+      "Activation (1 clic) : ouvre Comptes → touche « Activer Espèces ». Si tu as déjà des billets en poche, touche le crayon sur la carte pour saisir ton solde initial.",
+      "Exemple — Étape 1 (Retrait DAB de 50\u00A0€) : touche « Retrait DAB » sur ta carte Espèces (ou « Retrait DAB → Cash » dans +), choisis le distributeur (Point CASH Batopin, bpost, Crelan, Belfius…) et tape 50\u00A0€. Ton compte bancaire baisse de −50\u00A0€, ton Portefeuille Espèces monte à +50\u00A0€, ton Disponible réel reste identique et rien n'est compté comme dépense.",
+      "Exemple — Étape 2 (Achat cash de 7\u00A0€) : tu achètes un hot-dog à 7\u00A0€ au marché de Noël. Touche « Dépense cash » sur la carte (ou « + » puis le bouton « Cash »), tape 7\u00A0€ et le libellé. Ton Portefeuille Espèces passe automatiquement à 43\u00A0€ (tu sais exactement ce qu'il te reste en poche) et seuls les 7\u00A0€ sont comptés dans tes dépenses du mois.",
+      "Import CSV / PDF automatique : si ton Portefeuille Espèces est activé, Ankora reconnaît automatiquement les retraits d'espèces sur tes relevés bancaires, nettoie leur libellé (ex. « Retrait Point CASH · Aywaille ») et les transfère vers ta poche liquide sans double comptage.",
     ],
-    keywords: "especes liquide cash retrait dab portefeuille billets monnaie double comptage",
+    keywords: "especes liquide cash retrait dab portefeuille billets monnaie double comptage batopin point cash bpost crelan exemple",
   },
   {
     id: "bill-sync-safety",

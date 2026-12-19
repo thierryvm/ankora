@@ -657,61 +657,71 @@ export async function DELETE(request: Request) {
     }
 
     if (auth.isDb) {
-      const pool = getPool();
-      const txRes = await pool.query(
-        "SELECT * FROM transactions WHERE id = $1 AND user_id = $2",
-        [id, uid]
-      );
-      const tx = txRes.rows[0];
-      if (!tx) {
-        return NextResponse.json({ error: "Opération introuvable." }, { status: 404 });
-      }
-      const amt = Number(tx.amount);
-      if (tx.kind === "income" && tx.account_id) {
-        await pool.query(
-          "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-          [amt, tx.account_id, uid]
+      const client = await getPool().connect();
+      try {
+        await client.query("BEGIN");
+        const txRes = await client.query(
+          "SELECT * FROM transactions WHERE id = $1 AND user_id = $2",
+          [id, uid]
         );
-      } else if (tx.kind === "expense" && tx.account_id) {
-        await pool.query(
-          "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-          [amt, tx.account_id, uid]
-        );
-      } else if (tx.kind === "transfer") {
-        if (tx.account_id) {
-          await pool.query(
+        const tx = txRes.rows[0];
+        if (!tx) {
+          await client.query("ROLLBACK");
+          return NextResponse.json({ error: "Opération introuvable." }, { status: 404 });
+        }
+        const amt = Number(tx.amount);
+        if (tx.kind === "income" && tx.account_id) {
+          await client.query(
+            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+            [amt, tx.account_id, uid]
+          );
+        } else if (tx.kind === "expense" && tx.account_id) {
+          await client.query(
             "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
             [amt, tx.account_id, uid]
           );
+        } else if (tx.kind === "transfer") {
+          if (tx.account_id) {
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [amt, tx.account_id, uid]
+            );
+          }
+          if (tx.to_account_id) {
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [amt, tx.to_account_id, uid]
+            );
+          }
         }
-        if (tx.to_account_id) {
-          await pool.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [amt, tx.to_account_id, uid]
+        if (unfundProvisions || tx.is_provision_transfer) {
+          const provs = await client.query(
+            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
+            [uid]
+          );
+          for (const p of provs.rows) {
+            const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
+            const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
+            await client.query(
+              "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+              [nextVal, p.id, uid]
+            );
+          }
+        }
+        if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2 AND user_id = $3",
+            [repatRestore, repatId, uid]
           );
         }
+        await client.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, uid]);
+        await client.query("COMMIT");
+      } catch (delErr) {
+        await client.query("ROLLBACK");
+        throw delErr;
+      } finally {
+        client.release();
       }
-      if (unfundProvisions || tx.is_provision_transfer) {
-        const provs = await pool.query(
-          "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
-          [uid]
-        );
-        for (const p of provs.rows) {
-          const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
-          const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
-          await pool.query(
-            "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
-            [nextVal, p.id, uid]
-          );
-        }
-      }
-      if (repatId && Number.isFinite(repatRestore) && repatRestore > 0) {
-        await pool.query(
-          "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2 AND user_id = $3",
-          [repatRestore, repatId, uid]
-        );
-      }
-      await pool.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, uid]);
     } else {
       const store = getMemoryStore();
       const tx = store.transactions.find((t) => t.id === id);

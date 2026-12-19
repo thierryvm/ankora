@@ -291,7 +291,7 @@ function formatFriendlyAtmLabel(raw: string): string | null {
   else if (/\bcbc\b|\bkbc\b/.test(norm)) network = "Retrait CBC / KBC";
   else if (norm.includes("argenta")) network = "Retrait Argenta";
 
-  const cityMatch = raw.match(/\b\d{4}\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s-]{2,22}?)(?:\s+BE\b|\s*[-·]|$)/i);
+  const cityMatch = raw.match(/\b\d{4}\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s'-]{2,26}?)(?:\s+BE\b|\s+-\s+|\s+·|$)/i);
   if (cityMatch?.[1]) {
     const city = cityMatch[1]
       .trim()
@@ -574,7 +574,9 @@ export function parseBankStatementCsv(
         if (labelParts.join(" · ").length >= 70) break;
       }
 
-      const title = cleanLabel(labelParts.join(" · "));
+      const fullRowText = cols.join(" ");
+      const friendlyAtm = signedAmount < 0 ? formatFriendlyAtmLabel(fullRowText) : null;
+      const title = friendlyAtm ?? cleanLabel(labelParts.join(" · "));
       const kind: "income" | "expense" = signedAmount >= 0 ? "income" : "expense";
       const learnedCat = kind === "expense" ? options?.lookupLearnedCategory?.(title) ?? null : null;
       if (learnedCat) learnedMatches += 1;
@@ -585,7 +587,12 @@ export function parseBankStatementCsv(
         amount: round2(Math.abs(signedAmount)),
         kind,
         occurred_on: isoDate,
-        category: kind === "income" ? "Revenus" : learnedCat ?? detected?.id ?? "Vie courante",
+        category:
+          kind === "income"
+            ? "Revenus"
+            : friendlyAtm
+              ? "Retrait espèces"
+              : learnedCat ?? detected?.id ?? "Vie courante",
         learned: Boolean(learnedCat),
       });
     }

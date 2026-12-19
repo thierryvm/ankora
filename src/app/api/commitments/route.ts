@@ -172,62 +172,80 @@ export async function PATCH(request: Request) {
           [updated, body.id, uid]
         );
       } else if (body.action === "pay_installment") {
-        const phasesRes = await pool.query(
-          "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order ASC",
-          [body.id, uid]
-        );
-        const activePhase = phasesRes.rows.find((p) => Number(p.months_paid) < Number(p.months_count));
-        const paidAmount = round2(
-          body.payment_amount ?? (activePhase ? Number(activePhase.monthly_amount) : 0)
-        );
-        const nextRemaining = round2(Math.max(0, Number(commitment.remaining_balance) - paidAmount));
-        const nextStatus = nextRemaining <= 0 ? "completed" : commitment.status;
-
-        await pool.query(
-          "UPDATE commitments SET remaining_balance = $1, status = $2 WHERE id = $3 AND user_id = $4",
-          [nextRemaining, nextStatus, body.id, uid]
-        );
-
-        if (activePhase) {
-          await pool.query(
-            "UPDATE commitment_phases SET months_paid = LEAST(months_count, months_paid + 1) WHERE id = $1 AND user_id = $2",
-            [activePhase.id, uid]
-          );
-        }
-
-        if (commitment.account_id && paidAmount > 0) {
-          await pool.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [paidAmount, commitment.account_id, uid]
-          );
-        }
-
-        const totalInstallments = phasesRes.rows.reduce((s, p) => s + Number(p.months_count), 0);
-        const paidBefore = phasesRes.rows.reduce((s, p) => s + Number(p.months_paid), 0);
-        const nextInstallmentNumber = Math.min(totalInstallments || 1, paidBefore + 1);
-
+        const client = await pool.connect();
+        let paidAmount = 0;
         let createdTxId: string | null = null;
-        if (paidAmount > 0) {
-          const todayIso = todayBrusselsIso();
-          const todayYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
-          const txIns = await pool.query(
-            `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_category, tax_year, occurred_on, notes)
-             VALUES ($1, $2, $3, 'expense', $4, 'Engagements & Crédits', $5, $6, $7, $8)
-             RETURNING id`,
-            [
-              uid,
-              totalInstallments > 0
-                ? `${commitment.title} — Échéance ${nextInstallmentNumber}/${totalInstallments}`
-                : `${commitment.title} — ${commitment.creditor}`,
-              paidAmount,
-              commitment.account_id,
-              commitment.tax_category,
-              todayYear,
-              todayIso,
-              "Mensualité enregistrée depuis Ankora",
-            ]
+        try {
+          await client.query("BEGIN");
+          const phasesRes = await client.query(
+            "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order ASC",
+            [body.id, uid]
           );
-          createdTxId = txIns.rows[0]?.id ?? null;
+          const activePhase = phasesRes.rows.find((p) => Number(p.months_paid) < Number(p.months_count));
+          paidAmount = round2(
+            body.payment_amount ?? (activePhase ? Number(activePhase.monthly_amount) : 0)
+          );
+          const nextRemaining = round2(Math.max(0, Number(commitment.remaining_balance) - paidAmount));
+          const nextStatus = nextRemaining <= 0 ? "completed" : commitment.status;
+          const todayIso = todayBrusselsIso();
+          const currentYm = todayIso.slice(0, 7);
+          const curPaidMonths: string[] = Array.isArray(commitment.paid_months)
+            ? commitment.paid_months
+            : [];
+          const nextPaidMonths = curPaidMonths.includes(currentYm)
+            ? curPaidMonths
+            : [...curPaidMonths, currentYm];
+
+          await client.query(
+            "UPDATE commitments SET remaining_balance = $1, status = $2, paid_months = $3 WHERE id = $4 AND user_id = $5",
+            [nextRemaining, nextStatus, nextPaidMonths, body.id, uid]
+          );
+
+          if (activePhase) {
+            await client.query(
+              "UPDATE commitment_phases SET months_paid = LEAST(months_count, months_paid + 1) WHERE id = $1 AND user_id = $2",
+              [activePhase.id, uid]
+            );
+          }
+
+          if (commitment.account_id && paidAmount > 0) {
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [paidAmount, commitment.account_id, uid]
+            );
+          }
+
+          const totalInstallments = phasesRes.rows.reduce((s, p) => s + Number(p.months_count), 0);
+          const paidBefore = phasesRes.rows.reduce((s, p) => s + Number(p.months_paid), 0);
+          const nextInstallmentNumber = Math.min(totalInstallments || 1, paidBefore + 1);
+
+          if (paidAmount > 0) {
+            const todayYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
+            const txIns = await client.query(
+              `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_category, tax_year, occurred_on, notes)
+               VALUES ($1, $2, $3, 'expense', $4, 'Engagements & Crédits', $5, $6, $7, $8)
+               RETURNING id`,
+              [
+                uid,
+                totalInstallments > 0
+                  ? `${commitment.title} — Échéance ${nextInstallmentNumber}/${totalInstallments}`
+                  : `${commitment.title} — ${commitment.creditor}`,
+                paidAmount,
+                commitment.account_id,
+                commitment.tax_category,
+                todayYear,
+                todayIso,
+                "Mensualité enregistrée depuis Ankora",
+              ]
+            );
+            createdTxId = txIns.rows[0]?.id ?? null;
+          }
+          await client.query("COMMIT");
+        } catch (payErr) {
+          await client.query("ROLLBACK");
+          throw payErr;
+        } finally {
+          client.release();
         }
         const payload = await loadBootstrapData(uid);
         return NextResponse.json({
@@ -241,49 +259,65 @@ export async function PATCH(request: Request) {
           },
         });
       } else if (body.action === "unpay_installment") {
-        const phasesRes = await pool.query(
-          "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order DESC",
-          [body.id, uid]
-        );
-        const lastPaidPhase = phasesRes.rows.find((p) => Number(p.months_paid) > 0);
-        const refundAmount = round2(
-          body.payment_amount ?? (lastPaidPhase ? Number(lastPaidPhase.monthly_amount) : 0)
-        );
-        const nextRemaining = round2(
-          Math.min(Number(commitment.total_initial), Number(commitment.remaining_balance) + refundAmount)
-        );
-        await pool.query(
-          "UPDATE commitments SET remaining_balance = $1, status = 'active' WHERE id = $2 AND user_id = $3",
-          [nextRemaining, body.id, uid]
-        );
-        if (lastPaidPhase) {
-          await pool.query(
-            "UPDATE commitment_phases SET months_paid = GREATEST(0, months_paid - 1) WHERE id = $1 AND user_id = $2",
-            [lastPaidPhase.id, uid]
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const phasesRes = await client.query(
+            "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order DESC",
+            [body.id, uid]
           );
-        }
-        if (commitment.account_id && refundAmount > 0) {
-          await pool.query(
-            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-            [refundAmount, commitment.account_id, uid]
+          const lastPaidPhase = phasesRes.rows.find((p) => Number(p.months_paid) > 0);
+          const refundAmount = round2(
+            body.payment_amount ?? (lastPaidPhase ? Number(lastPaidPhase.monthly_amount) : 0)
           );
-        }
-        if (body.undo_transaction_id) {
-          await pool.query(
-            "DELETE FROM transactions WHERE id = $1 AND user_id = $2",
-            [body.undo_transaction_id, uid]
+          const nextRemaining = round2(
+            Math.min(Number(commitment.total_initial), Number(commitment.remaining_balance) + refundAmount)
           );
-        } else if (refundAmount > 0) {
-          await pool.query(
-            `DELETE FROM transactions
-             WHERE id = (
-               SELECT id FROM transactions
-               WHERE user_id = $1 AND title LIKE $2 AND amount = $3
-               ORDER BY created_at DESC, id DESC
-               LIMIT 1
-             )`,
-            [uid, `${commitment.title}%`, refundAmount]
+          const currentYm = todayBrusselsIso().slice(0, 7);
+          const curPaidMonths: string[] = Array.isArray(commitment.paid_months)
+            ? commitment.paid_months
+            : [];
+          const nextPaidMonths = curPaidMonths.filter((m) => m !== currentYm);
+
+          await client.query(
+            "UPDATE commitments SET remaining_balance = $1, status = 'active', paid_months = $2 WHERE id = $3 AND user_id = $4",
+            [nextRemaining, nextPaidMonths, body.id, uid]
           );
+          if (lastPaidPhase) {
+            await client.query(
+              "UPDATE commitment_phases SET months_paid = GREATEST(0, months_paid - 1) WHERE id = $1 AND user_id = $2",
+              [lastPaidPhase.id, uid]
+            );
+          }
+          if (commitment.account_id && refundAmount > 0) {
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [refundAmount, commitment.account_id, uid]
+            );
+          }
+          if (body.undo_transaction_id) {
+            await client.query(
+              "DELETE FROM transactions WHERE id = $1 AND user_id = $2",
+              [body.undo_transaction_id, uid]
+            );
+          } else if (refundAmount > 0) {
+            await client.query(
+              `DELETE FROM transactions
+               WHERE id = (
+                 SELECT id FROM transactions
+                 WHERE user_id = $1 AND title LIKE $2 AND amount = $3
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT 1
+               )`,
+              [uid, `${commitment.title}%`, refundAmount]
+            );
+          }
+          await client.query("COMMIT");
+        } catch (unpayErr) {
+          await client.query("ROLLBACK");
+          throw unpayErr;
+        } finally {
+          client.release();
         }
       } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
         const nextRemaining = body.remaining_balance ?? Number(commitment.remaining_balance);
@@ -358,6 +392,10 @@ export async function PATCH(request: Request) {
           const paidAmount = round2(body.payment_amount ?? activePhase?.monthly_amount ?? 0);
           commitment.remaining_balance = round2(Math.max(0, commitment.remaining_balance - paidAmount));
           if (commitment.remaining_balance <= 0) commitment.status = "completed";
+          const currentYm = todayBrusselsIso().slice(0, 7);
+          if (!commitment.paid_months.includes(currentYm)) {
+            commitment.paid_months = [...commitment.paid_months, currentYm];
+          }
           if (activePhase) activePhase.months_paid = Math.min(activePhase.months_count, activePhase.months_paid + 1);
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc && paidAmount > 0) acc.balance = round2(acc.balance - paidAmount);
@@ -399,6 +437,8 @@ export async function PATCH(request: Request) {
             Math.min(commitment.total_initial, commitment.remaining_balance + refundAmount)
           );
           commitment.status = "active";
+          const currentYm = todayBrusselsIso().slice(0, 7);
+          commitment.paid_months = commitment.paid_months.filter((m) => m !== currentYm);
           if (lastPaidPhase) lastPaidPhase.months_paid = Math.max(0, lastPaidPhase.months_paid - 1);
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc && refundAmount > 0) acc.balance = round2(acc.balance + refundAmount);

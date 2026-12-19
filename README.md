@@ -9,20 +9,21 @@
 ## Fonctionnalités principales
 
 ### 1. Pilotage budgétaire & Vrai disponible
-- **Disponible réel aujourd'hui** : solde des comptes courants moins les factures encore à passer ce mois-ci, isolé par compte (ex. Belfius Principal + Revolut).
+- **Disponible réel aujourd'hui** : solde des comptes courants + **Portefeuille Espèces** moins les factures encore à passer ce mois-ci, isolé par compte (ex. Belfius Principal + Revolut + Espèces).
 - **Plan mensuel interactif** : anneau de répartition (*donut*) réactif au survol et au clic, synchronisé avec les 5 postes (*Fixes*, *Lissage*, *SPF / Crédits*, *Épargne cible*, *Budget mois cible*).
 - **Projection sur 12 mois (`Annuel`)** : graphique interactif, vue détaillée mois par mois avec rapatriements d'épargne compacts et cascade complète au clic.
-- **Analyse & Santé financière** : score de santé sur 100, courbe de vélocité des dépenses courantes, règle indicative 50/30/20, patrimoine net réel et enveloppes mensuelles variables.
+- **Analyse & Santé financière** : score de santé sur 100, courbe de **vélocité du mois** (avec explication claire du rythme, du repère journalier et de la tendance fin de mois), règle indicative 50/30/20, patrimoine net réel et enveloppes mensuelles variables.
 
 ### 2. Factures mensuelles & Lissage intelligent
-- **Pointage rapide** des rentrées (multi-sources : salaire, mutuelle, indemnités…) et des factures fixes du mois.
+- **Pointage rapide avec débit automatique anti-doublon** : cocher une facture fixe *Payée* débite automatiquement le compte lié (option **Débit solde auto : ON/OFF** avec garde anti-doublon si déjà importée par CSV/PDF) et annule proprement au dépointage.
 - **Enveloppes lissées** pour les charges trimestrielles, semestrielles et annuelles (taxes auto, poubelles, égouts, eau, assurances, abonnements).
 - **Double poche sur le compte Épargne** : séparation nette entre *Provisions engagées* (lissage) et *Épargne libre*.
 
-### 3. Multi-comptes, Cartes réalistes & Dépenses
+### 3. Multi-comptes, Portefeuille Espèces & Import CSV / PDF
 - **Cartes bancaires réalistes** (Belfius, Revolut, CBC/KBC, ING, BNP Paribas Fortis, etc.) avec puce EMV, ondes NFC, couleurs bancaires fidèles et jauge *Prov. / Libre* pour l'épargne.
+- **Portefeuille Espèces (argent liquide)** : carte dédiée activable en 1 clic dans *Comptes* pour suivre les **retraits DAB** (bibliothèque 1-tap *Point CASH Batopin*, *bpost*, *Crelan*, *Belfius*, *BNP*, *ING*, *CBC/KBC*, *Argenta*) comme transferts sans double comptage, puis ventiler chaque achat payé en liquide et connaître en temps réel ce qu'il reste en poche.
 - **Saisie IBAN sécurisée** : formatage automatique en blocs de 4 caractères (`BE68 5390 0754 7034`), validation bancaire officielle **ISO 13616 (Mod-97)**, affichage masqué avec révélation temporaire 15 s / copie 1 tap, et garde-fou bloquant la saisie accidentelle de numéros de carte à 16 chiffres ou de codes CVV.
-- **Journal des dépenses par mois** : filtres par période, périmètre (*Dépenses courantes* / *Toutes les opérations*), compte et catégorie, plus **import CSV bancaire** avec déduplication automatique et **projets d'épargne** (cagnottes avec rythme mensuel conseillé).
+- **Journal des dépenses par mois & Import CSV / PDF** : filtres par période, périmètre (*Dépenses courantes* / *Toutes les opérations*), compte et catégorie, **import de relevés bancaires `.CSV` et `.PDF`** avec nettoyage automatique des libellés DAB, routage vers le *Portefeuille Espèces* et déduplication, plus **projets d'épargne** (cagnottes).
 
 ### 4. SPF Finances & Préparation fiscale belge
 - **Engagements & plans d'apurement SPF** à paliers modulables (mensualités + solde final renégociable avec alertes de révision).
@@ -46,7 +47,8 @@
   - Mots de passe hachés (`scrypt`), sessions `HttpOnly` / `SameSite=Lax` hachées en base, révocation des autres sessions au changement de mot de passe.
   - Chiffrement applicatif **AES-256-GCM** des champs sensibles (IBAN, secrets TOTP).
   - Protection anti-CSRF (`Sec-Fetch-Site` + contrôle `Origin`/`Host`) et blocage périmétrique des fichiers sensibles dans `src/proxy.ts`.
-  - En-têtes de sécurité stricts (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), validation **Zod v4** et isolation stricte par utilisateur (**PostgreSQL RLS**).
+  - En-têtes de sécurité stricts (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), validation **Zod v4**, conformité **RGPD** (export JSON/CSV, suppression transactionnelle du compte, gestion/reset des cookies) et isolation stricte par utilisateur (**PostgreSQL RLS**).
+- **SEO & Guides statiques** : 4 pages piliers dédiées (`/vrai-disponible-budget`, `/lissage-factures-annuelles`, `/simulateur-reste-a-vivre`, `/budget-spf-finances-tax-on-web`), `sitemap.xml`, `robots.txt` et `llms.txt`.
 
 ---
 
