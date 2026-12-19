@@ -10,6 +10,15 @@ export const dynamic = "force-dynamic";
 const MAX_PDF_BYTES = 8 * 1024 * 1024; // 8 Mo
 const DANGEROUS_PDF_ACTIONS = /\/(JavaScript|JS|Launch|SubmitForm|ImportData|GoToR|RichMedia)\b/;
 
+function zeroOutBytes(buf: Uint8Array | null) {
+  if (!buf || buf.byteLength === 0) return;
+  try {
+    buf.fill(0);
+  } catch {
+    // Buffer déjà transféré/détaché par pdf.js : plus accessible ici
+  }
+}
+
 export async function POST(req: Request) {
   const auth = await requireApiUser();
   if (!auth.ok) return auth.response;
@@ -69,7 +78,7 @@ export async function POST(req: Request) {
       // Vérification signature magique %PDF- et rejet de scripts/actions actives malveillantes
       const header = new TextDecoder("ascii").decode(bytes.slice(0, 8));
       if (!header.startsWith("%PDF-")) {
-        bytes.fill(0);
+        zeroOutBytes(bytes);
         return NextResponse.json(
           { error: "Le fichier sélectionné ne semble pas être un vrai document PDF." },
           { status: 400, headers: { "Cache-Control": "no-store, private" } }
@@ -78,11 +87,11 @@ export async function POST(req: Request) {
 
       const rawLatin1 = new TextDecoder("latin1").decode(bytes);
       if (DANGEROUS_PDF_ACTIONS.test(rawLatin1)) {
-        bytes.fill(0);
+        zeroOutBytes(bytes);
         return NextResponse.json(
           {
             error:
-              "Ce PDF contient des scripts ou actions actives bloqués par sécurité. Utilisez le PDF officiel téléchargé depuis MyMinfin.",
+              "Ce PDF contient des scripts ou actions actives bloqués par sécurité. Utilise le PDF officiel téléchargé depuis MyMinfin.",
           },
           { status: 422, headers: { "Cache-Control": "no-store, private" } }
         );
@@ -97,7 +106,7 @@ export async function POST(req: Request) {
           return NextResponse.json(
             {
               error:
-                "Ce PDF semble être une image scannée sans texte sélectionnable. Utilisez le PDF téléchargé directement depuis MyMinfin ou collez vos codes dans l'onglet Texte.",
+                "Ce PDF semble être une image scannée sans texte sélectionnable. Utilise le PDF téléchargé directement depuis MyMinfin ou colle tes codes dans l'onglet Texte.",
             },
             { status: 422, headers: { "Cache-Control": "no-store, private" } }
           );
@@ -113,7 +122,7 @@ export async function POST(req: Request) {
           { headers: { "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" } }
         );
       } finally {
-        bytes.fill(0);
+        zeroOutBytes(bytes);
       }
     }
 
@@ -126,7 +135,7 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         error:
-          "Impossible de lire ce PDF (fichier protégé par mot de passe ou format non standard). Essayez de copier-coller le texte dans l'onglet Texte.",
+          "Impossible de lire ce PDF (fichier protégé par mot de passe ou format non standard). Essaie de copier-coller le texte dans l'onglet Texte.",
       },
       { status: 422 }
     );

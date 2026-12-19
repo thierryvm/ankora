@@ -33,6 +33,15 @@ function sanitizeFileName(raw: string): string {
   );
 }
 
+function zeroOutBytes(buf: Uint8Array | null) {
+  if (!buf || buf.byteLength === 0) return;
+  try {
+    buf.fill(0);
+  } catch {
+    // Buffer déjà transféré/détaché par pdf.js
+  }
+}
+
 function noStoreJson(body: unknown, status = 200) {
   return NextResponse.json(body, {
     status,
@@ -174,12 +183,11 @@ export async function POST(req: Request) {
     return noStoreJson(
       {
         error:
-          "Impossible de lire ce PDF (fichier protégé par mot de passe ou format non standard). Essayez avec l'extrait PDF non verrouillé ou un export CSV.",
+          "Impossible de lire ce PDF (fichier protégé par mot de passe ou format non standard). Essaie avec l'extrait PDF non verrouillé ou un export CSV.",
       },
       422
     );
   } finally {
-    // Effacer immédiatement le buffer bancaire de la mémoire vive
-    if (bytes) bytes.fill(0);
+    zeroOutBytes(bytes);
   }
 }
