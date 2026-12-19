@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 CREATE TABLE IF NOT EXISTS accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('main', 'savings', 'daily', 'other')),
+  role TEXT NOT NULL CHECK (role IN ('main', 'savings', 'daily', 'cash', 'other')),
   institution TEXT NOT NULL DEFAULT '',
   balance NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
   color TEXT NOT NULL DEFAULT '#14b8a6',

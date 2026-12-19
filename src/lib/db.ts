@@ -215,6 +215,10 @@ export async function ensureFeatureTables(): Promise<void> {
     ALTER TABLE savings_goals ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
     ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
 
+    -- Autoriser le rôle Portefeuille Espèces ('cash') sur les bases existantes
+    ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_role_check;
+    ALTER TABLE accounts ADD CONSTRAINT accounts_role_check CHECK (role IN ('main', 'savings', 'daily', 'cash', 'other'));
+
     -- Contraintes d'unicité par utilisateur (remplace l'ancienne contrainte globale)
     ALTER TABLE category_budgets DROP CONSTRAINT IF EXISTS category_budgets_category_key;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_category_budgets_user_category ON category_budgets(user_id, category);

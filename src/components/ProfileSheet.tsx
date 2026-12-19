@@ -178,6 +178,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
   main: "Principal (rentrées & factures)",
   savings: "Épargne & provisions lissées",
   daily: "Vie courante (compte quotidien)",
+  cash: "Portefeuille espèces (argent liquide)",
   other: "Compte secondaire",
 };
 
@@ -1053,6 +1054,7 @@ export function ProfileSheet({
                   { value: "main", label: "Compte principal", hint: "Rentrées & factures" },
                   { value: "savings", label: "Compte épargne", hint: "Provisions lissées & épargne" },
                   { value: "daily", label: "Vie courante (compte quotidien)", hint: "Reste à vivre" },
+                  { value: "cash", label: "Portefeuille espèces", hint: "Argent liquide & retraits DAB" },
                   { value: "other", label: "Autre compte", hint: "Réserve ou projets" },
                 ]}
               />

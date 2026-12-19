@@ -15,6 +15,7 @@ import {
   Pencil,
   Trash2,
   Check,
+  Banknote,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { CategoryIcon } from "./CategoryIcon";
@@ -31,11 +32,20 @@ import {
 } from "@/lib/smart-categories";
 import type { Account, Transaction, TransactionKind } from "@/lib/types";
 
+export interface QuickExpensePreset {
+  kind: TransactionKind;
+  accountId?: string;
+  toAccountId?: string;
+  title?: string;
+  category?: string;
+}
+
 interface QuickExpenseSheetProps {
   open: boolean;
   onClose: () => void;
   accounts: Account[];
   transactions?: Transaction[];
+  initialPreset?: QuickExpensePreset | null;
   onSubmit: (payload: {
     title: string;
     amount: number;
@@ -89,6 +99,7 @@ export function QuickExpenseSheet({
   onClose,
   accounts,
   transactions = [],
+  initialPreset = null,
   onSubmit,
 }: QuickExpenseSheetProps) {
   const defaultExpenseAccount =
@@ -100,6 +111,7 @@ export function QuickExpenseSheet({
     accounts.find((a) => a.role === "main")?.id ?? accounts[0]?.id ?? "";
   const defaultSavingsAccount =
     accounts.find((a) => a.role === "savings")?.id ?? accounts[1]?.id ?? "";
+  const cashAccount = accounts.find((a) => a.role === "cash") ?? null;
 
   const [kind, setKind] = useState<TransactionKind>("expense");
   const amountInputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +137,15 @@ export function QuickExpenseSheet({
   useEffect(() => {
     setCatPrefs(loadCategoryPrefs());
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !initialPreset) return;
+    setKind(initialPreset.kind);
+    if (initialPreset.accountId) setAccountId(initialPreset.accountId);
+    if (initialPreset.toAccountId) setToAccountId(initialPreset.toAccountId);
+    if (initialPreset.title !== undefined) setTitle(initialPreset.title);
+    setManualCategory(initialPreset.category ?? null);
+  }, [open, initialPreset]);
 
   const updateCatPrefs = (updater: (prev: CategoryPrefs) => CategoryPrefs) => {
     setCatPrefs((prev) => {
@@ -382,6 +403,47 @@ export function QuickExpenseSheet({
             </button>
           ))}
         </div>
+
+        {/* Raccourcis intelligents Portefeuille Espèces (si activé) */}
+        {cashAccount && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setKind("expense");
+                setAccountId(cashAccount.id);
+                if (title === "Retrait d'espèces") setTitle("");
+                setManualCategory(null);
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-[12px] border px-2.5 py-2 text-[11.5px] font-semibold transition active:scale-[0.98] ${
+                kind === "expense" && accountId === cashAccount.id
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Banknote className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Cash ({formatEur(cashAccount.balance)})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setKind("transfer");
+                setAccountId(defaultMainAccount);
+                setToAccountId(cashAccount.id);
+                setTitle("Retrait d'espèces");
+                setManualCategory("Retrait espèces");
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-[12px] border px-2.5 py-2 text-[11.5px] font-semibold transition active:scale-[0.98] ${
+                kind === "transfer" && toAccountId === cashAccount.id
+                  ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Retrait DAB → Cash</span>
+            </button>
+          </div>
+        )}
 
         {/* Zone Montant Apple Cash + raccourcis tactiles mobile */}
         <div className="apple-hero relative p-4 text-center">

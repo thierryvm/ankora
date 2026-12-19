@@ -372,7 +372,10 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
       ? velocity.svgPoints[selectedDayIndex]
       : velocity.svgPoints[velocity.svgPoints.length - 1] ?? null;
 
-  const velocityAccent = velocity.delta >= 0 ? palette.teal : palette.softCoral;
+  const activeDelta = activePoint
+    ? round2(activePoint.expected - activePoint.cumulative)
+    : velocity.delta;
+  const velocityAccent = activeDelta >= 0 ? palette.teal : palette.softCoral;
 
   // Patrimoine Net
   const netWorthReal = round2(summary.totalNetWorth - summary.totalCommitmentsRemaining);
@@ -521,11 +524,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                   <span>Vélocité du mois</span>
                   <InfoTooltip
                     label="Vélocité du mois"
-                    text="Ton rythme réel de dépense jour après jour, comparé à la ligne idéale pour terminer le mois confortablement."
+                    text="Compare ce que tu as déjà dépensé en vie courante (hors factures fixes) au rythme idéal pour tenir tout le mois sans dépasser ton budget libre."
                   />
                 </h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Jour {velocity.today} sur {velocity.daysInMonth} · ton rythme de dépense face au budget libre
+                  Jour {activePoint?.day ?? velocity.today} sur {velocity.daysInMonth} · cumul vie courante face au rythme idéal
                 </p>
               </div>
             </div>
@@ -539,13 +542,13 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               className="mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
               style={{
                 backgroundColor:
-                  velocity.delta >= 0 ? "rgba(45, 212, 191, 0.12)" : "rgba(224, 122, 122, 0.14)",
+                  activeDelta >= 0 ? "rgba(45, 212, 191, 0.12)" : "rgba(224, 122, 122, 0.14)",
                 color: velocityAccent,
               }}
             >
-              {velocity.delta >= 0
-                ? `${formatEur(velocity.delta)} sous le rythme`
-                : `+${formatEur(Math.abs(velocity.delta))} au-dessus`}
+              {activeDelta >= 0
+                ? `${formatEur(activeDelta)} sous le rythme`
+                : `+${formatEur(Math.abs(activeDelta))} au-dessus du rythme`}
             </span>
           </div>
         </div>
@@ -569,6 +572,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             className="h-40 w-full select-none overflow-visible"
             role="img"
             aria-label="Graphique de vélocité des dépenses mensuelles"
+            onMouseLeave={() => setSelectedDayIndex(null)}
           >
             <defs>
               <linearGradient id="velocityAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -705,24 +709,57 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         {/* 3 repères synthétiques sous le graphique */}
         <div className="mt-3 grid grid-cols-3 gap-2 text-[11.5px] tabular-nums">
           <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
-            <p className="text-[10.5px] text-[var(--text-muted)]">Budget cible</p>
+            <p className="text-[10.5px] text-[var(--text-muted)]">Budget libre / mois</p>
             <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
               {formatEur(velocity.budgetTarget)}
             </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-[var(--text-muted)]">
+              Plafond vie courante
+            </p>
           </div>
           <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
-            <p className="text-[10.5px] text-[var(--text-muted)]">Repère aujourd&apos;hui</p>
+            <p className="text-[10.5px] text-[var(--text-muted)]">Repère au jour {velocity.today}</p>
             <p className="mt-0.5 font-semibold text-[var(--text-primary)]">
               {formatEur(velocity.expectedToday)}
+            </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-[var(--text-muted)]">
+              Rythme idéal à date
             </p>
           </div>
           <div className="rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/60 px-2.5 py-2">
             <p className="text-[10.5px] text-[var(--text-muted)]">Tendance fin mois</p>
-            <p className="mt-0.5 font-semibold" style={{ color: velocityAccent }}>
+            <p className="mt-0.5 font-semibold" style={{ color: velocity.delta >= 0 ? palette.teal : palette.softCoral }}>
               {formatEur(velocity.projectedEndOfMonth)}
+            </p>
+            <p className="mt-0.5 text-[9.5px] leading-tight text-[var(--text-muted)]">
+              Si même rythme au {velocity.daysInMonth}
             </p>
           </div>
         </div>
+
+        <p className="mt-2.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/45 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+          {velocity.delta >= 0 ? (
+            <>
+              <strong className="text-[var(--text-primary)]">Rythme maîtrisé :</strong> tu dépenses{" "}
+              <strong className="tabular-nums text-[var(--text-primary)]">
+                {formatEur(velocity.delta)}
+              </strong>{" "}
+              de moins que la courbe idéale (ligne pointillée). Tu es bien parti pour finir le mois sous ton budget libre.
+            </>
+          ) : (
+            <>
+              <strong className="text-[var(--text-primary)]">Rythme plus rapide que prévu :</strong> tu as déjà dépensé{" "}
+              <strong className="tabular-nums text-[var(--text-primary)]">
+                {formatEur(Math.abs(velocity.delta))}
+              </strong>{" "}
+              de plus que le repère du jour {velocity.today} ({formatEur(velocity.expectedToday)}). En gardant ce rythme, tu finirais autour de{" "}
+              <strong className="tabular-nums text-[var(--text-primary)]">
+                {formatEur(velocity.projectedEndOfMonth)}
+              </strong>{" "}
+              au lieu de {formatEur(velocity.budgetTarget)}.
+            </>
+          )}
+        </p>
       </section>
 
       {/* 3. Enveloppes mensuelles par catégorie variable */}

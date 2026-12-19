@@ -1,6 +1,6 @@
 "use client";
 
-import { Wallet, PiggyBank, CreditCard, Landmark } from "lucide-react";
+import { Wallet, PiggyBank, CreditCard, Landmark, Banknote } from "lucide-react";
 import type { AccountRole } from "@/lib/types";
 
 interface BankLogoProps {
@@ -139,6 +139,7 @@ export function BankLogo({ institution, name, role, color, size = "md" }: BankLo
       case "spuerkeess":
         return <span className="text-[10px] font-black tracking-tight text-white">BCEE</span>;
       default:
+        if (role === "cash") return <Banknote className="h-5 w-5 text-white" />;
         if (role === "savings") return <PiggyBank className="h-5 w-5 text-white" />;
         if (role === "daily") return <CreditCard className="h-5 w-5 text-white" />;
         if (role === "main") return <Landmark className="h-5 w-5 text-white" />;

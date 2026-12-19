@@ -105,6 +105,12 @@ export async function POST(request: Request) {
               return NextResponse.json({ error: "Compte cible introuvable." }, { status: 404 });
             }
           }
+          const cashAccRes = await client.query(
+            "SELECT id FROM accounts WHERE user_id = $1 AND role = 'cash' ORDER BY created_at ASC LIMIT 1",
+            [uid]
+          );
+          const cashAccountId: string | null = cashAccRes.rows[0]?.id ?? null;
+
           const existingRes = await client.query(
             `SELECT account_id, occurred_on, amount, kind, title FROM transactions
              WHERE user_id = $1 AND ($2::uuid IS NULL OR account_id = $2::uuid)`,
@@ -123,14 +129,31 @@ export async function POST(request: Request) {
           );
 
           for (const item of bulk.items) {
+            const isAtmCashWithdrawal =
+              item.kind === "expense" &&
+              Boolean(cashAccountId) &&
+              bulk.account_id !== cashAccountId &&
+              /retrait d['’]?esp[eè]ces|retrait\s+dab|cash\s+avenue|\bbancontact\s*-\s*retrait\b/i.test(
+                `${item.title} ${item.category}`
+              );
+            const effectiveKind = isAtmCashWithdrawal ? "transfer" : item.kind;
+            const effectiveToAcc = isAtmCashWithdrawal ? cashAccountId : null;
+
             const key = normalizeTxKey(
+              bulk.account_id ?? null,
+              item.occurred_on,
+              item.amount,
+              effectiveKind,
+              item.title
+            );
+            const altExpenseKey = normalizeTxKey(
               bulk.account_id ?? null,
               item.occurred_on,
               item.amount,
               item.kind,
               item.title
             );
-            if (seenKeys.has(key)) {
+            if (seenKeys.has(key) || seenKeys.has(altExpenseKey)) {
               skippedDuplicates += 1;
               continue;
             }
@@ -142,22 +165,45 @@ export async function POST(request: Request) {
               .replace(/^[=+@]+/, "")
               .trim()
               .slice(0, 120) || "Opération importée";
-            const safeCategory = item.category
-              .replace(/[\u0000-\u001f\u007f-\u009f<>]/g, "")
-              .trim()
-              .slice(0, 60) || "Vie courante";
-            const importNote = bulk.source === "pdf" ? "Import relevé PDF" : "Import relevé CSV";
+            const safeCategory = isAtmCashWithdrawal
+              ? "Retrait espèces"
+              : item.category
+                  .replace(/[\u0000-\u001f\u007f-\u009f<>]/g, "")
+                  .trim()
+                  .slice(0, 60) || "Vie courante";
+            const importNote = isAtmCashWithdrawal
+              ? `${bulk.source === "pdf" ? "Import relevé PDF" : "Import relevé CSV"} · transféré vers Portefeuille Espèces`
+              : bulk.source === "pdf"
+                ? "Import relevé PDF"
+                : "Import relevé CSV";
             await client.query(
-              `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_year, occurred_on, notes)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-              [uid, safeTitle, item.amount, item.kind, bulk.account_id ?? null, safeCategory, year, item.occurred_on, importNote]
+              `INSERT INTO transactions (user_id, title, amount, kind, account_id, to_account_id, category, tax_year, occurred_on, notes)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+              [
+                uid,
+                safeTitle,
+                item.amount,
+                effectiveKind,
+                bulk.account_id ?? null,
+                effectiveToAcc,
+                safeCategory,
+                year,
+                item.occurred_on,
+                importNote,
+              ]
             );
             if (bulk.account_id && bulk.update_balance) {
-              const delta = item.kind === "income" ? item.amount : -item.amount;
+              const delta = effectiveKind === "income" ? item.amount : -item.amount;
               await client.query(
                 "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
                 [delta, bulk.account_id, uid]
               );
+              if (effectiveToAcc) {
+                await client.query(
+                  "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                  [item.amount, effectiveToAcc, uid]
+                );
+              }
             }
             importedCount += 1;
           }

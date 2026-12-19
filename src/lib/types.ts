@@ -1,5 +1,5 @@
 export type ThemeMode = "dark" | "light";
-export type AccountRole = "main" | "savings" | "daily" | "other";
+export type AccountRole = "main" | "savings" | "daily" | "cash" | "other";
 export type CardNetwork = "bancontact" | "visa" | "mastercard" | "amex" | "savings";
 export type CardTier = "classic" | "black" | "gold" | "platinum" | "rose";
 export type RecurringKind = "income" | "fixed_bill" | "smoothed_provision";

@@ -306,13 +306,15 @@ export function OverviewTab({
   const mainAccount = data.accounts.find((a) => a.role === "main") ?? data.accounts[0];
   const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts[1];
   const dailyAccount = data.accounts.find((a) => a.role === "daily") ?? data.accounts[2];
+  const cashAccount = data.accounts.find((a) => a.role === "cash") ?? null;
 
   // Calcul du VRAI disponible instantané à partir des soldes bancaires réels et des factures encore à passer ce mois-ci
   const currentYm = useMemo(() => getLocalYearMonth(), []);
   const livePosition = useMemo(() => {
     const mainBalance = mainAccount?.balance ?? 0;
     const dailyBalance = dailyAccount?.balance ?? 0;
-    const currentAccountsTotal = round2(mainBalance + dailyBalance);
+    const cashBalance = cashAccount?.balance ?? 0;
+    const currentAccountsTotal = round2(mainBalance + dailyBalance + cashBalance);
 
     const unpaidFixedBills = round2(
       data.recurringItems
@@ -338,17 +340,18 @@ export function OverviewTab({
 
     const remainingBillsThisMonth = round2(unpaidFixedBills + unpaidCommitments);
     const mainFreeAfterBills = round2(mainBalance - remainingBillsThisMonth);
-    const totalRealAvailable = round2(mainFreeAfterBills + dailyBalance);
+    const totalRealAvailable = round2(mainFreeAfterBills + dailyBalance + cashBalance);
 
     return {
       mainBalance,
       dailyBalance,
+      cashBalance,
       currentAccountsTotal,
       remainingBillsThisMonth,
       mainFreeAfterBills,
       totalRealAvailable,
     };
-  }, [mainAccount, dailyAccount, data.recurringItems, data.commitments, currentYm]);
+  }, [mainAccount, dailyAccount, cashAccount, data.recurringItems, data.commitments, currentYm]);
 
   const committedPct =
     summary.monthlyIncome > 0
@@ -570,6 +573,25 @@ export function OverviewTab({
                       </div>
                       <span className="shrink-0 whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
                         {formatEur(livePosition.dailyBalance)}
+                      </span>
+                    </div>
+                  )}
+                  {cashAccount && (
+                    <div className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: cashAccount.color ?? "#0f766e" }}
+                        />
+                        <span
+                          title={cashAccount.name}
+                          className="font-medium leading-snug text-[var(--text-primary)]"
+                        >
+                          {cashAccount.name}
+                        </span>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
+                        {formatEur(livePosition.cashBalance)}
                       </span>
                     </div>
                   )}

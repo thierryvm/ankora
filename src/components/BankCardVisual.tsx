@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, Copy, Eye, EyeOff, Pencil } from "lucide-react";
+import { Banknote, Check, Copy, Eye, EyeOff, Minus, Pencil, Plus } from "lucide-react";
 import { BankLogo } from "./BankLogos";
 import { formatEur } from "@/lib/budget";
 import type { AccountRole, CardNetwork, CardTier } from "@/lib/types";
@@ -34,6 +34,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
   main: "Compte principal",
   savings: "Épargne & Lissage",
   daily: "Vie courante",
+  cash: "Portefeuille espèces",
   other: "Compte secondaire",
 };
 
@@ -41,6 +42,7 @@ const ROLE_BADGES: Record<AccountRole, string> = {
   main: "DEBIT",
   savings: "ÉPARGNE",
   daily: "QUOTIDIEN",
+  cash: "ESPÈCES",
   other: "COMPTE",
 };
 
@@ -283,6 +285,8 @@ interface BankCardVisualProps {
     free: number;
   };
   onEdit?: () => void;
+  onQuickCashWithdraw?: () => void;
+  onQuickCashExpense?: () => void;
   compact?: boolean;
 }
 
@@ -299,6 +303,8 @@ export function BankCardVisual({
   fallbackIndex = 0,
   savingsPocket,
   onEdit,
+  onQuickCashWithdraw,
+  onQuickCashExpense,
   compact = false,
 }: BankCardVisualProps) {
   const [revealed, setRevealed] = useState(false);
@@ -419,7 +425,17 @@ export function BankCardVisual({
       {/* Ligne 2 : Puce EMV + NFC (gauche) & Solde actuel (droite) */}
       <div className="relative flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          {cardNetwork !== "savings" ? (
+          {role === "cash" ? (
+            <div className="flex flex-col gap-1">
+              <span className="inline-flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-white/75">
+                <Banknote className="h-3.5 w-3.5 text-emerald-200" />
+                ARGENT LIQUIDE
+              </span>
+              <span className="text-[11px] font-medium text-white/80">
+                Billets &amp; monnaie en poche
+              </span>
+            </div>
+          ) : cardNetwork !== "savings" ? (
             <>
               <RealisticEmvChip silver={surface.silverChip} />
               <ContactlessIcon />
@@ -472,8 +488,36 @@ export function BankCardVisual({
         </div>
       </div>
 
-      {/* Ligne 3 : Numéro embossé / IBAN + Titulaire + Réseau OU Jauge Épargne */}
-      {showSavingsBar && savingsPocket ? (
+      {/* Ligne 3 : Numéro embossé / IBAN + Titulaire + Réseau OU Jauge Épargne OU Actions Espèces */}
+      {role === "cash" ? (
+        <div className="relative flex items-center gap-2">
+          {onQuickCashExpense && (
+            <button
+              type="button"
+              onClick={onQuickCashExpense}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-[11px] border border-white/25 bg-black/25 px-2.5 py-2 text-[11.5px] font-semibold text-white backdrop-blur-[6px] transition hover:bg-black/35 active:scale-[0.98]"
+            >
+              <Minus className="h-3.5 w-3.5 shrink-0" />
+              <span>Dépense cash</span>
+            </button>
+          )}
+          {onQuickCashWithdraw && (
+            <button
+              type="button"
+              onClick={onQuickCashWithdraw}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-[11px] border border-white/30 bg-white/20 px-2.5 py-2 text-[11.5px] font-semibold text-white backdrop-blur-[6px] transition hover:bg-white/30 active:scale-[0.98]"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>Retrait DAB</span>
+            </button>
+          )}
+          {!onQuickCashExpense && !onQuickCashWithdraw && (
+            <p className="text-[11px] font-medium text-white/80">
+              Suivi du liquide sans double comptage
+            </p>
+          )}
+        </div>
+      ) : showSavingsBar && savingsPocket ? (
         <div className="relative space-y-1.5 rounded-[12px] border border-white/15 bg-black/25 px-3 py-2 backdrop-blur-[6px]">
           <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/20">
             <div style={{ width: `${savingsPocket.provPct}%` }} className="bg-[#5eead4]" />
