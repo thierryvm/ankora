@@ -61,6 +61,17 @@ interface QuickExpenseSheetProps {
 }
 
 const QUICK_AMOUNTS = [10, 20, 50, 100];
+const ATM_WITHDRAWAL_PRESETS = [
+  "Retrait Point CASH (Batopin)",
+  "Retrait bpost / La Poste",
+  "Retrait Crelan",
+  "Retrait Belfius",
+  "Retrait BNP Paribas Fortis",
+  "Retrait ING",
+  "Retrait CBC / KBC",
+  "Retrait Argenta",
+  "Retrait distributeur",
+];
 const CATEGORY_PREFS_KEY = "ankora_category_prefs_v1";
 
 interface CategoryPrefs {
@@ -430,7 +441,7 @@ export function QuickExpenseSheet({
                 setKind("transfer");
                 setAccountId(defaultMainAccount);
                 setToAccountId(cashAccount.id);
-                setTitle("Retrait d'espèces");
+                setTitle("Retrait Point CASH (Batopin)");
                 setManualCategory("Retrait espèces");
               }}
               className={`flex items-center justify-center gap-1.5 rounded-[12px] border px-2.5 py-2 text-[11.5px] font-semibold transition active:scale-[0.98] ${
@@ -507,7 +518,9 @@ export function QuickExpenseSheet({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
-                Magasin, motif ou libellé
+                {kind === "transfer" && cashAccount && toAccountId === cashAccount.id
+                  ? "Distributeur / lieu du retrait"
+                  : "Magasin, motif ou libellé"}
               </label>
               {hasAnyInput && (
                 <button
@@ -527,6 +540,8 @@ export function QuickExpenseSheet({
                     ? "Tape ou choisis ci-dessous (Colruyt, Intermarché…)"
                     : kind === "income"
                       ? "Ex. Salaire, Remboursement, Prime… (optionnel)"
+                    : kind === "transfer" && cashAccount && toAccountId === cashAccount.id
+                      ? "Ex. Retrait Point CASH, Crelan, bpost…"
                       : "Ex. Virement épargne, Revolut… (optionnel)"
                 }
                 value={title}
@@ -551,6 +566,37 @@ export function QuickExpenseSheet({
               )}
             </div>
           </div>
+
+          {kind === "transfer" && cashAccount && toAccountId === cashAccount.id && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                Distributeurs automatiques (1 tap)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {ATM_WITHDRAWAL_PRESETS.map((label) => {
+                  const selected = title.trim().toLowerCase() === label.toLowerCase();
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        setTitle(label);
+                        setManualCategory("Retrait espèces");
+                      }}
+                      className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-semibold transition active:scale-95 ${
+                        selected
+                          ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                      }`}
+                    >
+                      <Banknote className="h-3.5 w-3.5 text-[var(--brand-strong)]" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {kind === "expense" && suggestedMerchants.length > 0 && (
             <div className="space-y-1.5">

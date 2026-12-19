@@ -275,6 +275,35 @@ export function parseCsvLine(line: string, sep: string): string[] {
  * Nettoie un libellé importé : supprime caractères de contrôle, BiDi spoofing,
  * balises HTML brutes et préfixes d'injection de formule tableur (=, +, @).
  */
+function formatFriendlyAtmLabel(raw: string): string | null {
+  const norm = stripAccents(raw).toLowerCase();
+  if (!/retrait d['’]?especes|\bretrait\s+dab\b|\batm\s+withdrawal\b|\bbancontact\s*-\s*retrait\b/.test(norm)) {
+    return null;
+  }
+
+  let network = "Retrait distributeur";
+  if (norm.includes("batopin") || /\bcash\b/.test(norm)) network = "Retrait Point CASH";
+  else if (norm.includes("bpost") || norm.includes("la poste")) network = "Retrait bpost";
+  else if (norm.includes("crelan")) network = "Retrait Crelan";
+  else if (norm.includes("belfius")) network = "Retrait Belfius";
+  else if (norm.includes("fortis") || norm.includes("bnp")) network = "Retrait BNP Paribas Fortis";
+  else if (/\bing\b/.test(norm)) network = "Retrait ING";
+  else if (/\bcbc\b|\bkbc\b/.test(norm)) network = "Retrait CBC / KBC";
+  else if (norm.includes("argenta")) network = "Retrait Argenta";
+
+  const cityMatch = raw.match(/\b\d{4}\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s-]{2,22}?)(?:\s+BE\b|\s*[-·]|$)/i);
+  if (cityMatch?.[1]) {
+    const city = cityMatch[1]
+      .trim()
+      .toLowerCase()
+      .replace(/(^|[\s-])([a-zà-ÿ])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+    if (city && !/^Be$/i.test(city)) {
+      return `${network} · ${city}`;
+    }
+  }
+  return network;
+}
+
 function cleanLabel(raw: string): string {
   const cleaned = raw
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ")
@@ -283,6 +312,8 @@ function cleanLabel(raw: string): string {
     .replace(/^[=+@\-:|•·/]+|[-:|•·/]+$/g, "")
     .trim();
   if (!cleaned) return "Opération importée";
+  const friendlyAtm = formatFriendlyAtmLabel(cleaned);
+  if (friendlyAtm) return friendlyAtm.slice(0, 110);
   return cleaned.slice(0, 110);
 }
 
