@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   ChevronLeft,
@@ -40,9 +40,23 @@ export interface UndoPaidMeta {
   createdTransactionId: string | null;
 }
 
+export interface ToggleBillSyncMeta {
+  type?: "toggle_month_paid";
+  title?: string;
+  amount?: number;
+  paid?: boolean;
+  balanceSynced?: boolean;
+  alreadyInTransactions?: boolean;
+  accountName?: string | null;
+}
+
 interface BillsAndSmoothingTabProps {
   data: BootstrapPayload;
-  onToggleRecurringPaid: (id: string, yearMonth: string) => Promise<void>;
+  onToggleRecurringPaid: (
+    id: string,
+    yearMonth: string,
+    syncBalance?: boolean
+  ) => Promise<ToggleBillSyncMeta | null | void>;
   onToggleCommitmentPaid: (id: string, yearMonth: string) => Promise<void>;
   onFundProvisionMonth: (id: string) => Promise<void>;
   onUnfundProvisionMonth: (id: string) => Promise<void>;
@@ -123,6 +137,55 @@ export function BillsAndSmoothingTab({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<RecurringItem | null>(null);
   const [undoBanner, setUndoBanner] = useState<UndoPaidMeta | null>(null);
+  const [syncBalanceOnCheck, setSyncBalanceOnCheck] = useState<boolean>(true);
+  const [billSyncNotice, setBillSyncNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("ankora_bill_sync_balance_v1");
+      if (saved === "0") setSyncBalanceOnCheck(false);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const toggleSyncBalancePref = () => {
+    setSyncBalanceOnCheck((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("ankora_bill_sync_balance_v1", next ? "1" : "0");
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const handleToggleBillWithNotice = async (bill: RecurringItem) => {
+    const meta = await onToggleRecurringPaid(bill.id, yearMonth, syncBalanceOnCheck);
+    if (meta && meta.type === "toggle_month_paid") {
+      if (meta.paid) {
+        if (meta.balanceSynced) {
+          setBillSyncNotice(
+            `${bill.title} (${formatEur(bill.amount)}) pointée · solde ${meta.accountName ?? "du compte"} débité automatiquement.`
+          );
+        } else if (meta.alreadyInTransactions) {
+          setBillSyncNotice(
+            `${bill.title} pointée · déjà présente dans tes opérations de ce mois (aucun doublon débité).`
+          );
+        } else {
+          setBillSyncNotice(`${bill.title} pointée (solde laissé inchangé).`);
+        }
+      } else if (meta.balanceSynced) {
+        setBillSyncNotice(
+          `${bill.title} dépointée · écriture annulée et ${formatEur(bill.amount)} recrédités.`
+        );
+      } else {
+        setBillSyncNotice(`${bill.title} repassée « À payer ».`);
+      }
+      setTimeout(() => setBillSyncNotice(null), 5000);
+    }
+  };
 
   // Formulaire ajout / édition
   const [kind, setKind] = useState<RecurringKind>("smoothed_provision");
@@ -278,7 +341,7 @@ export function BillsAndSmoothingTab({
     const todayDay = new Date().getDate();
     for (const bill of monthlyBills) {
       if (bill.due_day <= todayDay && !bill.paid_months.includes(yearMonth)) {
-        await onToggleRecurringPaid(bill.id, yearMonth);
+        await onToggleRecurringPaid(bill.id, yearMonth, syncBalanceOnCheck);
       }
     }
   };
@@ -615,8 +678,8 @@ export function BillsAndSmoothingTab({
       </section>
 
       {/* Section 2 : Factures mensuelles pointables */}
-      <section className="apple-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+      <section id="section-factures-mensuelles" className="apple-card scroll-mt-24 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
           <div>
             <h3 className="text-[14px] font-semibold">Factures mensuelles</h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
@@ -624,10 +687,30 @@ export function BillsAndSmoothingTab({
               {monthlyBills.length}
             </p>
           </div>
-          <span className="text-[14px] font-semibold tabular-nums">
-            {formatEur(monthlyBills.reduce((s, b) => s + b.amount, 0))}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleSyncBalancePref}
+              title="Si actif, pointer une facture débite automatiquement le compte lié (sans doublon si déjà importée par CSV/PDF)."
+              className={`rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition active:scale-95 ${
+                syncBalanceOnCheck
+                  ? "border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--brand-strong)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {syncBalanceOnCheck ? "Débit solde auto : ON" : "Débit solde auto : OFF"}
+            </button>
+            <span className="text-[14px] font-semibold tabular-nums">
+              {formatEur(monthlyBills.reduce((s, b) => s + b.amount, 0))}
+            </span>
+          </div>
         </div>
+
+        {billSyncNotice && (
+          <div className="border-b border-[var(--brand)]/25 bg-[var(--brand-soft)]/50 px-4 py-2 text-[11.5px] font-medium text-[var(--brand-strong)]">
+            {billSyncNotice}
+          </div>
+        )}
 
         <div className="divide-y divide-[var(--border-subtle)]">
           {monthlyBills.map((bill) => {
@@ -639,7 +722,7 @@ export function BillsAndSmoothingTab({
               >
                 <button
                   type="button"
-                  onClick={() => onToggleRecurringPaid(bill.id, yearMonth)}
+                  onClick={() => void handleToggleBillWithNotice(bill)}
                   aria-label={`Pointer ${bill.title}`}
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
                     isPaid
@@ -652,7 +735,7 @@ export function BillsAndSmoothingTab({
 
                 <div
                   className="min-w-0 flex-1 cursor-pointer"
-                  onClick={() => onToggleRecurringPaid(bill.id, yearMonth)}
+                  onClick={() => void handleToggleBillWithNotice(bill)}
                 >
                   <p className="flex flex-wrap items-center gap-1.5 text-[14px] font-medium">
                     <span
@@ -799,7 +882,7 @@ export function BillsAndSmoothingTab({
       )}
 
       {/* Section 4 : Lissage des factures non mensuelles (Trimestriel / Annuel) */}
-      <section className="apple-card overflow-hidden">
+      <section id="section-provisions-lissees" className="apple-card scroll-mt-24 overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3.5">
           <div className="flex items-center gap-2">
             <CalendarClock className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />

@@ -30,7 +30,11 @@ import {
 import { AnkoraLogoMark } from "./AnkoraLogo";
 import { UserAvatar } from "./UserAvatar";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
-import { BillsAndSmoothingTab, type UndoPaidMeta } from "./BillsAndSmoothingTab";
+import {
+  BillsAndSmoothingTab,
+  type ToggleBillSyncMeta,
+  type UndoPaidMeta,
+} from "./BillsAndSmoothingTab";
 import {
   AccountsAndExpensesTab,
   type CsvImportResultMeta,
@@ -71,6 +75,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [accountsSubView, setAccountsSubView] = useState<"accounts" | "history">("accounts");
   const navHydratedRef = useRef(false);
+  const pendingScrollIdRef = useRef<string | null>(null);
+  const [scrollSignal, setScrollSignal] = useState(0);
+  const [forceMonthlySignal, setForceMonthlySignal] = useState(0);
   const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
   const [quickOpen, setQuickOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -90,6 +97,54 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     id: string;
     label: string;
   } | null>(null);
+
+  // Défilement fluide + mise en évidence temporaire vers la section cible (ex. depuis une notification)
+  useEffect(() => {
+    const targetId = pendingScrollIdRef.current;
+    if (!targetId) return;
+    let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+    const rafTimer = setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      pendingScrollIdRef.current = null;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add(
+        "ring-2",
+        "ring-[var(--brand)]",
+        "ring-offset-2",
+        "ring-offset-[var(--bg-canvas)]"
+      );
+      highlightTimer = setTimeout(() => {
+        el.classList.remove(
+          "ring-2",
+          "ring-[var(--brand)]",
+          "ring-offset-2",
+          "ring-offset-[var(--bg-canvas)]"
+        );
+      }, 2200);
+    }, 120);
+    return () => {
+      clearTimeout(rafTimer);
+      if (highlightTimer) clearTimeout(highlightTimer);
+    };
+  }, [activeTab, accountsSubView, scrollSignal]);
+
+  const handleSmartNavigate = (
+    tab: TabKey,
+    options?: { scrollToId?: string; accountsSubView?: "accounts" | "history" }
+  ) => {
+    if (options?.accountsSubView) {
+      setAccountsSubView(options.accountsSubView);
+    }
+    if (tab === "overview" && options?.scrollToId === "section-plan-virements") {
+      setForceMonthlySignal((n) => n + 1);
+    }
+    if (options?.scrollToId) {
+      pendingScrollIdRef.current = options.scrollToId;
+      setScrollSignal((n) => n + 1);
+    }
+    setActiveTab(tab);
+  };
 
   // Charger les notifications marquées comme lues et les virements annulables de la session
   useEffect(() => {
@@ -773,6 +828,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 transferMetaByKey={transferMetaByKey}
                 onTransferMetaChange={updateTransferMeta}
                 onNavigate={setActiveTab}
+                forceMonthlySignal={forceMonthlySignal}
                 onExecuteTransfer={async (payload) => {
                   const res = await mutate("/api/transactions", "POST", {
                     title: payload.title,
@@ -808,12 +864,14 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "bills" && (
               <BillsAndSmoothingTab
                 data={data}
-                onToggleRecurringPaid={async (id, yearMonth) => {
-                  await mutate("/api/recurring", "PATCH", {
+                onToggleRecurringPaid={async (id, yearMonth, syncBalance) => {
+                  const res = await mutate("/api/recurring", "PATCH", {
                     id,
                     action: "toggle_month_paid",
                     year_month: yearMonth,
+                    sync_balance: Boolean(syncBalance),
                   });
+                  return (res.meta as ToggleBillSyncMeta | null) ?? null;
                 }}
                 onToggleCommitmentPaid={async (id, yearMonth) => {
                   await mutate("/api/commitments", "PATCH", {
@@ -1133,7 +1191,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             }
           }
         }}
-        onNavigateTab={(tab) => setActiveTab(tab)}
+        onNavigateTab={(tab, options) => handleSmartNavigate(tab, options)}
         onOpenFeedback={() => {
           setProfileInitialTab("feedback");
           setProfileOpen(true);

@@ -34,6 +34,7 @@ const PatchRecurringSchema = z.object({
     .optional()
     .default("update"),
   year_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  sync_balance: z.boolean().optional().default(false),
   restore_provisioned: z.number().min(0).optional(),
   restore_due_date: z.string().nullable().optional(),
   undo_transaction_id: z.string().uuid().nullable().optional(),
@@ -160,10 +161,148 @@ export async function PATCH(request: Request) {
         const updated = exists
           ? current.filter((m) => m !== body.year_month)
           : [...current, body.year_month];
-        await pool.query(
-          "UPDATE recurring_items SET paid_months = $1 WHERE id = $2 AND user_id = $3",
-          [updated, body.id, uid]
-        );
+        const itemAmount = round2(Number(item.amount));
+        const shouldSync =
+          Boolean(body.sync_balance) &&
+          itemAmount > 0 &&
+          (item.kind === "fixed_bill" || item.kind === "income");
+
+        if (!shouldSync) {
+          await pool.query(
+            "UPDATE recurring_items SET paid_months = $1 WHERE id = $2 AND user_id = $3",
+            [updated, body.id, uid]
+          );
+          const payload = await loadBootstrapData(uid);
+          return NextResponse.json({
+            ...payload,
+            lastActionMeta: {
+              type: "toggle_month_paid",
+              title: item.title,
+              amount: itemAmount,
+              paid: !exists,
+              balanceSynced: false,
+              alreadyInTransactions: false,
+            },
+          });
+        }
+
+        const txKind = item.kind === "income" ? "income" : "expense";
+        const pointageNote =
+          item.kind === "income"
+            ? `Pointage rentrée · ${body.year_month}`
+            : `Pointage facture mensuelle · ${body.year_month}`;
+        const client = await pool.connect();
+        let balanceSynced = false;
+        let alreadyInTransactions = false;
+        let syncedAccountName: string | null = null;
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "UPDATE recurring_items SET paid_months = $1 WHERE id = $2 AND user_id = $3",
+            [updated, body.id, uid]
+          );
+
+          let targetAccId: string | null = item.account_id ?? null;
+          if (!targetAccId) {
+            const mainRes = await client.query(
+              "SELECT id, name FROM accounts WHERE user_id = $1 AND role = 'main' ORDER BY created_at ASC LIMIT 1",
+              [uid]
+            );
+            targetAccId = mainRes.rows[0]?.id ?? null;
+            syncedAccountName = mainRes.rows[0]?.name ?? null;
+          } else {
+            const accRes = await client.query(
+              "SELECT name FROM accounts WHERE id = $1 AND user_id = $2",
+              [targetAccId, uid]
+            );
+            syncedAccountName = accRes.rows[0]?.name ?? null;
+          }
+
+          if (!exists) {
+            // Garde anti-doublon : si une écriture identique (même mois, même sens, même montant) existe déjà (ex. import CSV), ne pas re-débiter !
+            const dupRes = await client.query(
+              `SELECT id FROM transactions
+               WHERE user_id = $1
+                 AND kind = $2
+                 AND TO_CHAR(occurred_on, 'YYYY-MM') = $3
+                 AND ABS(amount - $4) < 0.01
+                 AND ($5::uuid IS NULL OR account_id = $5::uuid OR LOWER(title) = LOWER($6))
+               LIMIT 1`,
+              [uid, txKind, body.year_month, itemAmount, targetAccId, item.title]
+            );
+            if (dupRes.rows.length > 0) {
+              alreadyInTransactions = true;
+            } else if (targetAccId) {
+              const todayIso = todayBrusselsIso();
+              const occurredOn = todayIso.startsWith(body.year_month)
+                ? todayIso
+                : `${body.year_month}-${String(Math.min(28, Math.max(1, Number(item.due_day) || 1))).padStart(2, "0")}`;
+              const delta = txKind === "income" ? itemAmount : -itemAmount;
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [delta, targetAccId, uid]
+              );
+              await client.query(
+                `INSERT INTO transactions (user_id, title, amount, kind, account_id, category, tax_category, occurred_on, notes)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+                [
+                  uid,
+                  item.title,
+                  itemAmount,
+                  txKind,
+                  targetAccId,
+                  item.category || "Facture",
+                  item.tax_category ?? null,
+                  occurredOn,
+                  pointageNote,
+                ]
+              );
+              balanceSynced = true;
+            }
+          } else {
+            // Dépointage : annuler uniquement l'écriture créée automatiquement par le pointage
+            const prevTx = await client.query(
+              `SELECT id, account_id, amount, kind FROM transactions
+               WHERE user_id = $1
+                 AND notes = $2
+                 AND LOWER(title) = LOWER($3)
+                 AND ABS(amount - $4) < 0.01
+               ORDER BY created_at DESC LIMIT 1`,
+              [uid, pointageNote, item.title, itemAmount]
+            );
+            if (prevTx.rows.length > 0) {
+              const row = prevTx.rows[0];
+              await client.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [row.id, uid]);
+              if (row.account_id) {
+                const reverseDelta = row.kind === "income" ? -Number(row.amount) : Number(row.amount);
+                await client.query(
+                  "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                  [reverseDelta, row.account_id, uid]
+                );
+              }
+              balanceSynced = true;
+            }
+          }
+          await client.query("COMMIT");
+        } catch (txErr) {
+          await client.query("ROLLBACK");
+          throw txErr;
+        } finally {
+          client.release();
+        }
+        const payload = await loadBootstrapData(uid);
+        return NextResponse.json({
+          ...payload,
+          lastActionMeta: {
+            type: "toggle_month_paid",
+            title: item.title,
+            amount: itemAmount,
+            paid: !exists,
+            balanceSynced,
+            alreadyInTransactions,
+            accountName: syncedAccountName,
+          },
+        });
       } else if (body.action === "fund_month") {
         const monthly = toMonthlyAmount(Number(item.amount), item.frequency as Frequency);
         const nextVal = round2(Math.min(Number(item.amount), Number(item.provisioned_so_far) + monthly));
@@ -304,6 +443,60 @@ export async function PATCH(request: Request) {
           item.paid_months = exists
             ? item.paid_months.filter((m) => m !== body.year_month)
             : [...item.paid_months, body.year_month];
+          if (body.sync_balance && item.amount > 0 && (item.kind === "fixed_bill" || item.kind === "income")) {
+            const txKind = item.kind === "income" ? "income" : "expense";
+            const pointageNote =
+              item.kind === "income"
+                ? `Pointage rentrée · ${body.year_month}`
+                : `Pointage facture mensuelle · ${body.year_month}`;
+            const targetAcc =
+              store.accounts.find((a) => a.id === item.account_id) ??
+              store.accounts.find((a) => a.role === "main");
+            if (!exists && targetAcc) {
+              const dup = store.transactions.find(
+                (t) =>
+                  t.kind === txKind &&
+                  t.occurred_on.startsWith(body.year_month!) &&
+                  Math.abs(t.amount - item.amount) < 0.01
+              );
+              if (!dup) {
+                targetAcc.balance = round2(
+                  targetAcc.balance + (txKind === "income" ? item.amount : -item.amount)
+                );
+                store.transactions.unshift({
+                  id: randomUUID(),
+                  title: item.title,
+                  amount: item.amount,
+                  kind: txKind,
+                  account_id: targetAcc.id,
+                  to_account_id: null,
+                  category: item.category || "Facture",
+                  tax_category: item.tax_category ?? null,
+                  tax_year: Number(body.year_month.slice(0, 4)),
+                  receipt_label: null,
+                  occurred_on: todayBrusselsIso(),
+                  is_provision_transfer: false,
+                  notes: pointageNote,
+                });
+              }
+            } else if (exists) {
+              const idx = store.transactions.findIndex(
+                (t) =>
+                  t.notes === pointageNote &&
+                  t.title.toLowerCase() === item.title.toLowerCase() &&
+                  Math.abs(t.amount - item.amount) < 0.01
+              );
+              if (idx >= 0) {
+                const [removed] = store.transactions.splice(idx, 1);
+                const acc = store.accounts.find((a) => a.id === removed.account_id);
+                if (acc) {
+                  acc.balance = round2(
+                    acc.balance + (removed.kind === "income" ? -removed.amount : removed.amount)
+                  );
+                }
+              }
+            }
+          }
         } else if (body.action === "fund_month") {
           const monthly = toMonthlyAmount(item.amount, item.frequency);
           item.provisioned_so_far = round2(Math.min(item.amount, item.provisioned_so_far + monthly));
