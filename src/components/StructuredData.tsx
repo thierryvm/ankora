@@ -48,6 +48,16 @@ export function StructuredData() {
     description: SITE_DESCRIPTION,
   };
 
+  const organizationSchema = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: SITE_NAME,
+    alternateName: "Ankora Budget",
+    url: SITE_URL,
+    logo: `${SITE_URL}/apple-icon`,
+    sameAs: ["https://github.com/thierryvm/ankora"],
+  };
+
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -70,6 +80,10 @@ export function StructuredData() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
       />
       <script
         type="application/ld+json"

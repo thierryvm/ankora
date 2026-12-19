@@ -1346,49 +1346,71 @@ export function LandingAndAuth({
         </section>
       </main>
 
-      {/* PIED DE PAGE LÉGAL */}
+      {/* PIED DE PAGE LÉGAL + MAILLAGE GUIDES SEO */}
       <footer className="border-t border-white/[0.08] bg-[#07090e]/95 py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-[12px] text-slate-400 sm:flex-row sm:px-6">
-          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
-            <AnkoraLogoMark className="h-6 w-6 shrink-0" />
-            <span>Ankora · Gestion budgétaire personnelle (UE) · 2026</span>
+        <div className="mx-auto max-w-6xl space-y-5 px-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-b border-white/[0.06] pb-4 text-[12px] text-slate-300 sm:justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-teal-300">
+              Guides pratiques
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">
+              <Link href="/vrai-disponible-budget" className="transition hover:text-white">
+                Vrai disponible
+              </Link>
+              <Link href="/lissage-factures-annuelles" className="transition hover:text-white">
+                Lissage annuel
+              </Link>
+              <Link href="/simulateur-reste-a-vivre" className="transition hover:text-white">
+                Simulateur 50/30/20
+              </Link>
+              <Link href="/budget-spf-finances-tax-on-web" className="transition hover:text-white">
+                SPF Finances &amp; Tax-on-web
+              </Link>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <a href="#tarifs" className="transition hover:text-white">
-              Tarifs
-            </a>
-            <Link href="/confidentialite" className="transition hover:text-white">
-              Confidentialité &amp; RGPD
-            </Link>
-            <Link href="/cookies" className="transition hover:text-white">
-              Politique de cookies
-            </Link>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event("ankora:open-cookie-banner"))}
-              className="transition hover:text-white"
-            >
-              Préférences cookies
-            </button>
-            <Link href="/mentions-legales" className="transition hover:text-white">
-              Mentions légales
-            </Link>
-            <Link
-              href="/mentions-legales#contact"
-              className="font-semibold text-teal-300 transition hover:text-white hover:underline"
-            >
-              Contact
-            </Link>
-            <a href="#faq" className="transition hover:text-white">
-              FAQ
-            </a>
+
+          <div className="flex flex-col items-center justify-between gap-4 text-[12px] text-slate-400 sm:flex-row">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+              <AnkoraLogoMark className="h-6 w-6 shrink-0" />
+              <span>Ankora · Gestion budgétaire personnelle (UE) · 2026</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+              <a href="#tarifs" className="transition hover:text-white">
+                Tarifs
+              </a>
+              <Link href="/confidentialite" className="transition hover:text-white">
+                Confidentialité &amp; RGPD
+              </Link>
+              <Link href="/cookies" className="transition hover:text-white">
+                Politique de cookies
+              </Link>
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new Event("ankora:open-cookie-banner"))}
+                className="transition hover:text-white"
+              >
+                Préférences cookies
+              </button>
+              <Link href="/mentions-legales" className="transition hover:text-white">
+                Mentions légales
+              </Link>
+              <Link
+                href="/mentions-legales#contact"
+                className="font-semibold text-teal-300 transition hover:text-white hover:underline"
+              >
+                Contact
+              </Link>
+              <a href="#faq" className="transition hover:text-white">
+                FAQ
+              </a>
+            </div>
           </div>
+          <p className="border-t border-white/[0.06] pt-4 text-center text-[11px] leading-relaxed text-slate-400 sm:text-left">
+            Ankora est un outil personnel d&apos;organisation budgétaire fourni à titre purement
+            indicatif (aucun conseil financier, bancaire ou fiscal). Vérifie toujours tes soldes
+            réels auprès de ta banque et tes plafonds officiels avant toute décision ou déclaration.
+          </p>
         </div>
-        <p className="mx-auto mt-4 max-w-6xl border-t border-white/[0.06] px-4 pt-4 text-center text-[11px] leading-relaxed text-slate-400 sm:px-6 sm:text-left">
-          Ankora est un outil personnel d&apos;organisation budgétaire fourni à titre purement
-          indicatif (aucun conseil financier, bancaire ou fiscal). Vérifie toujours tes soldes
-          réels auprès de ta banque et tes plafonds officiels avant toute décision ou déclaration.
-        </p>
       </footer>
 
       {/* MODALE CONNEXION / INSCRIPTION — calée sur visualViewport (toujours au-dessus du clavier iOS) */}
