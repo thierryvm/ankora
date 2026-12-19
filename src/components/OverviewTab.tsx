@@ -304,16 +304,17 @@ export function OverviewTab({
   }, [summary.recommendedFreeSavings, goalsPlan.totalMonthlyNeeded, data.savingsGoals]);
 
   const mainAccount = data.accounts.find((a) => a.role === "main") ?? data.accounts[0];
-  const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts[1];
-  const dailyAccount = data.accounts.find((a) => a.role === "daily") ?? data.accounts[2];
-  const cashAccount = data.accounts.find((a) => a.role === "cash") ?? null;
+  const savingsAccount = data.accounts.find((a) => a.role === "savings") ?? data.accounts.find((a) => a.id !== mainAccount?.id);
+  const dailyAccounts = data.accounts.filter((a) => a.role === "daily");
+  const cashAccounts = data.accounts.filter((a) => a.role === "cash");
+  const dailyAccount = dailyAccounts[0] ?? null;
 
   // Calcul du VRAI disponible instantané à partir des soldes bancaires réels et des factures encore à passer ce mois-ci
   const currentYm = useMemo(() => getLocalYearMonth(), []);
   const livePosition = useMemo(() => {
     const mainBalance = mainAccount?.balance ?? 0;
-    const dailyBalance = dailyAccount?.balance ?? 0;
-    const cashBalance = cashAccount?.balance ?? 0;
+    const dailyBalance = round2(dailyAccounts.reduce((s, a) => s + a.balance, 0));
+    const cashBalance = round2(cashAccounts.reduce((s, a) => s + a.balance, 0));
     const currentAccountsTotal = round2(mainBalance + dailyBalance + cashBalance);
 
     const unpaidFixedBills = round2(
@@ -351,7 +352,7 @@ export function OverviewTab({
       mainFreeAfterBills,
       totalRealAvailable,
     };
-  }, [mainAccount, dailyAccount, cashAccount, data.recurringItems, data.commitments, currentYm]);
+  }, [mainAccount, dailyAccounts, cashAccounts, data.recurringItems, data.commitments, currentYm]);
 
   const committedPct =
     summary.monthlyIncome > 0
@@ -557,44 +558,50 @@ export function OverviewTab({
                       </span>
                     </div>
                   </div>
-                  {dailyAccount && (
-                    <div className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5">
+                  {dailyAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5"
+                    >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: dailyAccount.color ?? "#0a84ff" }}
+                          style={{ backgroundColor: acc.color ?? "#0a84ff" }}
                         />
                         <span
-                          title={dailyAccount.name}
+                          title={acc.name}
                           className="font-medium leading-snug text-[var(--text-primary)]"
                         >
-                          {dailyAccount.name}
+                          {acc.name}
                         </span>
                       </div>
                       <span className="shrink-0 whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
-                        {formatEur(livePosition.dailyBalance)}
+                        {formatEur(acc.balance)}
                       </span>
                     </div>
-                  )}
-                  {cashAccount && (
-                    <div className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5">
+                  ))}
+                  {cashAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between gap-2.5 rounded-[13px] border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3 py-2 tabular-nums sm:inline-flex sm:justify-start sm:rounded-[11px] sm:px-2.5 sm:py-1.5"
+                    >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: cashAccount.color ?? "#0f766e" }}
+                          style={{ backgroundColor: acc.color ?? "#0f766e" }}
                         />
                         <span
-                          title={cashAccount.name}
+                          title={acc.name}
                           className="font-medium leading-snug text-[var(--text-primary)]"
                         >
-                          {cashAccount.name}
+                          {acc.name}
                         </span>
                       </div>
                       <span className="shrink-0 whitespace-nowrap font-bold text-[var(--text-primary)] sm:font-semibold">
-                        {formatEur(livePosition.cashBalance)}
+                        {formatEur(acc.balance)}
                       </span>
                     </div>
-                  )}
+                  ))}
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">

@@ -53,6 +53,7 @@ export function classifyTransactionOrigin(
   if (
     notesLower.includes("échéance lissée") ||
     notesLower.includes("echeance lissee") ||
+    notesLower.includes("pointage facture") ||
     recurringItems.some((item) => {
       if (item.kind === "income") return false;
       const rTitle = item.title.trim().toLowerCase();

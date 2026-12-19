@@ -351,8 +351,9 @@ export function LandingBentoShowcase() {
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-300">
               Saisis tes achats en 3 s ou dépose un extrait CSV ou PDF de ta banque : Ankora
-              reconnaît automatiquement les lignes, mémorise tes commerçants localement, filtre les
-              doublons et habille tes cartes à tes couleurs.
+              reconnaît automatiquement les lignes, mémorise tes commerçants localement, gère ton{" "}
+              <strong className="text-white">Portefeuille Espèces</strong> (retraits DAB &amp; cash
+              sans double comptage), filtre les doublons et habille tes cartes à tes couleurs.
             </p>
           </div>
 
