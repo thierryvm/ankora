@@ -33,7 +33,7 @@ const SafeLast4Field = z
 
 const CreateAccountSchema = z.object({
   name: z.string().min(1).max(60),
-  role: z.enum(["main", "savings", "daily", "other"]),
+  role: z.enum(["main", "savings", "daily", "cash", "other"]),
   institution: z.string().max(60).optional().default(""),
   balance: z.number(),
   color: z.string().max(20).optional().default("#14b8a6"),
@@ -46,7 +46,7 @@ const CreateAccountSchema = z.object({
 const PatchAccountSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(60).optional(),
-  role: z.enum(["main", "savings", "daily", "other"]).optional(),
+  role: z.enum(["main", "savings", "daily", "cash", "other"]).optional(),
   institution: z.string().max(60).optional(),
   balance: z.number().optional(),
   color: z.string().max(20).optional(),

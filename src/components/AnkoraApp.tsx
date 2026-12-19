@@ -43,7 +43,7 @@ import {
   CommitmentsAndTaxesTab,
   type UndoInstallmentMeta,
 } from "./CommitmentsAndTaxesTab";
-import { QuickExpenseSheet } from "./QuickExpenseSheet";
+import { QuickExpenseSheet, type QuickExpensePreset } from "./QuickExpenseSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
 import { OnboardingWizardModal } from "./OnboardingWizardModal";
@@ -80,6 +80,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [forceMonthlySignal, setForceMonthlySignal] = useState(0);
   const [transferMetaByKey, setTransferMetaByKey] = useState<Record<string, TransferResultMeta>>({});
   const [quickOpen, setQuickOpen] = useState(false);
+  const [quickPreset, setQuickPreset] = useState<QuickExpensePreset | null>(null);
+  const openQuickExpense = () => {
+    setQuickPreset(null);
+    setQuickOpen(true);
+  };
+  const openQuickExpenseWithPreset = (preset: QuickExpensePreset) => {
+    setQuickPreset(preset);
+    setQuickOpen(true);
+  };
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
@@ -806,7 +815,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "overview" && (
               <OverviewTab
                 data={data}
-                onOpenQuickExpense={() => setQuickOpen(true)}
+                onOpenQuickExpense={openQuickExpense}
                 onOpenSavingsSettings={() => {
                   setProfileInitialTab("app");
                   setProfileOpen(true);
@@ -932,7 +941,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 data={data}
                 initialSubView={accountsSubView}
                 onSubViewChange={setAccountsSubView}
-                onOpenQuickExpense={() => setQuickOpen(true)}
+                onOpenQuickExpense={openQuickExpense}
+                onOpenQuickExpenseWithPreset={openQuickExpenseWithPreset}
                 onCreateAccount={async (payload) => {
                   await mutate("/api/accounts", "POST", payload);
                 }}
@@ -981,7 +991,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "commitments" && (
               <CommitmentsAndTaxesTab
                 data={data}
-                onOpenQuickExpense={() => setQuickOpen(true)}
+                onOpenQuickExpense={openQuickExpense}
                 onPayInstallment={async (id, amount) => {
                   const res = await mutate("/api/commitments", "PATCH", {
                     id,
@@ -1128,9 +1138,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       {/* BottomSheet encodage rapide intelligent */}
       <QuickExpenseSheet
         open={quickOpen}
-        onClose={() => setQuickOpen(false)}
+        onClose={() => {
+          setQuickOpen(false);
+          setQuickPreset(null);
+        }}
         accounts={data.accounts}
         transactions={data.transactions}
+        initialPreset={quickPreset}
         onSubmit={async (payload: {
           title: string;
           amount: number;

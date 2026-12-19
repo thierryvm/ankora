@@ -12,8 +12,10 @@ import {
   X,
   FileText,
   AlertTriangle,
+  Banknote,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import type { QuickExpensePreset } from "./QuickExpenseSheet";
 import { CategoryIcon, GOAL_ICON_OPTIONS, GoalIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
@@ -71,6 +73,7 @@ interface AccountsAndExpensesTabProps {
   initialSubView?: "accounts" | "history";
   onSubViewChange?: (sub: "accounts" | "history") => void;
   onOpenQuickExpense: () => void;
+  onOpenQuickExpenseWithPreset?: (preset: QuickExpensePreset) => void;
   onCreateAccount: (payload: {
     name: string;
     role: AccountRole;
@@ -191,6 +194,7 @@ const ROLE_LABELS: Record<AccountRole, string> = {
   main: "Compte principal",
   savings: "Compte épargne",
   daily: "Vie courante",
+  cash: "Portefeuille espèces",
   other: "Autre compte",
 };
 
@@ -201,6 +205,7 @@ export function AccountsAndExpensesTab({
   initialSubView = "accounts",
   onSubViewChange,
   onOpenQuickExpense,
+  onOpenQuickExpenseWithPreset,
   onCreateAccount,
   onUpdateAccount,
   onDeleteAccount,
@@ -233,6 +238,34 @@ export function AccountsAndExpensesTab({
   const [accLast4, setAccLast4] = useState("");
   const [accFormError, setAccFormError] = useState<string | null>(null);
   const [savingAcc, setSavingAcc] = useState(false);
+  const [creatingCashWallet, setCreatingCashWallet] = useState(false);
+  const cashAccount = useMemo(
+    () => data.accounts.find((a) => a.role === "cash") ?? null,
+    [data.accounts]
+  );
+  const mainAccount = useMemo(
+    () => data.accounts.find((a) => a.role === "main") ?? data.accounts[0] ?? null,
+    [data.accounts]
+  );
+
+  const handleQuickCreateCashWallet = async () => {
+    setCreatingCashWallet(true);
+    try {
+      await onCreateAccount({
+        name: "Portefeuille Espèces",
+        role: "cash",
+        institution: "Espèces",
+        balance: 0,
+        color: "#0f766e",
+        card_network: "bancontact",
+        card_tier: "classic",
+        iban: "",
+        card_last4: "",
+      });
+    } finally {
+      setCreatingCashWallet(false);
+    }
+  };
 
   // Édition d'une opération existante
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -727,9 +760,61 @@ export function AccountsAndExpensesTab({
                 : undefined
             }
             onEdit={() => openEditAccount(acc)}
+            onQuickCashExpense={
+              acc.role === "cash" && onOpenQuickExpenseWithPreset
+                ? () =>
+                    onOpenQuickExpenseWithPreset({
+                      kind: "expense",
+                      accountId: acc.id,
+                      title: "",
+                    })
+                : undefined
+            }
+            onQuickCashWithdraw={
+              acc.role === "cash" && onOpenQuickExpenseWithPreset && mainAccount
+                ? () =>
+                    onOpenQuickExpenseWithPreset({
+                      kind: "transfer",
+                      accountId: mainAccount.id,
+                      toAccountId: acc.id,
+                      title: "Retrait d'espèces",
+                      category: "Retrait espèces",
+                    })
+                : undefined
+            }
           />
         ))}
       </div>
+
+      {/* Activation 1-clic du Portefeuille Espèces si non encore activé */}
+      {!cashAccount && (
+        <section className="apple-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
+              <Banknote className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                Suivre tes retraits &amp; dépenses en espèces
+              </h3>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                Active un <strong>Portefeuille Espèces</strong> : tes retraits DAB deviennent des
+                transferts vers ton portefeuille, puis tu notes chaque achat payé en billets sans
+                jamais compter deux fois.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={creatingCashWallet}
+            onClick={() => void handleQuickCreateCashWallet()}
+            className="apple-btn-primary inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-[12.5px] font-semibold disabled:opacity-60"
+          >
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            {creatingCashWallet ? "Création..." : "Activer Espèces"}
+          </button>
+        </section>
+      )}
 
       {/* Projets d'épargne / Cagnottes (Goals) */}
       <section className="apple-card p-5">
@@ -1278,24 +1363,29 @@ export function AccountsAndExpensesTab({
                   { value: "main", label: "Compte principal", hint: "Rentrées et paiement des factures" },
                   { value: "savings", label: "Compte épargne (lissage)", hint: "Double poche provisions + épargne libre" },
                   { value: "daily", label: "Vie courante (compte quotidien)", hint: "Reste à vivre mensuel" },
+                  { value: "cash", label: "Portefeuille espèces (argent liquide)", hint: "Retraits DAB & achats en billets sans double comptage" },
                   { value: "other", label: "Autre compte", hint: "Compte secondaire ou projets" },
                 ]}
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Banque</label>
-              <input
-                type="text"
-                placeholder="Belfius, Revolut..."
-                value={accInstitution}
-                onChange={(e) => setAccInstitution(e.target.value)}
-                className="apple-input w-full px-3.5 py-2.5 text-[14px]"
-              />
-            </div>
+            {accRole !== "cash" && (
+              <div className="space-y-1.5">
+                <label className="text-[12px] font-semibold text-[var(--text-secondary)]">Banque</label>
+                <input
+                  type="text"
+                  placeholder="Belfius, Revolut..."
+                  value={accInstitution}
+                  onChange={(e) => setAccInstitution(e.target.value)}
+                  className="apple-input w-full px-3.5 py-2.5 text-[14px]"
+                />
+              </div>
+            )}
           </div>
 
-          <div className="apple-card space-y-3.5 p-4">
+          {accRole !== "cash" && (
+            <>
+              <div className="apple-card space-y-3.5 p-4">
             <div className="space-y-1.5">
               <label className="text-[12px] font-semibold text-[var(--text-secondary)]">
                 Type de carte / réseau
@@ -1410,16 +1500,18 @@ export function AccountsAndExpensesTab({
                 Uniquement les 4 derniers chiffres en face avant de la carte (jamais le code CVV à 3 chiffres au dos).
               </p>
             </div>
-
-            {accFormError && (
-              <p
-                role="alert"
-                className="rounded-[12px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--red)]"
-              >
-                {accFormError}
-              </p>
-            )}
           </div>
+            </>
+          )}
+
+          {accFormError && (
+            <p
+              role="alert"
+              className="rounded-[12px] border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-2 text-[12px] font-semibold text-[var(--red)]"
+            >
+              {accFormError}
+            </p>
+          )}
 
           <BankColorPicker
             color={accColor}

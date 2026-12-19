@@ -281,6 +281,48 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     keywords: "projets epargne cagnottes objectifs fonds urgence vacances",
   },
   {
+    id: "velocity-explain",
+    category: "budget",
+    question: "Comment lire le graphique « Vélocité du mois » ?",
+    answer:
+      "La Vélocité du mois compare tes dépenses de vie courante depuis le 1er du mois (courbe pleine) à une trajectoire régulière et idéale (ligne pointillée) pour tenir ton budget libre jusqu'au dernier jour du mois.",
+    steps: [
+      "Cumul en haut à droite : total déjà dépensé en vie courante (hors factures fixes et SPF) jusqu'au jour affiché.",
+      "Badge « au-dessus / sous le rythme » : écart en euros par rapport au repère idéal du jour. Si c'est « +X € au-dessus du rythme », tu dépenses plus vite que prévu ; si c'est « X € sous le rythme », tu as de l'avance.",
+      "Budget libre / mois : ton plafond mensuel de vie courante après factures, lissage, SPF et épargne cible.",
+      "Repère au jour X : ce que tu aurais dû dépenser aujourd'hui en répartissant ton budget de façon parfaitement égale chaque jour du mois.",
+      "Tendance fin de mois : estimation de ce que tu auras dépensé le 30 ou le 31 si tu continues exactement au même rythme.",
+    ],
+    keywords: "velocite graphique rythme budget cible repere aujourd hui tendance fin de mois courbe depense au dessus",
+  },
+  {
+    id: "cash-wallet",
+    category: "cards",
+    question: "Comment suivre mes retraits et dépenses en espèces (Portefeuille Espèces) ?",
+    answer:
+      "Le Portefeuille Espèces évite que tes retraits au distributeur soient comptés comme une dépense aveugle. Un retrait devient un transfert vers ton portefeuille (ton disponible réel ne change pas), puis tu notes chaque achat payé en billets sans jamais compter deux fois.",
+    steps: [
+      "Ouvre l'onglet Comptes et touche « Activer Espèces » (ou crée un compte avec le rôle Portefeuille espèces).",
+      "Lors d'un retrait au DAB, touche « Retrait DAB » sur ta carte Espèces (ou « Retrait DAB → Cash » dans + Nouvelle opération) : ton compte bancaire baisse et ton portefeuille augmente du même montant.",
+      "Quand tu paies en liquide (boulangerie, coiffeur, marché…), choisis le bouton « Cash » dans + Nouvelle opération : tu sais à tout moment combien il te reste en poche et où est passé ton liquide.",
+      "Bonus : lors d'un import CSV/PDF bancaire, les retraits d'espèces sont automatiquement transférés vers ton Portefeuille Espèces s'il est activé.",
+    ],
+    keywords: "especes liquide cash retrait dab portefeuille billets monnaie double comptage",
+  },
+  {
+    id: "bill-sync-safety",
+    category: "budget",
+    question: "Pourquoi activer « Débit solde auto : ON » dans Factures mensuelles ?",
+    answer:
+      "Quand tu pointes une facture mensuelle comme « Payée », Ankora peut débiter automatiquement le compte bancaire lié pour que ton Disponible réel reste toujours fidèle à la réalité de ta banque, tout en évitant les doublons si la facture a déjà été importée par CSV ou PDF.",
+    steps: [
+      "Dans Factures → Factures mensuelles, laisse « Débit solde auto : ON » si tu suis ton compte manuellement entre deux relevés.",
+      "Si tu viens de corriger ton solde manuellement d'après ton application bancaire, passe-le sur OFF le temps de cocher des factures déjà passées.",
+      "Si tu décoches une facture pointée automatiquement, l'écriture et le débit sont immédiatement annulés.",
+    ],
+    keywords: "facture pointage debit solde auto coherence disponible reel banque doublon",
+  },
+  {
     id: "notifications-feedback",
     category: "security",
     question: "Comment activer les notifications iPhone et signaler un bug ou une idée ?",
