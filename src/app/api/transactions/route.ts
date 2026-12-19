@@ -25,7 +25,9 @@ const SingleTxSchema = z.object({
   occurred_on: z.string().optional(),
   is_provision_transfer: z.boolean().optional().default(false),
   fund_all_provisions: z.boolean().optional().default(false),
+  fund_provision_ids: z.array(z.string().uuid()).max(50).optional(),
   repatriate_provision_id: z.string().uuid().nullable().optional(),
+  repatriate_provision_ids: z.array(z.string().uuid()).max(50).optional(),
   notes: z.string().max(300).optional().default(""),
 });
 
@@ -366,6 +368,19 @@ export async function POST(request: Request) {
               [nextVal, p.id, uid]
             );
           }
+        } else if (body.fund_provision_ids && body.fund_provision_ids.length > 0) {
+          const provs = await client.query(
+            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE AND id = ANY($2::uuid[])",
+            [uid, body.fund_provision_ids]
+          );
+          for (const p of provs.rows) {
+            const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
+            const nextVal = round2(Math.min(Number(p.amount), Number(p.provisioned_so_far) + monthly));
+            await client.query(
+              "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
+              [nextVal, p.id, uid]
+            );
+          }
         }
         if (body.repatriate_provision_id) {
           const provRes = await client.query(
@@ -378,6 +393,12 @@ export async function POST(request: Request) {
           await client.query(
             "UPDATE recurring_items SET provisioned_so_far = $1 WHERE id = $2 AND user_id = $3",
             [nextProv, body.repatriate_provision_id, uid]
+          );
+        }
+        if (body.repatriate_provision_ids && body.repatriate_provision_ids.length > 0) {
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = 0 WHERE user_id = $1 AND kind = 'smoothed_provision' AND id = ANY($2::uuid[])",
+            [uid, body.repatriate_provision_ids]
           );
         }
         await client.query("COMMIT");
@@ -424,6 +445,14 @@ export async function POST(request: Request) {
             item.provisioned_so_far = round2(Math.min(item.amount, item.provisioned_so_far + monthly));
           }
         }
+      } else if (body.fund_provision_ids && body.fund_provision_ids.length > 0) {
+        const idSet = new Set(body.fund_provision_ids);
+        for (const item of store.recurringItems) {
+          if (item.kind === "smoothed_provision" && item.active && idSet.has(item.id)) {
+            const monthly = toMonthlyAmount(item.amount, item.frequency);
+            item.provisioned_so_far = round2(Math.min(item.amount, item.provisioned_so_far + monthly));
+          }
+        }
       }
       if (body.repatriate_provision_id) {
         const provItem = store.recurringItems.find(
@@ -434,6 +463,14 @@ export async function POST(request: Request) {
           provItem.provisioned_so_far = round2(
             Math.max(0, provItem.provisioned_so_far - repatriatedDeducted)
           );
+        }
+      }
+      if (body.repatriate_provision_ids && body.repatriate_provision_ids.length > 0) {
+        const repSet = new Set(body.repatriate_provision_ids);
+        for (const item of store.recurringItems) {
+          if (item.kind === "smoothed_provision" && repSet.has(item.id)) {
+            item.provisioned_so_far = 0;
+          }
         }
       }
     }

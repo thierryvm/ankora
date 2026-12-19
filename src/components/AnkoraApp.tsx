@@ -908,6 +908,30 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     undo_transaction_id: meta.createdTransactionId,
                   });
                 }}
+                onExecuteMonthlyProvisions={async (payload) => {
+                  const res = await mutate("/api/transactions", "POST", {
+                    title: payload.title,
+                    amount: payload.amount,
+                    kind: "transfer",
+                    account_id: payload.fromAccountId,
+                    to_account_id: payload.toAccountId,
+                    category: "Provisions & Épargne",
+                    is_provision_transfer: true,
+                    fund_all_provisions: false,
+                    fund_provision_ids: payload.fundProvisionIds,
+                    repatriate_provision_ids: payload.repatriateProvisionIds,
+                    notes: payload.notes,
+                  });
+                  if (res.ok) {
+                    const meta = res.meta as TransferResultMeta | null;
+                    if (meta?.transactionId) {
+                      setRecentTxToast({
+                        id: meta.transactionId,
+                        label: `${payload.title} (${formatEur(payload.amount)})`,
+                      });
+                    }
+                  }
+                }}
                 onUpdateRecurring={async (payload) => {
                   await mutate("/api/recurring", "PATCH", {
                     action: "update",
