@@ -3,7 +3,10 @@ import { SITE_URL } from "@/lib/seo";
 
 const PUBLIC_ALLOW = [
   "/",
-  "/bienvenue",
+  "/vrai-disponible-budget",
+  "/lissage-factures-annuelles",
+  "/simulateur-reste-a-vivre",
+  "/budget-spf-finances-tax-on-web",
   "/confidentialite",
   "/cookies",
   "/mentions-legales",
