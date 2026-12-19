@@ -84,6 +84,33 @@ function truncateText(text: string, maxChars: number): string {
   return clean.slice(0, Math.max(1, maxChars - 1)).trimEnd() + "...";
 }
 
+function wrapTextLines(text: string, maxCharsPerLine: number, maxLines = 2): string[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" ");
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxCharsPerLine) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = w;
+      if (lines.length >= maxLines - 1) break;
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(cur);
+  }
+  if (lines.length === maxLines) {
+    const joined = lines.join(" ");
+    const full = words.join(" ");
+    if (full.length > joined.length) {
+      lines[maxLines - 1] = truncateText(lines[maxLines - 1], maxCharsPerLine);
+    }
+  }
+  return lines;
+}
+
 function fmtAmount(val: number): string {
   return (
     new Intl.NumberFormat("fr-BE", {
@@ -498,7 +525,7 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
   cmds.push("0.65 0.93 0.89 rg");
   cmds.push(
     `BT /F1 11 Tf ${MARGIN_X} ${PAGE_H - 65} Td ${toWinAnsiPdfString(
-      `Audit & version corrigée de votre déclaration belge (Revenus ${payload.year} / Exercice ${payload.year + 1})`
+      `Audit & version corrigée de ta déclaration belge (Revenus ${payload.year} / Exercice ${payload.year + 1})`
     )} Tj ET`
   );
 
@@ -509,7 +536,7 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
   }).format(new Date());
   const metaText = [
     payload.userName ? `Titulaire : ${payload.userName}` : null,
-    payload.sourceFileName ? `Source auditée : ${truncateText(payload.sourceFileName, 36)}` : null,
+    payload.sourceFileName ? `Source auditée : ${truncateText(payload.sourceFileName, 62)}` : null,
     `Le ${genDate}`,
   ]
     .filter(Boolean)
@@ -558,7 +585,8 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
   y -= 22;
 
   for (const row of activeRows) {
-    const rowH = row.note ? 34 : 22;
+    const noteLines = row.note ? wrapTextLines(row.note, 96, 2) : [];
+    const rowH = noteLines.length === 2 ? 44 : noteLines.length === 1 ? 34 : 22;
     if (y - rowH < 130) break;
 
     if (row.action === "AJOUTER") {
@@ -599,17 +627,19 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
     }
     cmds.push(`BT /F2 8.5 Tf ${MARGIN_X + 440} ${y - 14} Td ${toWinAnsiPdfString(row.action)} Tj ET`);
 
-    if (row.note) {
+    if (noteLines.length > 0) {
       cmds.push("0.35 0.4 0.48 rg");
-      cmds.push(
-        `BT /F1 7.6 Tf ${MARGIN_X + 58} ${y - 27} Td ${toWinAnsiPdfString(truncateText(row.note, 86))} Tj ET`
-      );
+      noteLines.forEach((line, idx) => {
+        cmds.push(
+          `BT /F1 7.6 Tf ${MARGIN_X + 58} ${y - 27 - idx * 10} Td ${toWinAnsiPdfString(line)} Tj ET`
+        );
+      });
     }
 
     y -= rowH;
   }
 
-  // Bloc mode d'emploi pas à pas pour MyMinfin
+  // Bloc mode d'emploi pas à pas pour MyMinfin (tutoiement cohérent)
   y -= 24;
   if (y > 140) {
     cmds.push("0.96 0.975 0.985 rg");
@@ -624,10 +654,10 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
     );
     cmds.push("0.28 0.34 0.42 rg");
     const steps = [
-      "1. Connectez-vous sur MyMinfin (Itsme / eID) et ouvrez votre Proposition de déclaration simplifiée ou déclaration Tax-on-web.",
-      "2. Cliquez sur « Modifier ma proposition » puis encodez uniquement les codes marqués AJOUTER ou MODIFIER ci-dessus.",
-      "3. Gardez vos preuves bancaires et fiches 281 disponibles (ne pas joindre sauf demande du SPF Finances).",
-      "4. Lancez « Calculer mon impôt » (Tax-Calc) pour vérifier le nouveau montant, puis signez et envoyez votre déclaration.",
+      "1. Connecte-toi sur MyMinfin (itsme / eID) et ouvre ta Proposition de déclaration simplifiée ou ta déclaration Tax-on-web.",
+      "2. Clique sur « Modifier ma proposition » puis encode uniquement les codes marqués AJOUTER ou MODIFIER ci-dessus.",
+      "3. Garde tes preuves bancaires et fiches 281 disponibles (ne pas joindre sauf demande du SPF Finances).",
+      "4. Lance « Calculer mon impôt » (Tax-Calc) pour vérifier le nouveau montant, puis signe et envoie ta déclaration.",
     ];
     let sy = y - 31;
     for (const s of steps) {
@@ -642,7 +672,7 @@ export function buildTaxCorrectionPdf(payload: TaxCorrectionPdfPayload): Uint8Ar
   cmds.push("0.45 0.5 0.57 rg");
   cmds.push(
     `BT /F1 8 Tf ${MARGIN_X} 24 Td ${toWinAnsiPdfString(
-      "Ankora (ankora.be) — Audit personnel d'aide à la déclaration belge · Vérifiez toujours le calcul final sur MyMinfin."
+      "Ankora (ankora.be) — Audit personnel d'aide à la déclaration belge · Vérifie toujours le calcul final sur MyMinfin."
     )} Tj ET`
   );
   cmds.push(`BT /F2 8 Tf ${MARGIN_X + CONTENT_W - 44} 24 Td ${toWinAnsiPdfString("Page 1/1")} Tj ET`);

@@ -19,7 +19,9 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { formatEur, round2 } from "@/lib/budget";
 import {
+  buildAccountantDiagnostic,
   buildMultiYearComparison,
+  buildMultiYearEvolution,
   buildTaxAuditRows,
   computeRegularizationSummary,
   getBelgianRectificationWindow,
@@ -67,6 +69,10 @@ export function TaxDeclarationAuditorModal({
   );
   const multiYearAnomalies = useMemo(
     () => buildMultiYearComparison(multiDocs),
+    [multiDocs]
+  );
+  const multiYearEvolution = useMemo(
+    () => buildMultiYearEvolution(multiDocs),
     [multiDocs]
   );
 
@@ -117,37 +123,64 @@ export function TaxDeclarationAuditorModal({
     () => computeRegularizationSummary(activeRows, effectiveYear),
     [activeRows, effectiveYear]
   );
+  const accountantDiagnostic = useMemo(
+    () => (parsed ? buildAccountantDiagnostic(parsed, rows, effectiveYear) : null),
+    [parsed, rows, effectiveYear]
+  );
 
-  const handleUploadPdf = async (file: File, appendToComparison = false) => {
+  const handleUploadPdfs = async (files: FileList | File[], appendToComparison = false) => {
+    const list = Array.from(files).slice(0, 6);
+    if (list.length === 0) return;
     setError(null);
     setLoading(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/tax-audit", { method: "POST", body: fd });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(json.error || "Impossible d'analyser ce fichier PDF.");
-        return;
-      }
-      const nextParsed = json.parsed as MyMinfinParseResult;
-      const fileName = String(json.fileName || file.name);
-      const docYear = nextParsed.detectedIncomeYear ?? taxYear;
+      let lastParsed: MyMinfinParseResult | null = null;
+      let lastFileName = "";
+      const newDocs: MultiYearDocument[] = [];
+      const errors: string[] = [];
 
-      if (!appendToComparison) {
-        setParsed(nextParsed);
-        setSourceFileName(fileName);
-        setOverrides({});
+      for (const file of list) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/tax-audit", { method: "POST", body: fd });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errors.push(`${file.name} : ${json.error || "illisible"}`);
+          continue;
+        }
+        const nextParsed = json.parsed as MyMinfinParseResult;
+        const fileName = String(json.fileName || file.name);
+        const docYear = nextParsed.detectedIncomeYear ?? taxYear;
+        lastParsed = nextParsed;
+        lastFileName = fileName;
+        newDocs.push({
+          id: `${docYear}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          fileName,
+          incomeYear: docYear,
+          parsed: nextParsed,
+        });
       }
-      setMultiDocs((prev) => {
-        const filtered = prev.filter((d) => d.incomeYear !== docYear);
-        return [
-          ...filtered,
-          { id: `${docYear}-${Date.now()}`, fileName, incomeYear: docYear, parsed: nextParsed },
-        ].sort((a, b) => a.incomeYear - b.incomeYear);
-      });
+
+      if (errors.length > 0) {
+        setError(errors.join(" · "));
+      }
+
+      if (newDocs.length > 0) {
+        setMultiDocs((prev) => {
+          const map = new Map(prev.map((d) => [d.incomeYear, d]));
+          for (const d of newDocs) map.set(d.incomeYear, d);
+          return Array.from(map.values()).sort((a, b) => a.incomeYear - b.incomeYear);
+        });
+        if (!appendToComparison && lastParsed) {
+          // Afficher l'année la plus récente parmi les fichiers déposés
+          const newest = [...newDocs].sort((a, b) => b.incomeYear - a.incomeYear)[0];
+          setParsed(newest?.parsed ?? lastParsed);
+          setSourceFileName(newest?.fileName ?? lastFileName);
+          setOverrides({});
+        }
+      }
     } catch {
-      setError("Erreur réseau lors de l'analyse du PDF.");
+      setError("Erreur réseau lors de l'analyse des PDF.");
     } finally {
       setLoading(false);
     }
@@ -297,10 +330,12 @@ export function TaxDeclarationAuditorModal({
                   ref={fileInputRef}
                   type="file"
                   accept="application/pdf,.pdf"
+                  multiple
                   className="hidden"
                   onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleUploadPdf(f);
+                    if (e.target.files && e.target.files.length > 0) {
+                      void handleUploadPdfs(e.target.files, false);
+                    }
                     e.target.value = "";
                   }}
                 />
@@ -309,14 +344,14 @@ export function TaxDeclarationAuditorModal({
                 </div>
                 <div>
                   <p className="text-[14.5px] font-semibold">
-                    Importe ta Proposition de déclaration simplifiée (PDS) ou ta déclaration PDF
+                    Importe 1 ou plusieurs AER / PDS MyMinfin (PDF)
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                    <strong>PDS = Proposition de déclaration simplifiée</strong> envoyée par le SPF
-                    Finances. Dépose 1 PDF (ou compare 2 à 3 années) pour détecter les oublis sur
-                    les codes officiels (<code>1390</code>, <code>1361</code>, <code>1353</code>,{" "}
-                    <code>1384</code>, <code>1394</code>, <code>3366</code>, <code>1258</code>…)
-                    et estimer la régularisation.
+                    Dépose <strong>1 à 5 PDF d&apos;un coup</strong> (Avertissement-Extrait de Rôle
+                    ou Proposition de déclaration simplifiée) pour obtenir un{" "}
+                    <strong>diagnostic complet façon comptable belge</strong> : contrôle des revenus,
+                    du précompte retenu, du barème IPP, des déductions et comparaison sur plusieurs
+                    années.
                   </p>
                 </div>
 
@@ -328,7 +363,7 @@ export function TaxDeclarationAuditorModal({
                     className="apple-btn-primary inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-semibold disabled:opacity-50"
                   >
                     <FileUp className="h-4 w-4" />
-                    {loading ? "Analyse en cours..." : "Choisir mon PDF MyMinfin"}
+                    {loading ? "Analyse en cours..." : "Choisir 1 ou plusieurs PDF MyMinfin"}
                   </button>
                   <button
                     type="button"
@@ -486,7 +521,122 @@ export function TaxDeclarationAuditorModal({
                 </div>
               </div>
 
-              {/* Comparaison multi-années (2 à 3 déclarations PDF) */}
+              {/* Diagnostic transparent façon comptable belge */}
+              {accountantDiagnostic && (
+                <div className="mt-3 space-y-2.5 rounded-[14px] border border-[var(--brand)]/30 bg-[var(--bg-control)]/70 p-3.5 text-[11.5px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-[var(--text-primary)]">
+                      Diagnostic façon comptable belge · Ce qui a été vérifié
+                    </p>
+                    {parsed.finalBalanceAmount !== null && parsed.finalBalanceDirection && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
+                          parsed.finalBalanceDirection === "to_pay"
+                            ? "bg-[var(--red-soft)] text-[var(--red)]"
+                            : "bg-[var(--green-soft)] text-[var(--green)]"
+                        }`}
+                      >
+                        {parsed.finalBalanceDirection === "to_pay"
+                          ? `AER : ${formatEur(parsed.finalBalanceAmount)} à payer`
+                          : `AER : ${formatEur(parsed.finalBalanceAmount)} remboursés`}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 3 indicateurs clés lus sur l'AER/PDS */}
+                  {(accountantDiagnostic.totalGrossIncome > 0 ||
+                    accountantDiagnostic.withholdingTax > 0 ||
+                    accountantDiagnostic.estimatedIppTotal !== null) && (
+                    <div className="grid grid-cols-3 gap-2 tabular-nums">
+                      <div className="rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2">
+                        <p className="text-[10px] text-[var(--text-muted)]">Revenus lus</p>
+                        <p className="mt-0.5 text-[13px] font-bold text-[var(--text-primary)]">
+                          {accountantDiagnostic.totalGrossIncome > 0
+                            ? formatEur(accountantDiagnostic.totalGrossIncome)
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2">
+                        <p className="text-[10px] text-[var(--text-muted)]">Précompte retenu</p>
+                        <p className="mt-0.5 text-[13px] font-bold text-[var(--text-primary)]">
+                          {accountantDiagnostic.withholdingTax > 0
+                            ? `${formatEur(accountantDiagnostic.withholdingTax)}${
+                                accountantDiagnostic.withholdingRatePct !== null
+                                  ? ` (${accountantDiagnostic.withholdingRatePct}%)`
+                                  : ""
+                              }`
+                            : "—"}
+                        </p>
+                      </div>
+                      <div className="rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2">
+                        <p className="text-[10px] text-[var(--text-muted)]">Barème IPP estimé</p>
+                        <p className="mt-0.5 text-[13px] font-bold text-[var(--brand-strong)]">
+                          {accountantDiagnostic.estimatedIppTotal !== null
+                            ? formatEur(accountantDiagnostic.estimatedIppTotal)
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Pourquoi tu paies / récupères ce montant */}
+                  <div className="space-y-1 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 p-2.5">
+                    <p className="text-[11px] font-bold text-[var(--text-primary)]">
+                      Pourquoi tu paies / récupères ce montant :
+                    </p>
+                    {accountantDiagnostic.whyReasons.map((reason, idx) => (
+                      <p key={idx} className="leading-relaxed text-[var(--text-secondary)]">
+                        • {reason}
+                      </p>
+                    ))}
+                  </div>
+
+                  {/* Check-list transparente de tous les points vérifiés */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold text-[var(--text-primary)]">
+                      Points contrôlés ({accountantDiagnostic.checks.length}) :
+                    </p>
+                    {accountantDiagnostic.checks.map((chk, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-2.5 py-1.5"
+                      >
+                        <span
+                          className={`mt-0.5 inline-block h-2 w-2 shrink-0 rounded-full ${
+                            chk.status === "ok"
+                              ? "bg-[var(--green)]"
+                              : chk.status === "warning"
+                                ? "bg-[var(--gold)]"
+                                : "bg-[var(--blue)]"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--text-primary)]">{chk.label}</p>
+                          <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                            {chk.detail}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Pistes d'action concrètes */}
+                  {accountantDiagnostic.actionTips.length > 0 && (
+                    <div className="space-y-1 rounded-[11px] border border-[var(--green)]/25 bg-[var(--green-soft)]/50 p-2.5">
+                      <p className="text-[11px] font-bold text-[var(--green)]">
+                        Pistes pour réduire ou anticiper la prochaine déclaration :
+                      </p>
+                      {accountantDiagnostic.actionTips.map((tip, idx) => (
+                        <p key={idx} className="leading-relaxed text-[var(--text-secondary)]">
+                          • {tip}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Comparaison multi-années (2, 3, 4+ déclarations PDF) */}
               <div className="mt-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -495,19 +645,21 @@ export function TaxDeclarationAuditorModal({
                       {multiDocs.length > 1 ? "s" : ""})
                     </p>
                     <p className="text-[10.5px] text-[var(--text-secondary)]">
-                      Ajoute 1 ou 2 autres années (ex. 2023, 2024, 2025) pour repérer les oublis
-                      d&apos;une année sur l&apos;autre et vérifier si une rectification est encore
-                      recevable.
+                      Ajoute 2, 3, 4 ou 5 années d&apos;un coup (ex. 2022 à 2026) pour comparer
+                      l&apos;évolution de tes revenus, de ton précompte, de tes déductions et de tes
+                      soldes SPF.
                     </p>
                   </div>
                   <input
                     ref={multiFileInputRef}
                     type="file"
                     accept="application/pdf,.pdf"
+                    multiple
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) handleUploadPdf(f, true);
+                      if (e.target.files && e.target.files.length > 0) {
+                        void handleUploadPdfs(e.target.files, true);
+                      }
                       e.target.value = "";
                     }}
                   />
@@ -517,12 +669,12 @@ export function TaxDeclarationAuditorModal({
                     onClick={() => multiFileInputRef.current?.click()}
                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3 py-1.5 text-[11px] font-semibold text-[var(--brand-strong)] transition active:scale-95 disabled:opacity-50"
                   >
-                    <FileUp className="h-3 w-3" /> + Ajouter une année
+                    <FileUp className="h-3 w-3" /> + Ajouter des années
                   </button>
                 </div>
 
                 {multiDocs.length > 1 && (
-                  <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5">
+                  <div className="mt-2.5 space-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
                     <div className="flex flex-wrap gap-1.5">
                       {multiDocs.map((d) => {
                         const rect = getBelgianRectificationWindow(d.incomeYear);
@@ -545,6 +697,56 @@ export function TaxDeclarationAuditorModal({
                           </button>
                         );
                       })}
+                    </div>
+
+                    {/* Tableau comparatif chiffré année par année */}
+                    <div className="overflow-x-auto rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+                      <table className="w-full text-left text-[11px] tabular-nums">
+                        <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-control)]/70 text-[10px] text-[var(--text-muted)]">
+                          <tr>
+                            <th className="px-2.5 py-1.5">Revenus</th>
+                            <th className="px-2 py-1.5">Brut lu</th>
+                            <th className="px-2 py-1.5">Précompte</th>
+                            <th className="px-2 py-1.5">Déductions</th>
+                            <th className="px-2.5 py-1.5 text-right">Solde AER</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-subtle)]">
+                          {multiYearEvolution.map((ev) => (
+                            <tr key={ev.incomeYear}>
+                              <td className="px-2.5 py-1.5 font-semibold text-[var(--text-primary)]">
+                                {ev.incomeYear}
+                              </td>
+                              <td className="px-2 py-1.5 text-[var(--text-secondary)]">
+                                {ev.totalGrossIncome ? formatEur(ev.totalGrossIncome) : "—"}
+                              </td>
+                              <td className="px-2 py-1.5 text-[var(--text-secondary)]">
+                                {ev.withholdingTax !== null
+                                  ? `${formatEur(ev.withholdingTax)}${
+                                      ev.withholdingRatePct !== null ? ` (${ev.withholdingRatePct}%)` : ""
+                                    }`
+                                  : "—"}
+                              </td>
+                              <td className="px-2 py-1.5 text-[var(--text-secondary)]">
+                                {formatEur(ev.totalDeductions)}
+                              </td>
+                              <td
+                                className={`px-2.5 py-1.5 text-right font-semibold ${
+                                  ev.finalBalanceDirection === "to_pay"
+                                    ? "text-[var(--red)]"
+                                    : ev.finalBalanceDirection === "refund"
+                                      ? "text-[var(--green)]"
+                                      : "text-[var(--text-muted)]"
+                                }`}
+                              >
+                                {ev.finalBalanceAmount !== null
+                                  ? `${ev.finalBalanceDirection === "to_pay" ? "À payer " : "Remb. "}${formatEur(ev.finalBalanceAmount)}`
+                                  : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
 
                     {multiYearAnomalies.length === 0 ? (
