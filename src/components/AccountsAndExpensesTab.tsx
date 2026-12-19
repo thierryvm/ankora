@@ -777,7 +777,7 @@ export function AccountsAndExpensesTab({
                       kind: "transfer",
                       accountId: mainAccount.id,
                       toAccountId: acc.id,
-                      title: "Retrait d'espèces",
+                      title: "Retrait Point CASH (Batopin)",
                       category: "Retrait espèces",
                     })
                 : undefined

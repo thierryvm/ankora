@@ -133,7 +133,7 @@ export async function POST(request: Request) {
               item.kind === "expense" &&
               Boolean(cashAccountId) &&
               bulk.account_id !== cashAccountId &&
-              /retrait d['’]?esp[eè]ces|retrait\s+dab|cash\s+avenue|\bbancontact\s*-\s*retrait\b/i.test(
+              /retrait\s+(point\s+cash|bpost|crelan|belfius|bnp|ing|cbc|argenta|distributeur|dab)|retrait d['’]?esp[eè]ces|cash\s+avenue|\bbancontact\s*-\s*retrait\b/i.test(
                 `${item.title} ${item.category}`
               );
             const effectiveKind = isAtmCashWithdrawal ? "transfer" : item.kind;

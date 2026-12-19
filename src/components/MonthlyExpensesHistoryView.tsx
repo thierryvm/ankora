@@ -404,7 +404,11 @@ export function MonthlyExpensesHistoryView({
 
           <div className="min-w-0 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 sm:p-3">
             <p className="truncate text-[11px] text-[var(--text-secondary)]">
-              {showAllMonths ? "Moy. / mois" : "Disponible"}
+              {showAllMonths
+                ? "Moy. / mois"
+                : monthStats.remainingBudget >= 0
+                  ? "Marge budget"
+                  : "Dépassement"}
             </p>
             <p
               className="display-figure mt-1 truncate text-[15px] font-bold sm:text-[18px]"
