@@ -234,13 +234,40 @@ export function TaxDeclarationAuditorModal({
         action: r.actionLabel,
         note: r.warning ?? r.diagnosis,
       })),
+      diagnostic:
+        accountantDiagnostic && parsed
+          ? {
+              totalGrossIncome: accountantDiagnostic.totalGrossIncome,
+              withholdingTax: accountantDiagnostic.withholdingTax,
+              withholdingRatePct: accountantDiagnostic.withholdingRatePct,
+              estimatedIppTotal: accountantDiagnostic.estimatedIppTotal,
+              finalBalanceAmount: parsed.finalBalanceAmount,
+              finalBalanceDirection: parsed.finalBalanceDirection,
+              municipalRatePct: parsed.municipalRatePct,
+              municipalTaxAmount: parsed.municipalTaxAmount,
+              csssAmount: parsed.csssAmount,
+              checks: accountantDiagnostic.checks,
+              whyReasons: accountantDiagnostic.whyReasons,
+              actionTips: accountantDiagnostic.actionTips,
+            }
+          : null,
+      rectification: {
+        badge: rectificationWindow.badge,
+        explanation: rectificationWindow.explanation,
+      },
+      multiYearRows: multiYearEvolution,
+      multiYearAnomalies: multiYearAnomalies.map((a) => ({
+        label: a.label,
+        message: a.message,
+        badge: a.rectification.badge,
+      })),
     });
 
     const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Ankora_Correction_TaxOnWeb_${effectiveYear}.pdf`;
+    a.download = `Ankora_Dossier_Fiscal_SPF_${effectiveYear}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
