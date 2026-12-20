@@ -28,8 +28,24 @@ const SingleTxSchema = z.object({
   fund_provision_ids: z.array(z.string().uuid()).max(50).optional(),
   repatriate_provision_id: z.string().uuid().nullable().optional(),
   repatriate_provision_ids: z.array(z.string().uuid()).max(50).optional(),
+  skip_balance_update: z.boolean().optional().default(false),
   notes: z.string().max(300).optional().default(""),
 });
+
+function hasNoBalanceSyncFlag(notes: string | null | undefined): boolean {
+  const n = String(notes ?? "").toLowerCase();
+  return (
+    n.includes("soldes inchang") ||
+    n.includes("soldes et jauges inchang") ||
+    n.includes("déjà inclus dans les soldes") ||
+    n.includes("deja inclus dans les soldes")
+  );
+}
+
+function hasNoGaugeSyncFlag(notes: string | null | undefined): boolean {
+  const n = String(notes ?? "").toLowerCase();
+  return n.includes("soldes et jauges inchang") || n.includes("jauges inchang");
+}
 
 const BulkImportSchema = z.object({
   bulk: z.literal(true),
@@ -299,6 +315,7 @@ export async function POST(request: Request) {
     const taxYear = body.tax_year ?? (Number(occurredOn.slice(0, 4)) || new Date().getFullYear());
     let createdTxId: string | null = null;
     let repatriatedDeducted = 0;
+    const repatriatedSnapshots: Array<{ id: string; previousProvisioned: number }> = [];
 
     if (auth.isDb) {
       if (!(await assertOwnedAccounts(uid, [body.account_id, body.to_account_id]))) {
@@ -330,28 +347,30 @@ export async function POST(request: Request) {
         );
         createdTxId = inserted.rows[0]?.id ?? null;
 
-        if (body.kind === "income" && body.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-            [body.amount, body.account_id, uid]
-          );
-        } else if (body.kind === "expense" && body.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [body.amount, body.account_id, uid]
-          );
-        } else if (body.kind === "transfer") {
-          if (body.account_id) {
+        if (!body.skip_balance_update) {
+          if (body.kind === "income" && body.account_id) {
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [body.amount, body.account_id, uid]
+            );
+          } else if (body.kind === "expense" && body.account_id) {
             await client.query(
               "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
               [body.amount, body.account_id, uid]
             );
-          }
-          if (body.to_account_id) {
-            await client.query(
-              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-              [body.amount, body.to_account_id, uid]
-            );
+          } else if (body.kind === "transfer") {
+            if (body.account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+                [body.amount, body.account_id, uid]
+              );
+            }
+            if (body.to_account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [body.amount, body.to_account_id, uid]
+              );
+            }
           }
         }
 
@@ -396,6 +415,16 @@ export async function POST(request: Request) {
           );
         }
         if (body.repatriate_provision_ids && body.repatriate_provision_ids.length > 0) {
+          const prevRes = await client.query(
+            "SELECT id, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND id = ANY($2::uuid[])",
+            [uid, body.repatriate_provision_ids]
+          );
+          for (const row of prevRes.rows) {
+            repatriatedSnapshots.push({
+              id: row.id,
+              previousProvisioned: round2(Number(row.provisioned_so_far ?? 0)),
+            });
+          }
           await client.query(
             "UPDATE recurring_items SET provisioned_so_far = 0 WHERE user_id = $1 AND kind = 'smoothed_provision' AND id = ANY($2::uuid[])",
             [uid, body.repatriate_provision_ids]
@@ -429,13 +458,15 @@ export async function POST(request: Request) {
 
       const fromAcc = store.accounts.find((a) => a.id === body.account_id);
       const toAcc = store.accounts.find((a) => a.id === body.to_account_id);
-      if (body.kind === "income" && fromAcc) {
-        fromAcc.balance = round2(fromAcc.balance + body.amount);
-      } else if (body.kind === "expense" && fromAcc) {
-        fromAcc.balance = round2(fromAcc.balance - body.amount);
-      } else if (body.kind === "transfer") {
-        if (fromAcc) fromAcc.balance = round2(fromAcc.balance - body.amount);
-        if (toAcc) toAcc.balance = round2(toAcc.balance + body.amount);
+      if (!body.skip_balance_update) {
+        if (body.kind === "income" && fromAcc) {
+          fromAcc.balance = round2(fromAcc.balance + body.amount);
+        } else if (body.kind === "expense" && fromAcc) {
+          fromAcc.balance = round2(fromAcc.balance - body.amount);
+        } else if (body.kind === "transfer") {
+          if (fromAcc) fromAcc.balance = round2(fromAcc.balance - body.amount);
+          if (toAcc) toAcc.balance = round2(toAcc.balance + body.amount);
+        }
       }
 
       if (body.fund_all_provisions) {
@@ -469,6 +500,10 @@ export async function POST(request: Request) {
         const repSet = new Set(body.repatriate_provision_ids);
         for (const item of store.recurringItems) {
           if (item.kind === "smoothed_provision" && repSet.has(item.id)) {
+            repatriatedSnapshots.push({
+              id: item.id,
+              previousProvisioned: round2(item.provisioned_so_far),
+            });
             item.provisioned_so_far = 0;
           }
         }
@@ -484,6 +519,8 @@ export async function POST(request: Request) {
         fundAllProvisions: body.fund_all_provisions,
         repatriateProvisionId: body.repatriate_provision_id ?? null,
         repatriatedDeducted,
+        repatriatedSnapshots,
+        skipBalanceUpdate: body.skip_balance_update,
       },
     });
   } catch (err) {
@@ -537,28 +574,31 @@ export async function PATCH(request: Request) {
         }
 
         const oldAmt = Number(oldTx.amount);
-        if (oldTx.kind === "income" && oldTx.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [oldAmt, oldTx.account_id, uid]
-          );
-        } else if (oldTx.kind === "expense" && oldTx.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-            [oldAmt, oldTx.account_id, uid]
-          );
-        } else if (oldTx.kind === "transfer") {
-          if (oldTx.account_id) {
+        const oldNoBalanceSync = hasNoBalanceSyncFlag(oldTx.notes);
+        if (!oldNoBalanceSync) {
+          if (oldTx.kind === "income" && oldTx.account_id) {
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [oldAmt, oldTx.account_id, uid]
+            );
+          } else if (oldTx.kind === "expense" && oldTx.account_id) {
             await client.query(
               "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
               [oldAmt, oldTx.account_id, uid]
             );
-          }
-          if (oldTx.to_account_id) {
-            await client.query(
-              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-              [oldAmt, oldTx.to_account_id, uid]
-            );
+          } else if (oldTx.kind === "transfer") {
+            if (oldTx.account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [oldAmt, oldTx.account_id, uid]
+              );
+            }
+            if (oldTx.to_account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+                [oldAmt, oldTx.to_account_id, uid]
+              );
+            }
           }
         }
 
@@ -593,28 +633,33 @@ export async function PATCH(request: Request) {
           ]
         );
 
-        if (nextKind === "income" && nextAccountId) {
-          await client.query(
-            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-            [nextAmount, nextAccountId, uid]
-          );
-        } else if (nextKind === "expense" && nextAccountId) {
-          await client.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [nextAmount, nextAccountId, uid]
-          );
-        } else if (nextKind === "transfer") {
-          if (nextAccountId) {
+        const nextNoBalanceSync = hasNoBalanceSyncFlag(
+          body.notes !== undefined ? body.notes : oldTx.notes
+        );
+        if (!nextNoBalanceSync) {
+          if (nextKind === "income" && nextAccountId) {
+            await client.query(
+              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+              [nextAmount, nextAccountId, uid]
+            );
+          } else if (nextKind === "expense" && nextAccountId) {
             await client.query(
               "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
               [nextAmount, nextAccountId, uid]
             );
-          }
-          if (nextToAccountId) {
-            await client.query(
-              "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-              [nextAmount, nextToAccountId, uid]
-            );
+          } else if (nextKind === "transfer") {
+            if (nextAccountId) {
+              await client.query(
+                "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+                [nextAmount, nextAccountId, uid]
+              );
+            }
+            if (nextToAccountId) {
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [nextAmount, nextToAccountId, uid]
+              );
+            }
           }
         }
 
@@ -633,11 +678,13 @@ export async function PATCH(request: Request) {
       }
       const oldFrom = store.accounts.find((a) => a.id === tx.account_id);
       const oldTo = store.accounts.find((a) => a.id === tx.to_account_id);
-      if (tx.kind === "income" && oldFrom) oldFrom.balance = round2(oldFrom.balance - tx.amount);
-      else if (tx.kind === "expense" && oldFrom) oldFrom.balance = round2(oldFrom.balance + tx.amount);
-      else if (tx.kind === "transfer") {
-        if (oldFrom) oldFrom.balance = round2(oldFrom.balance + tx.amount);
-        if (oldTo) oldTo.balance = round2(oldTo.balance - tx.amount);
+      if (!hasNoBalanceSyncFlag(tx.notes)) {
+        if (tx.kind === "income" && oldFrom) oldFrom.balance = round2(oldFrom.balance - tx.amount);
+        else if (tx.kind === "expense" && oldFrom) oldFrom.balance = round2(oldFrom.balance + tx.amount);
+        else if (tx.kind === "transfer") {
+          if (oldFrom) oldFrom.balance = round2(oldFrom.balance + tx.amount);
+          if (oldTo) oldTo.balance = round2(oldTo.balance - tx.amount);
+        }
       }
 
       if (body.title !== undefined) tx.title = body.title.trim();
@@ -658,11 +705,13 @@ export async function PATCH(request: Request) {
 
       const newFrom = store.accounts.find((a) => a.id === tx.account_id);
       const newTo = store.accounts.find((a) => a.id === tx.to_account_id);
-      if (tx.kind === "income" && newFrom) newFrom.balance = round2(newFrom.balance + tx.amount);
-      else if (tx.kind === "expense" && newFrom) newFrom.balance = round2(newFrom.balance - tx.amount);
-      else if (tx.kind === "transfer") {
-        if (newFrom) newFrom.balance = round2(newFrom.balance - tx.amount);
-        if (newTo) newTo.balance = round2(newTo.balance + tx.amount);
+      if (!hasNoBalanceSyncFlag(tx.notes)) {
+        if (tx.kind === "income" && newFrom) newFrom.balance = round2(newFrom.balance + tx.amount);
+        else if (tx.kind === "expense" && newFrom) newFrom.balance = round2(newFrom.balance - tx.amount);
+        else if (tx.kind === "transfer") {
+          if (newFrom) newFrom.balance = round2(newFrom.balance - tx.amount);
+          if (newTo) newTo.balance = round2(newTo.balance + tx.amount);
+        }
       }
     }
 
@@ -686,12 +735,33 @@ export async function DELETE(request: Request) {
     const unfundProvisions = searchParams.get("unfund") === "1";
     const repatId = searchParams.get("repat_id");
     const repatRestore = Number(searchParams.get("repat_restore") ?? "0");
+    const rawFundIds = searchParams.get("fund_ids");
+    const rawRepatRestores = searchParams.get("repat_restores");
     if (!id || !z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
     if (repatId && !z.string().uuid().safeParse(repatId).success) {
       return NextResponse.json({ error: "Identifiant de provision invalide" }, { status: 400 });
     }
+    const fundIdsFilter = rawFundIds
+      ? rawFundIds
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => z.string().uuid().safeParse(s).success)
+      : [];
+    const repatRestoresList: Array<{ id: string; amount: number }> = rawRepatRestores
+      ? rawRepatRestores
+          .split(",")
+          .map((pair) => {
+            const [pid, amtStr] = pair.split(":");
+            const amt = Number(amtStr);
+            if (!pid || !z.string().uuid().safeParse(pid).success || !Number.isFinite(amt) || amt <= 0) {
+              return null;
+            }
+            return { id: pid, amount: round2(amt) };
+          })
+          .filter((entry): entry is { id: string; amount: number } => entry !== null)
+      : [];
 
     if (auth.isDb) {
       const client = await getPool().connect();
@@ -707,35 +777,45 @@ export async function DELETE(request: Request) {
           return NextResponse.json({ error: "Opération introuvable." }, { status: 404 });
         }
         const amt = Number(tx.amount);
-        if (tx.kind === "income" && tx.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-            [amt, tx.account_id, uid]
-          );
-        } else if (tx.kind === "expense" && tx.account_id) {
-          await client.query(
-            "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
-            [amt, tx.account_id, uid]
-          );
-        } else if (tx.kind === "transfer") {
-          if (tx.account_id) {
+        const skipBal = hasNoBalanceSyncFlag(tx.notes);
+        const skipGauge = hasNoGaugeSyncFlag(tx.notes);
+        if (!skipBal) {
+          if (tx.kind === "income" && tx.account_id) {
+            await client.query(
+              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+              [amt, tx.account_id, uid]
+            );
+          } else if (tx.kind === "expense" && tx.account_id) {
             await client.query(
               "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
               [amt, tx.account_id, uid]
             );
-          }
-          if (tx.to_account_id) {
-            await client.query(
-              "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
-              [amt, tx.to_account_id, uid]
-            );
+          } else if (tx.kind === "transfer") {
+            if (tx.account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance + $1 WHERE id = $2 AND user_id = $3",
+                [amt, tx.account_id, uid]
+              );
+            }
+            if (tx.to_account_id) {
+              await client.query(
+                "UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND user_id = $3",
+                [amt, tx.to_account_id, uid]
+              );
+            }
           }
         }
-        if (unfundProvisions || tx.is_provision_transfer) {
-          const provs = await client.query(
-            "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
-            [uid]
-          );
+        if ((unfundProvisions || tx.is_provision_transfer) && !skipGauge) {
+          const provs =
+            fundIdsFilter.length > 0
+              ? await client.query(
+                  "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE AND id = ANY($2::uuid[])",
+                  [uid, fundIdsFilter]
+                )
+              : await client.query(
+                  "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE",
+                  [uid]
+                );
           for (const p of provs.rows) {
             const monthly = toMonthlyAmount(Number(p.amount), p.frequency as Frequency);
             const nextVal = round2(Math.max(0, Number(p.provisioned_so_far) - monthly));
@@ -749,6 +829,12 @@ export async function DELETE(request: Request) {
           await client.query(
             "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, provisioned_so_far + $1) WHERE id = $2 AND user_id = $3",
             [repatRestore, repatId, uid]
+          );
+        }
+        for (const r of repatRestoresList) {
+          await client.query(
+            "UPDATE recurring_items SET provisioned_so_far = LEAST(amount, $1) WHERE id = $2 AND user_id = $3",
+            [r.amount, r.id, uid]
           );
         }
         await client.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, uid]);
@@ -765,17 +851,26 @@ export async function DELETE(request: Request) {
       if (tx) {
         const fromAcc = store.accounts.find((a) => a.id === tx.account_id);
         const toAcc = store.accounts.find((a) => a.id === tx.to_account_id);
-        if (tx.kind === "income" && fromAcc) {
-          fromAcc.balance = round2(fromAcc.balance - tx.amount);
-        } else if (tx.kind === "expense" && fromAcc) {
-          fromAcc.balance = round2(fromAcc.balance + tx.amount);
-        } else if (tx.kind === "transfer") {
-          if (fromAcc) fromAcc.balance = round2(fromAcc.balance + tx.amount);
-          if (toAcc) toAcc.balance = round2(toAcc.balance - tx.amount);
+        const skipBal = hasNoBalanceSyncFlag(tx.notes);
+        const skipGauge = hasNoGaugeSyncFlag(tx.notes);
+        if (!skipBal) {
+          if (tx.kind === "income" && fromAcc) {
+            fromAcc.balance = round2(fromAcc.balance - tx.amount);
+          } else if (tx.kind === "expense" && fromAcc) {
+            fromAcc.balance = round2(fromAcc.balance + tx.amount);
+          } else if (tx.kind === "transfer") {
+            if (fromAcc) fromAcc.balance = round2(fromAcc.balance + tx.amount);
+            if (toAcc) toAcc.balance = round2(toAcc.balance - tx.amount);
+          }
         }
-        if (unfundProvisions || tx.is_provision_transfer) {
+        if ((unfundProvisions || tx.is_provision_transfer) && !skipGauge) {
+          const filterSet = fundIdsFilter.length > 0 ? new Set(fundIdsFilter) : null;
           for (const item of store.recurringItems) {
-            if (item.kind === "smoothed_provision" && item.active) {
+            if (
+              item.kind === "smoothed_provision" &&
+              item.active &&
+              (!filterSet || filterSet.has(item.id))
+            ) {
               const monthly = toMonthlyAmount(item.amount, item.frequency);
               item.provisioned_so_far = round2(Math.max(0, item.provisioned_so_far - monthly));
             }
@@ -787,6 +882,12 @@ export async function DELETE(request: Request) {
             provItem.provisioned_so_far = round2(
               Math.min(provItem.amount, provItem.provisioned_so_far + repatRestore)
             );
+          }
+        }
+        for (const r of repatRestoresList) {
+          const provItem = store.recurringItems.find((i) => i.id === r.id);
+          if (provItem) {
+            provItem.provisioned_so_far = round2(Math.min(provItem.amount, r.amount));
           }
         }
         store.transactions = store.transactions.filter((t) => t.id !== id);

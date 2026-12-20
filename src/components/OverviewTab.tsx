@@ -249,12 +249,31 @@ export function OverviewTab({
   const activeDonutIdx = hoveredDonutIdx ?? pinnedDonutIdx;
 
   // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
+  // + détecter automatiquement un virement de provisions déjà validé ce mois (anti-doublon inter-onglets)
   const activeTransferMetaByKey = useMemo(() => {
     const txIds = new Set(data.transactions.map((t) => t.id));
     const filtered: Record<string, TransferResultMeta> = {};
     for (const [k, meta] of Object.entries(transferMetaByKey)) {
       if (meta?.transactionId && txIds.has(meta.transactionId)) {
         filtered[k] = meta;
+      }
+    }
+    if (!filtered.savings) {
+      const nowD = new Date();
+      const ym = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}`;
+      const existingProvTx = data.transactions.find(
+        (tx) =>
+          tx.kind === "transfer" &&
+          tx.occurred_on.startsWith(ym) &&
+          (tx.is_provision_transfer ||
+            tx.category.toLowerCase().includes("provision") ||
+            tx.notes.toLowerCase().includes("provisions lissées"))
+      );
+      if (existingProvTx) {
+        filtered.savings = {
+          transactionId: existingProvTx.id,
+          fundAllProvisions: !/soldes\s+et\s+jauges\s+inchang/i.test(existingProvTx.notes),
+        };
       }
     }
     return filtered;
