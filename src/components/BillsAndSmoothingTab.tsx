@@ -14,6 +14,9 @@ import {
   CheckCheck,
   RotateCcw,
   ArrowRightLeft,
+  AlertTriangle,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { IncomePresetIcon } from "./CategoryIcon";
@@ -70,7 +73,17 @@ interface BillsAndSmoothingTabProps {
     toAccountId: string;
     fundProvisionIds: string[];
     repatriateProvisionIds: string[];
+    skipBalanceUpdate?: boolean;
+    occurredOn?: string;
     notes: string;
+  }) => Promise<{
+    transactionId?: string | null;
+    repatriatedSnapshots?: Array<{ id: string; previousProvisioned: number }>;
+  } | null | void>;
+  onUndoMonthlyProvisions?: (payload: {
+    transactionId: string;
+    fundIds?: string[];
+    repatRestores?: Array<{ id: string; amount: number }>;
   }) => Promise<void>;
   onCreateRecurring: (payload: {
     title: string;
@@ -138,6 +151,7 @@ export function BillsAndSmoothingTab({
   onMarkProvisionPaid,
   onUndoMarkProvisionPaid,
   onExecuteMonthlyProvisions,
+  onUndoMonthlyProvisions,
   onCreateRecurring,
   onUpdateRecurring,
   onDeleteRecurring,
@@ -151,6 +165,16 @@ export function BillsAndSmoothingTab({
   const [syncBalanceOnCheck, setSyncBalanceOnCheck] = useState<boolean>(true);
   const [billSyncNotice, setBillSyncNotice] = useState<string | null>(null);
   const [busyProvTransfer, setBusyProvTransfer] = useState(false);
+  const [confirmProvOpen, setConfirmProvOpen] = useState(false);
+  const [alsoBumpGaugesOnAlreadyDone, setAlsoBumpGaugesOnAlreadyDone] = useState(false);
+  const [confirmUndoProvId, setConfirmUndoProvId] = useState<string | null>(null);
+  const [provActionNotice, setProvActionNotice] = useState<string | null>(null);
+  const [provUndoSnapshots, setProvUndoSnapshots] = useState<
+    Record<
+      string,
+      { fundIds: string[]; repatRestores: Array<{ id: string; amount: number }> }
+    >
+  >({});
 
   useEffect(() => {
     try {
@@ -221,6 +245,8 @@ export function BillsAndSmoothingTab({
     const d = new Date(selectedYear, selectedMonth + delta, 1);
     setSelectedYear(d.getFullYear());
     setSelectedMonth(d.getMonth());
+    setConfirmProvOpen(false);
+    setConfirmUndoProvId(null);
   };
 
   const incomes = useMemo(
@@ -292,9 +318,38 @@ export function BillsAndSmoothingTab({
           tx.notes.toLowerCase().includes("provisions lissées"))
     );
 
+    const existingSavingsTransfer = !validatedTx
+      ? data.transactions.find(
+          (tx) =>
+            tx.occurred_on.startsWith(yearMonth) &&
+            ((tx.kind === "transfer" &&
+              mainAcc &&
+              savingsAcc &&
+              tx.account_id === mainAcc.id &&
+              tx.to_account_id === savingsAcc.id) ||
+              (tx.kind === "expense" &&
+                mainAcc &&
+                tx.account_id === mainAcc.id &&
+                /épargne|epargne|provision/i.test(`${tx.title} ${tx.category}`)))
+        ) ?? null
+      : null;
+
+    const isOutToSavings = netToSavings > 0;
+    const absNet = round2(Math.abs(netToSavings));
+    const sourceAcc = isOutToSavings ? mainAcc : savingsAcc;
+    const targetAcc = isOutToSavings ? savingsAcc : mainAcc;
+    const projectedSourceBalance = sourceAcc ? round2(sourceAcc.balance - absNet) : 0;
+    const projectedTargetBalance = targetAcc ? round2(targetAcc.balance + absNet) : 0;
+
     return {
       mainAcc,
       savingsAcc,
+      sourceAcc,
+      targetAcc,
+      isOutToSavings,
+      absNet,
+      projectedSourceBalance,
+      projectedTargetBalance,
       dueItems,
       ongoingItems,
       ongoingMonthlyTotal,
@@ -303,6 +358,7 @@ export function BillsAndSmoothingTab({
       remainingCashToComplete,
       netToSavings,
       validatedTx: validatedTx ?? null,
+      existingSavingsTransfer,
     };
   }, [smoothedItems, data.accounts, data.transactions, selectedYear, selectedMonth, yearMonth]);
   const activeCommitments = useMemo(
@@ -1038,49 +1094,343 @@ export function BillsAndSmoothingTab({
               </p>
             )}
 
-            {onExecuteMonthlyProvisions && Math.abs(smoothingMonthPlan.netToSavings) >= 0.01 && (
-              <button
-                type="button"
-                disabled={busyProvTransfer}
-                onClick={async () => {
-                  if (!smoothingMonthPlan.mainAcc || !smoothingMonthPlan.savingsAcc) return;
-                  setBusyProvTransfer(true);
-                  try {
-                    const isOutToSavings = smoothingMonthPlan.netToSavings > 0;
-                    const absNet = round2(Math.abs(smoothingMonthPlan.netToSavings));
-                    const dueNames = smoothingMonthPlan.dueItems.map((i) => i.title).join(", ");
-                    await onExecuteMonthlyProvisions({
-                      title: isOutToSavings
-                        ? dueNames
-                          ? `Provisions lissées nettes (${monthLabel})`
-                          : `Provisions lissées · ${monthLabel}`
-                        : `Rapatriement net · ${dueNames || monthLabel}`,
-                      amount: absNet,
-                      fromAccountId: isOutToSavings
-                        ? smoothingMonthPlan.mainAcc.id
-                        : smoothingMonthPlan.savingsAcc.id,
-                      toAccountId: isOutToSavings
-                        ? smoothingMonthPlan.savingsAcc.id
-                        : smoothingMonthPlan.mainAcc.id,
-                      fundProvisionIds: smoothingMonthPlan.ongoingItems.map((i) => i.id),
-                      repatriateProvisionIds: smoothingMonthPlan.dueItems.map((i) => i.id),
-                      notes: dueNames
-                        ? `Provisions lissées ${monthLabel} · compensé avec ${dueNames}`
-                        : `Provisions lissées ${monthLabel} (+1 mois sur ${smoothingMonthPlan.ongoingItems.length} charges)`,
-                    });
-                  } finally {
-                    setBusyProvTransfer(false);
-                  }
-                }}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-[13px] border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--brand-strong)] transition hover:border-[var(--brand)] active:scale-[0.99] disabled:opacity-60"
-              >
-                <CheckCheck className="h-4 w-4 shrink-0" />
-                {busyProvTransfer
-                  ? "Enregistrement..."
-                  : smoothingMonthPlan.netToSavings > 0
-                    ? `Confirmer le virement net : ${formatEur(smoothingMonthPlan.netToSavings)} → ${smoothingMonthPlan.savingsAcc.name}`
-                    : `Confirmer le rapatriement net : ${formatEur(Math.abs(smoothingMonthPlan.netToSavings))} → ${smoothingMonthPlan.mainAcc.name}`}
-              </button>
+            {provActionNotice && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[11px] border border-[var(--brand)]/30 bg-[var(--brand-soft)]/60 px-3 py-2 text-[11.5px] font-medium text-[var(--brand-strong)]">
+                <span>{provActionNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setProvActionNotice(null)}
+                  aria-label="Fermer le message"
+                  className="shrink-0 opacity-70 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Alerte si un virement épargne existe déjà ce mois-ci (évite le double débit) */}
+            {!smoothingMonthPlan.validatedTx && smoothingMonthPlan.existingSavingsTransfer && (
+              <div className="mt-2.5 flex items-start gap-2 rounded-[12px] border border-[var(--gold)]/45 bg-[var(--gold-soft)]/70 p-2.5 text-[11.5px] leading-snug text-[var(--text-primary)]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold)]" />
+                <div>
+                  <strong className="font-semibold text-[var(--gold)]">
+                    Virement épargne déjà détecté ce mois :
+                  </strong>{" "}
+                  « {smoothingMonthPlan.existingSavingsTransfer.title} » (
+                  <strong className="tabular-nums">
+                    {formatEur(smoothingMonthPlan.existingSavingsTransfer.amount)}
+                  </strong>{" "}
+                  le {formatShortDate(smoothingMonthPlan.existingSavingsTransfer.occurred_on)}). Si
+                  tes provisions sont déjà comprises dans tes soldes, choisis l&apos;option{" "}
+                  <strong>« Déjà inclus dans mes soldes »</strong> pour éviter un double débit.
+                </div>
+              </div>
+            )}
+
+            {/* État déjà validé ce mois : bloque tout double-clic et offre l'annulation propre */}
+            {smoothingMonthPlan.validatedTx ? (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[13px] border border-[var(--green)]/35 bg-[var(--green-soft)] px-3.5 py-2.5 text-[12px]">
+                <div className="flex min-w-0 items-center gap-2 text-[var(--green)]">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      Provisions {monthLabel} validées ({formatEur(smoothingMonthPlan.validatedTx.amount)})
+                    </p>
+                    <p className="text-[11px] opacity-85">
+                      {/soldes?\s+(et\s+jauges\s+)?inchang|d[ée]j[àa]\s+inclus/i.test(
+                        smoothingMonthPlan.validatedTx.notes
+                      )
+                        ? "Pointé comme déjà fait en banque · soldes laissés inchangés"
+                        : `Enregistré le ${formatShortDate(smoothingMonthPlan.validatedTx.occurred_on)} · soldes & jauges à jour`}
+                    </p>
+                  </div>
+                </div>
+                {onUndoMonthlyProvisions && (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {confirmUndoProvId === smoothingMonthPlan.validatedTx.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyProvTransfer}
+                          onClick={async () => {
+                            const tx = smoothingMonthPlan.validatedTx;
+                            if (!tx) return;
+                            setBusyProvTransfer(true);
+                            try {
+                              const snap = provUndoSnapshots[tx.id];
+                              const wasNoBalance =
+                                /soldes?\s+(et\s+jauges\s+)?inchang|d[ée]j[àa]\s+inclus/i.test(
+                                  tx.notes
+                                );
+                              await onUndoMonthlyProvisions({
+                                transactionId: tx.id,
+                                fundIds: snap?.fundIds,
+                                repatRestores: snap?.repatRestores,
+                              });
+                              setConfirmUndoProvId(null);
+                              setProvActionNotice(
+                                wasNoBalance
+                                  ? `Pointage de ${monthLabel} annulé · tes soldes restent inchangés.`
+                                  : `Validation de ${monthLabel} annulée · ${formatEur(tx.amount)} rétablis sur tes comptes et jauges.`
+                              );
+                            } finally {
+                              setBusyProvTransfer(false);
+                            }
+                          }}
+                          className="rounded-full bg-[var(--red)] px-2.5 py-1 text-[11px] font-bold text-white transition active:scale-95 disabled:opacity-60"
+                        >
+                          {busyProvTransfer ? "Annulation..." : "Oui, annuler"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmUndoProvId(null)}
+                          className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                        >
+                          Non
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmUndoProvId(smoothingMonthPlan.validatedTx!.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--green)]/35 bg-[var(--bg-card)]/90 px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--red)] hover:text-[var(--red)] active:scale-95"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Annuler
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              onExecuteMonthlyProvisions &&
+              Math.abs(smoothingMonthPlan.netToSavings) >= 0.01 && (
+                <div className="mt-3">
+                  {!confirmProvOpen ? (
+                    <button
+                      type="button"
+                      disabled={busyProvTransfer}
+                      onClick={() => {
+                        setConfirmProvOpen(true);
+                        setAlsoBumpGaugesOnAlreadyDone(false);
+                        setProvActionNotice(null);
+                      }}
+                      className="flex w-full items-center justify-center gap-2 rounded-[13px] border border-[var(--brand)]/40 bg-[var(--brand-soft)] px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--brand-strong)] transition hover:border-[var(--brand)] active:scale-[0.99] disabled:opacity-60"
+                    >
+                      <CheckCheck className="h-4 w-4 shrink-0" />
+                      {smoothingMonthPlan.netToSavings > 0
+                        ? `Valider le virement net : ${formatEur(smoothingMonthPlan.netToSavings)} → ${smoothingMonthPlan.savingsAcc.name}`
+                        : `Valider le rapatriement net : ${formatEur(Math.abs(smoothingMonthPlan.netToSavings))} → ${smoothingMonthPlan.mainAcc.name}`}
+                    </button>
+                  ) : (
+                    <div className="space-y-3 rounded-[14px] border border-[var(--brand)]/40 bg-[var(--bg-card)] p-3.5 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                            Vérifie avant de valider ({monthLabel})
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                            Choisis si Ankora doit modifier tes soldes maintenant ou si ce virement
+                            est déjà reflété dans ta banque.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmProvOpen(false)}
+                          aria-label="Fermer la confirmation"
+                          className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-control)] hover:text-[var(--text-primary)]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Aperçu exact avant / après des soldes */}
+                      {smoothingMonthPlan.sourceAcc && smoothingMonthPlan.targetAcc && (
+                        <div className="space-y-1.5 rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/70 p-2.5 text-[11.5px] tabular-nums">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[var(--text-secondary)]">
+                              {smoothingMonthPlan.sourceAcc.name}
+                            </span>
+                            <span>
+                              {formatEur(smoothingMonthPlan.sourceAcc.balance)} →{" "}
+                              <strong
+                                className={
+                                  smoothingMonthPlan.projectedSourceBalance < 0
+                                    ? "text-[var(--red)]"
+                                    : "text-[var(--text-primary)]"
+                                }
+                              >
+                                {formatEur(smoothingMonthPlan.projectedSourceBalance)}
+                              </strong>{" "}
+                              <span className="text-[10.5px] text-[var(--red)]">
+                                (−{formatEur(smoothingMonthPlan.absNet)})
+                              </span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[var(--text-secondary)]">
+                              {smoothingMonthPlan.targetAcc.name}
+                            </span>
+                            <span>
+                              {formatEur(smoothingMonthPlan.targetAcc.balance)} →{" "}
+                              <strong className="text-[var(--green)]">
+                                {formatEur(smoothingMonthPlan.projectedTargetBalance)}
+                              </strong>{" "}
+                              <span className="text-[10.5px] text-[var(--green)]">
+                                (+{formatEur(smoothingMonthPlan.absNet)})
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {smoothingMonthPlan.projectedSourceBalance < 0 && (
+                        <div className="flex items-start gap-2 rounded-[10px] border border-[var(--red)]/40 bg-[var(--red)]/10 p-2.5 text-[11.5px] leading-snug text-[var(--red)]">
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <span>
+                            <strong>Attention au double débit :</strong> ce virement ferait passer{" "}
+                            {smoothingMonthPlan.sourceAcc?.name} en négatif (
+                            {formatEur(smoothingMonthPlan.projectedSourceBalance)}). Si tu as déjà
+                            fait le virement en banque, clique sur{" "}
+                            <strong>« Déjà inclus dans mes soldes »</strong> ci-dessous.
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          disabled={busyProvTransfer}
+                          onClick={async () => {
+                            if (!smoothingMonthPlan.sourceAcc || !smoothingMonthPlan.targetAcc) return;
+                            setBusyProvTransfer(true);
+                            try {
+                              const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+                              const occurredOn =
+                                yearMonth === currentYm
+                                  ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+                                  : `${yearMonth}-01`;
+                              const dueNames = smoothingMonthPlan.dueItems.map((i) => i.title).join(", ");
+                              const fundIds = smoothingMonthPlan.ongoingItems.map((i) => i.id);
+                              const repatIds = smoothingMonthPlan.dueItems.map((i) => i.id);
+                              const meta = await onExecuteMonthlyProvisions({
+                                title: smoothingMonthPlan.isOutToSavings
+                                  ? dueNames
+                                    ? `Provisions lissées nettes (${monthLabel})`
+                                    : `Provisions lissées · ${monthLabel}`
+                                  : `Rapatriement net · ${dueNames || monthLabel}`,
+                                amount: smoothingMonthPlan.absNet,
+                                fromAccountId: smoothingMonthPlan.sourceAcc.id,
+                                toAccountId: smoothingMonthPlan.targetAcc.id,
+                                fundProvisionIds: fundIds,
+                                repatriateProvisionIds: repatIds,
+                                skipBalanceUpdate: false,
+                                occurredOn,
+                                notes: dueNames
+                                  ? `Provisions lissées ${monthLabel} · compensé avec ${dueNames}`
+                                  : `Provisions lissées ${monthLabel} (+1 mois sur ${fundIds.length} charges)`,
+                              });
+                              if (meta?.transactionId) {
+                                setProvUndoSnapshots((prev) => ({
+                                  ...prev,
+                                  [meta.transactionId!]: {
+                                    fundIds,
+                                    repatRestores: (meta.repatriatedSnapshots ?? []).map((s) => ({
+                                      id: s.id,
+                                      amount: s.previousProvisioned,
+                                    })),
+                                  },
+                                }));
+                              }
+                              setConfirmProvOpen(false);
+                              setProvActionNotice(
+                                `Virement de ${formatEur(smoothingMonthPlan.absNet)} comptabilisé · soldes et jauges mis à jour (annulable en 1 clic).`
+                              );
+                            } finally {
+                              setBusyProvTransfer(false);
+                            }
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-[11px] bg-[var(--brand)] px-3.5 py-2.5 text-[12px] font-semibold text-white transition hover:opacity-95 active:scale-[0.99] disabled:opacity-60"
+                        >
+                          <CheckCheck className="h-4 w-4 shrink-0" />
+                          {busyProvTransfer
+                            ? "Enregistrement..."
+                            : `Confirmer et mettre à jour mes soldes (−${formatEur(smoothingMonthPlan.absNet)})`}
+                        </button>
+
+                        <div className="rounded-[11px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/55 p-2.5">
+                          <label className="mb-2 flex cursor-pointer items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                            <input
+                              type="checkbox"
+                              checked={alsoBumpGaugesOnAlreadyDone}
+                              onChange={(e) => setAlsoBumpGaugesOnAlreadyDone(e.target.checked)}
+                              className="h-3.5 w-3.5 accent-[var(--brand)]"
+                            />
+                            <span>Avancer aussi mes jauges de provisions (+1 mois)</span>
+                          </label>
+                          <button
+                            type="button"
+                            disabled={busyProvTransfer}
+                            onClick={async () => {
+                              if (!smoothingMonthPlan.sourceAcc || !smoothingMonthPlan.targetAcc) return;
+                              setBusyProvTransfer(true);
+                              try {
+                                const currentYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+                                const occurredOn =
+                                  yearMonth === currentYm
+                                    ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+                                    : `${yearMonth}-01`;
+                                const fundIds = alsoBumpGaugesOnAlreadyDone
+                                  ? smoothingMonthPlan.ongoingItems.map((i) => i.id)
+                                  : [];
+                                const repatIds = alsoBumpGaugesOnAlreadyDone
+                                  ? smoothingMonthPlan.dueItems.map((i) => i.id)
+                                  : [];
+                                const meta = await onExecuteMonthlyProvisions({
+                                  title: `Provisions lissées · ${monthLabel} (déjà viré)`,
+                                  amount: smoothingMonthPlan.absNet,
+                                  fromAccountId: smoothingMonthPlan.sourceAcc.id,
+                                  toAccountId: smoothingMonthPlan.targetAcc.id,
+                                  fundProvisionIds: fundIds,
+                                  repatriateProvisionIds: repatIds,
+                                  skipBalanceUpdate: true,
+                                  occurredOn,
+                                  notes: alsoBumpGaugesOnAlreadyDone
+                                    ? `Provisions lissées ${monthLabel} · déjà inclus dans les soldes (+1 mois sur jauges)`
+                                    : `Provisions lissées ${monthLabel} · déjà inclus dans les soldes (soldes et jauges inchangés)`,
+                                });
+                                if (meta?.transactionId) {
+                                  setProvUndoSnapshots((prev) => ({
+                                    ...prev,
+                                    [meta.transactionId!]: {
+                                      fundIds,
+                                      repatRestores: (meta.repatriatedSnapshots ?? []).map((s) => ({
+                                        id: s.id,
+                                        amount: s.previousProvisioned,
+                                      })),
+                                    },
+                                  }));
+                                }
+                                setConfirmProvOpen(false);
+                                setProvActionNotice(
+                                  alsoBumpGaugesOnAlreadyDone
+                                    ? `${monthLabel} pointé sans toucher à tes soldes · jauges avancées de +1 mois.`
+                                    : `${monthLabel} pointé comme déjà fait · tes soldes et jauges restent inchangés.`
+                                );
+                              } finally {
+                                setBusyProvTransfer(false);
+                              }
+                            }}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 py-2 text-[11.5px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--brand)] active:scale-[0.99] disabled:opacity-60"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--green)]" />
+                            Déjà inclus dans mes soldes (pointer sans débiter)
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
             )}
           </div>
         )}
