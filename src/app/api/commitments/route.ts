@@ -331,9 +331,16 @@ export async function PATCH(request: Request) {
            SET remaining_balance = $1,
                review_date = $2,
                notes = COALESCE($3, notes),
-               status = CASE WHEN $1 <= 0 THEN 'completed' ELSE 'active' END
-           WHERE id = $4 AND user_id = $5`,
-            [nextRemaining, body.review_date ?? null, body.notes ?? null, body.id, uid]
+               status = $4
+           WHERE id = $5 AND user_id = $6`,
+            [
+              nextRemaining,
+              body.review_date ?? null,
+              body.notes ?? null,
+              nextRemaining <= 0 ? "completed" : "active",
+              body.id,
+              uid,
+            ]
           );
 
           await client.query(

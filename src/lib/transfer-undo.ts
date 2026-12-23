@@ -43,3 +43,27 @@ export function findDailyTransfer(
       tx.title.startsWith(DAILY_TRANSFER_TITLE)
   );
 }
+
+/** Address parameters that undo a monthly provision transfer, gauge by gauge. */
+export function provisionsUndoQuery(
+  fundIds?: string[],
+  repatRestores?: Array<{ id: string; amount: number }>
+): string {
+  const parts = ["undo=1", "unfund=1"];
+  // Sent even when empty: no gauge was fed, so none must be lowered.
+  if (fundIds) parts.push(`fund_ids=${encodeURIComponent(fundIds.join(","))}`);
+  if (repatRestores && repatRestores.length > 0) {
+    const pairs = repatRestores.map((entry) => `${entry.id}:${entry.amount}`).join(",");
+    parts.push(`repat_restores=${encodeURIComponent(pairs)}`);
+  }
+  return parts.join("&");
+}
+
+/** Address parameters that put back what a repatriation took from its gauge. */
+export function repatriationUndoQuery(meta: {
+  repatriateProvisionId?: string | null;
+  repatriatedDeducted?: number;
+}): string {
+  if (!meta.repatriateProvisionId || !meta.repatriatedDeducted) return "";
+  return `repat_id=${encodeURIComponent(meta.repatriateProvisionId)}&repat_restore=${meta.repatriatedDeducted}`;
+}

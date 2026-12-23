@@ -91,7 +91,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
       "Comptes & Projets rassemble tes cartes (IBAN masqué AES-256) et tes projets d'épargne. L'onglet Dépenses par mois suit uniquement tes achats de vie courante, sans jamais les mélanger avec tes factures fixes.",
     highlights: [
       "Projets d'épargne : répartis ton épargne libre en cagnottes (Fonds d'urgence, Vacances…) avec +50\u00A0€ / +100\u00A0€ en 1 tap.",
-      "Dépenses par mois : histogramme 6 mois, budget Reste à vivre restant, édition/suppression et bouton « Historique complet des opérations » si besoin.",
+      "Dépenses par mois : histogramme 6 mois, budget Reste à vivre restant, édition/suppression et bouton « Toutes les opérations » si besoin.",
       "Import CSV ou PDF (Belfius, BNP, ING, CBC/KBC, Revolut, BoursoBank, Crédit Agricole…) avec détection anti-doublons automatique.",
     ],
     tip: "Les enveloppes variables dans Analyse & Santé (Courses, Carburant, Restos & Sorties) se déduisent automatiquement dès que tu ajoutes une dépense avec +.",
@@ -282,7 +282,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     steps: [
       "Va dans Comptes → sélecteur « Dépenses par mois » (ou clique sur « Dépenses par mois → » depuis l'Accueil).",
       "Navigue de mois en mois ou touche une barre de l'histogramme sur 6 mois.",
-      "Modifie (crayon), supprime ou exporte en CSV. Pour voir aussi les factures, rentrées et virements internes, clique sur « Historique complet des opérations ».",
+      "Modifie (crayon), supprime ou exporte en CSV. Pour voir aussi les factures, rentrées et virements internes, clique sur « Toutes les opérations ».",
     ],
     keywords: "depenses par mois historique complet operations modifier supprimer csv filtre",
   },

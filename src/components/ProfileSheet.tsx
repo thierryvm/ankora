@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { AvatarCropModal } from "./AvatarCropModal";
 import { PasskeySetupCard } from "./PasskeySetupCard";
 import { TwoFactorSetupCard } from "./TwoFactorSetupCard";
@@ -58,6 +59,7 @@ import {
   round2,
   SMART_SAVINGS_RATIO,
 } from "@/lib/budget";
+import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type {
   AccountRole,
   BootstrapPayload,
@@ -84,7 +86,7 @@ interface ProfileSheetProps {
     savings_target_amount?: number;
     savings_target_percent?: number;
     living_floor_amount?: number;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onUpdateProfile: (patch: {
     display_name?: string;
     email?: string;
@@ -118,7 +120,7 @@ interface ProfileSheetProps {
     card_tier?: CardTier;
     iban?: string;
     card_last4?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onUpdateAccount: (payload: {
     id: string;
     name?: string;
@@ -130,7 +132,7 @@ interface ProfileSheetProps {
     card_tier?: CardTier;
     iban?: string;
     card_last4?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteAccount: (id: string) => Promise<void>;
   onCreateFeedback?: (payload: {
     kind: FeedbackKind;
@@ -138,12 +140,12 @@ interface ProfileSheetProps {
     description: string;
     page_context: string;
     user_email: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onUpdateFeedback?: (payload: {
     id: string;
     status?: FeedbackStatus;
     admin_reply?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteFeedback?: (id: string) => Promise<void>;
 }
 
@@ -247,23 +249,38 @@ export function ProfileSheet({
       : DEFAULT_LIVING_FLOOR
   );
 
-  // Resynchroniser l'onglet actif et les valeurs quand la fenêtre s'ouvre ou que les données changent
+  // The tab only follows an opening: a save or a refresh must not move the user elsewhere.
   useEffect(() => {
-    if (open) {
-      setSubTab(initialSubTab);
-      setFbContext(currentScreenLabel);
-      setDisplayName(data.user?.display_name ?? "");
-      setEmail(data.user?.email ?? "");
-      setSavingsMode(data.settings.savings_target_mode);
-      setSavingsAmount(data.settings.savings_target_amount);
-      setSavingsPercent(data.settings.savings_target_percent);
-      setLivingFloor(
-        Number.isFinite(data.settings.living_floor_amount)
-          ? data.settings.living_floor_amount
-          : DEFAULT_LIVING_FLOOR
-      );
-    }
-  }, [open, initialSubTab, currentScreenLabel, data.user, data.settings]);
+    if (open) setSubTab(initialSubTab);
+  }, [open, initialSubTab]);
+
+  useEffect(() => {
+    if (open) setFbContext(currentScreenLabel);
+  }, [open, currentScreenLabel]);
+
+  // Each field follows its own saved value, so a refresh never erases what is being typed.
+  const savedName = data.user?.display_name ?? "";
+  const savedEmail = data.user?.email ?? "";
+  useEffect(() => {
+    if (open) setDisplayName(savedName);
+  }, [open, savedName]);
+  useEffect(() => {
+    if (open) setEmail(savedEmail);
+  }, [open, savedEmail]);
+
+  const {
+    savings_target_mode: savedMode,
+    savings_target_amount: savedAmount,
+    savings_target_percent: savedPercent,
+    living_floor_amount: savedFloor,
+  } = data.settings;
+  useEffect(() => {
+    if (!open) return;
+    setSavingsMode(savedMode);
+    setSavingsAmount(savedAmount);
+    setSavingsPercent(savedPercent);
+    setLivingFloor(Number.isFinite(savedFloor) ? savedFloor : DEFAULT_LIVING_FLOOR);
+  }, [open, savedMode, savedAmount, savedPercent, savedFloor]);
 
   // Auth form
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
@@ -336,6 +353,7 @@ export function ProfileSheet({
       planned,
       effective,
       rawSmart20,
+      rawSmartUncapped,
       cappedByFloor,
       annualProjection,
       livingLeft,
@@ -363,6 +381,12 @@ export function ProfileSheet({
       recurring_items: data.recurringItems,
       commitments: data.commitments,
       transactions: data.transactions,
+      category_budgets: data.categoryBudgets,
+      savings_goals: data.savingsGoals,
+      // An administrator also sees other people's messages: they are not part of this export.
+      feedback: data.feedbackItems.filter(
+        (item) => item.user_email.toLowerCase() === data.user?.email.toLowerCase()
+      ),
     };
     const blob = new Blob([JSON.stringify(safeExport, null, 2)], {
       type: "application/json;charset=utf-8",
@@ -421,13 +445,14 @@ export function ProfileSheet({
     if (!onCreateFeedback || !fbTitle.trim()) return;
     setSendingFb(true);
     try {
-      await onCreateFeedback({
+      const sent = await onCreateFeedback({
         kind: fbKind,
         title: fbTitle.trim(),
         description: fbDesc.trim(),
         page_context: fbContext.trim() || currentScreenLabel,
         user_email: data.user?.email ?? "",
       });
+      if (!sent) return;
       setFbTitle("");
       setFbDesc("");
       flashSaved("Retour enregistré et notification ajoutée !");
@@ -463,8 +488,11 @@ export function ProfileSheet({
   const handleAddAccountFromProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileAccError(null);
-    const bal = Number(newAccBalance.replace(",", "."));
-    if (!newAccName.trim() || !Number.isFinite(bal)) return;
+    const bal = parseAmount(newAccBalance);
+    if (!newAccName.trim()) return;
+    if (!Number.isFinite(bal)) {
+      return reportInvalidAmount(e.currentTarget as HTMLFormElement, newAccBalance);
+    }
 
     const ibanCheck = validateIbanInput(newAccIban);
     if (!ibanCheck.valid) {
@@ -480,7 +508,7 @@ export function ProfileSheet({
     const cleanIban = newAccIban.replace(/\s+/g, "").toUpperCase();
     const cleanLast4 = newAccLast4.replace(/\D/g, "").slice(-4);
     if (editingAccId) {
-      await onUpdateAccount({
+      const saved = await onUpdateAccount({
         id: editingAccId,
         name: newAccName.trim(),
         role: newAccRole,
@@ -492,10 +520,11 @@ export function ProfileSheet({
         iban: cleanIban,
         card_last4: cleanLast4,
       });
+      if (!saved) return;
       setEditingAccId(null);
       flashSaved("Compte, carte et IBAN mis à jour");
     } else {
-      await onCreateAccount({
+      const saved = await onCreateAccount({
         name: newAccName.trim(),
         role: newAccRole,
         institution: newAccBank.trim(),
@@ -506,6 +535,7 @@ export function ProfileSheet({
         iban: cleanIban,
         card_last4: cleanLast4,
       });
+      if (!saved) return;
       flashSaved("Compte ajouté à ton profil");
     }
     setNewAccName("");
@@ -517,13 +547,13 @@ export function ProfileSheet({
 
   const handleSaveApp = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onUpdateSettings({
+    const saved = await onUpdateSettings({
       savings_target_mode: savingsMode,
       savings_target_amount: savingsAmount,
       savings_target_percent: savingsPercent,
       living_floor_amount: livingFloor,
     });
-    flashSaved("Stratégie d'épargne enregistrée");
+    if (saved) flashSaved("Stratégie d'épargne enregistrée");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -675,8 +705,8 @@ export function ProfileSheet({
                   <button
                     type="button"
                     onClick={async () => {
-                      await onUpdateProfile({ avatar_url: null });
-                      flashSaved("Photo de profil retirée");
+                      const saved = await onUpdateProfile({ avatar_url: null });
+                      if (saved) flashSaved("Photo de profil retirée");
                     }}
                     className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--red)]"
                   >
@@ -703,7 +733,8 @@ export function ProfileSheet({
           file={cropFile}
           onCancel={() => setCropFile(null)}
           onConfirm={async (dataUrl) => {
-            await onUpdateProfile({ avatar_url: dataUrl });
+            const saved = await onUpdateProfile({ avatar_url: dataUrl });
+            if (!saved) return;
             setCropFile(null);
             flashSaved("Photo de profil enregistrée !");
           }}
@@ -1016,14 +1047,11 @@ export function ProfileSheet({
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteAccount(acc.id)}
-                        aria-label="Supprimer ce compte"
+                      <ConfirmDeleteButton
+                        label="Supprimer ce compte"
+                        onConfirm={() => onDeleteAccount(acc.id)}
                         className="tap-area rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      />
                     </div>
                   </div>
                 ))}
@@ -1246,7 +1274,7 @@ export function ProfileSheet({
                       <p className="mt-1.5 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--gold)]">
                         Plafonné à {formatEur(savingsPreview.effective)} ce mois-ci pour préserver
                         ton plancher de {formatEur(livingFloor)} (au lieu de{" "}
-                        {formatEur(savingsPreview.rawSmart20)}).
+                        {formatEur(savingsPreview.rawSmartUncapped)}).
                       </p>
                     )}
                   </div>
@@ -1380,7 +1408,11 @@ export function ProfileSheet({
                   <p className="text-[10px] text-[var(--text-muted)]">
                     {savingsPreview.exceedsBudget
                       ? "Plafonné à ton disponible"
-                      : savingsPreview.cappedByFloor
+                      : savingsPreview.livingLeft <= 0
+                        ? "Plus rien pour vivre"
+                        : savingsMode === "smart" && savingsPreview.livingLeft < livingFloor
+                        ? "Sous ton plancher"
+                        : savingsPreview.cappedByFloor
                         ? "Plancher protégé"
                         : "Équilibre sain"}
                   </p>
@@ -1929,14 +1961,11 @@ export function ProfileSheet({
                               </button>
                             )}
                             {onDeleteFeedback && (
-                              <button
-                                type="button"
-                                onClick={() => onDeleteFeedback(fb.id)}
-                                title="Supprimer ce retour"
+                              <ConfirmDeleteButton
+                                label="Supprimer ce retour"
+                                onConfirm={() => onDeleteFeedback(fb.id)}
                                 className="rounded-full bg-[var(--bg-card)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              />
                             )}
                           </div>
                         </div>
@@ -2000,10 +2029,11 @@ export function ProfileSheet({
                             <button
                               type="button"
                               onClick={async () => {
-                                await onUpdateFeedback({
+                                const saved = await onUpdateFeedback({
                                   id: fb.id,
                                   admin_reply: replyDraftById[fb.id] ?? "",
                                 });
+                                if (!saved) return;
                                 setEditingReplyId(null);
                                 flashSaved("Réponse enregistrée");
                               }}

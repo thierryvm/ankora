@@ -566,3 +566,8 @@ input[type="number"] {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+/* The first-visit notice waits: it used to cover the button of the open window. */
+body:has([aria-modal="true"]) [data-cookie-notice="first-visit"] {
+  display: none;
+}

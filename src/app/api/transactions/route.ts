@@ -552,7 +552,7 @@ export async function DELETE(request: Request) {
         }
         if ((unfundProvisions || tx.is_provision_transfer) && !skipGauge) {
           const provs =
-            fundIdsFilter.length > 0
+            rawFundIds !== null
               ? await client.query(
                   "SELECT id, amount, frequency, provisioned_so_far FROM recurring_items WHERE user_id = $1 AND kind = 'smoothed_provision' AND active = TRUE AND id = ANY($2::uuid[])",
                   [uid, fundIdsFilter]
@@ -606,7 +606,7 @@ export async function DELETE(request: Request) {
           }
         }
         if ((unfundProvisions || tx.is_provision_transfer) && !skipGauge) {
-          const filterSet = fundIdsFilter.length > 0 ? new Set(fundIdsFilter) : null;
+          const filterSet = rawFundIds !== null ? new Set(fundIdsFilter) : null;
           for (const item of store.recurringItems) {
             if (
               item.kind === "smoothed_provision" &&

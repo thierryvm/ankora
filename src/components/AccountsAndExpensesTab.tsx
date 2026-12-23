@@ -51,6 +51,7 @@ import {
   type ParsedStatementItem,
   type ParsedStatementResult,
 } from "@/lib/bank-statement-parser";
+import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type {
   Account,
   AccountRole,
@@ -84,7 +85,7 @@ interface AccountsAndExpensesTabProps {
     card_tier: CardTier;
     iban: string;
     card_last4: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onUpdateAccount: (payload: {
     id: string;
     name?: string;
@@ -96,7 +97,7 @@ interface AccountsAndExpensesTabProps {
     card_tier?: CardTier;
     iban?: string;
     card_last4?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteAccount: (id: string) => Promise<void>;
   onUpdateTransaction: (payload: {
     id: string;
@@ -109,7 +110,7 @@ interface AccountsAndExpensesTabProps {
     tax_category: string | null;
     occurred_on: string;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onBulkImportCsv: (
     accountId: string | null,
@@ -134,7 +135,7 @@ interface AccountsAndExpensesTabProps {
     icon: string;
     color: string;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onContributeGoal: (id: string, delta: number) => Promise<void>;
   onDeleteGoal: (id: string) => Promise<void>;
 }
@@ -386,11 +387,12 @@ export function AccountsAndExpensesTab({
   const handleSaveTx = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTx) return;
-    const amount = Number(txAmountStr.replace(",", "."));
-    if (!txTitle.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    const amount = parseAmount(txAmountStr);
+    if (!txTitle.trim()) return;
+    if (!(amount > 0)) return reportInvalidAmount(e.currentTarget as HTMLFormElement, txAmountStr);
     setSavingTx(true);
     try {
-      await onUpdateTransaction({
+      const saved = await onUpdateTransaction({
         id: editingTx.id,
         title: txTitle.trim(),
         amount,
@@ -402,7 +404,7 @@ export function AccountsAndExpensesTab({
         occurred_on: txDate || getLocalIsoDate(),
         notes: txNotes.trim(),
       });
-      setEditingTx(null);
+      if (saved) setEditingTx(null);
     } finally {
       setSavingTx(false);
     }
@@ -436,14 +438,15 @@ export function AccountsAndExpensesTab({
 
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
-    const target = Number(goalTargetStr.replace(",", "."));
-    const current = Number(goalCurrentStr.replace(",", "."));
-    if (!goalTitle.trim() || !Number.isFinite(target) || target <= 0 || !Number.isFinite(current)) {
-      return;
-    }
+    const target = parseAmount(goalTargetStr);
+    const current = goalCurrentStr.trim() ? parseAmount(goalCurrentStr) : 0;
+    if (!goalTitle.trim()) return;
+    const form = e.currentTarget as HTMLFormElement;
+    if (!(target > 0)) return reportInvalidAmount(form, goalTargetStr);
+    if (!Number.isFinite(current)) return reportInvalidAmount(form, goalCurrentStr);
     setSavingGoal(true);
     try {
-      await onSaveGoal({
+      const saved = await onSaveGoal({
         id: editingGoal?.id,
         title: goalTitle.trim(),
         target_amount: target,
@@ -453,7 +456,7 @@ export function AccountsAndExpensesTab({
         color: goalColor,
         notes: goalNotes.trim(),
       });
-      setGoalSheetOpen(false);
+      if (saved) setGoalSheetOpen(false);
     } finally {
       setSavingGoal(false);
     }
@@ -462,8 +465,11 @@ export function AccountsAndExpensesTab({
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setAccFormError(null);
-    const balance = Number(accBalanceStr.replace(",", "."));
-    if (!accName.trim() || !Number.isFinite(balance)) return;
+    const balance = parseAmount(accBalanceStr);
+    if (!accName.trim()) return;
+    if (!Number.isFinite(balance)) {
+      return reportInvalidAmount(e.currentTarget as HTMLFormElement, accBalanceStr);
+    }
 
     const ibanCheck = validateIbanInput(accIban);
     if (!ibanCheck.valid) {
@@ -480,8 +486,9 @@ export function AccountsAndExpensesTab({
     const cleanLast4 = accLast4.replace(/\D/g, "").slice(-4);
     setSavingAcc(true);
     try {
+      let saved = false;
       if (editingAccount) {
-        await onUpdateAccount({
+        saved = await onUpdateAccount({
           id: editingAccount.id,
           name: accName.trim(),
           role: accRole,
@@ -494,7 +501,7 @@ export function AccountsAndExpensesTab({
           card_last4: cleanLast4,
         });
       } else {
-        await onCreateAccount({
+        saved = await onCreateAccount({
           name: accName.trim(),
           role: accRole,
           institution: accInstitution.trim(),
@@ -506,7 +513,7 @@ export function AccountsAndExpensesTab({
           card_last4: cleanLast4,
         });
       }
-      setAccountSheetOpen(false);
+      if (saved) setAccountSheetOpen(false);
     } finally {
       setSavingAcc(false);
     }
@@ -978,7 +985,10 @@ export function AccountsAndExpensesTab({
           </div>
           <button
             type="button"
-            onClick={() => setSubView("history")}
+            onClick={() => {
+                  setSubView("history");
+                  onSubViewChange?.("history");
+                }}
             className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand-strong)]"
           >
             Dépenses par mois <ArrowRight className="h-3.5 w-3.5" />
@@ -1311,7 +1321,7 @@ export function AccountsAndExpensesTab({
               name={accName || "Nouveau compte"}
               role={accRole}
               institution={accInstitution}
-              balance={Number(accBalanceStr.replace(",", ".")) || 0}
+              balance={parseAmount(accBalanceStr) || 0}
               color={accColor}
               cardNetwork={accCardNetwork}
               cardTier={accCardTier}
@@ -1585,7 +1595,7 @@ export function AccountsAndExpensesTab({
                 <Upload className="h-6 w-6 text-[var(--brand-strong)]" />
                 <span className="mt-2 text-[14px] font-medium">Sélectionner un relevé .PDF ou .CSV</span>
                 <span className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  Extrait PDF bancaire (Belfius, BNP, Revolut, BoursoBank…) ou CSV · max 8 Mo
+                  Extrait PDF bancaire (Belfius, BNP, Revolut, BoursoBank…) ou CSV · PDF max 8 Mo, CSV max 5 Mo
                 </span>
               </>
             )}

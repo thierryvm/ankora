@@ -32,6 +32,7 @@ import {
 import Link from "next/link";
 import { AnkoraLogoMark } from "./AnkoraLogo";
 import { UserAvatar } from "./UserAvatar";
+import { provisionsUndoQuery, repatriationUndoQuery } from "@/lib/transfer-undo";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
 import {
   BillsAndSmoothingTab,
@@ -107,6 +108,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   const [recentTxToast, setRecentTxToast] = useState<{
     id: string;
     label: string;
+    /** What the server needs to put the provision gauges back as they were. */
+    undoQuery?: string;
   } | null>(null);
 
   // Défilement fluide + mise en évidence temporaire vers la section cible (ex. depuis une notification)
@@ -661,7 +664,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
             <button
               type="button"
-              onClick={() => setQuickOpen(true)}
+              onClick={openQuickExpense}
               className="apple-btn-primary mt-7 flex w-full items-center justify-center gap-2 rounded-[16px] py-3 text-[14px] font-semibold"
             >
               <Plus className="h-4 w-4 stroke-[2.5]" /> Nouvelle opération
@@ -670,7 +673,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
           <button
             type="button"
-            onClick={() => setProfileOpen(true)}
+            onClick={() => {
+              setProfileInitialTab("profile");
+              setProfileOpen(true);
+            }}
             className="apple-card flex items-center gap-3 p-3 text-left transition hover:border-[var(--border-strong)]"
           >
             <UserAvatar
@@ -868,10 +874,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   if (!meta.transactionId) return false;
                   const qsParts: string[] = ["undo=1"];
                   if (meta.fundAllProvisions) qsParts.push("unfund=1");
-                  if (meta.repatriateProvisionId && meta.repatriatedDeducted) {
-                    qsParts.push(`repat_id=${encodeURIComponent(meta.repatriateProvisionId)}`);
-                    qsParts.push(`repat_restore=${encodeURIComponent(String(meta.repatriatedDeducted))}`);
-                  }
+                  const repatriation = repatriationUndoQuery(meta);
+                  if (repatriation) qsParts.push(repatriation);
                   const res = await mutate(
                     `/api/transactions?id=${encodeURIComponent(meta.transactionId)}&${qsParts.join("&")}`,
                     "DELETE"
@@ -958,6 +962,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                         label: payload.skipBalanceUpdate
                           ? `${payload.title} · soldes inchangés`
                           : `${payload.title} (${formatEur(payload.amount)})`,
+                        undoQuery: provisionsUndoQuery(
+                          payload.fundProvisionIds,
+                          (meta.repatriatedSnapshots ?? []).map((entry) => ({
+                            id: entry.id,
+                            amount: entry.previousProvisioned,
+                          }))
+                        ),
                       });
                     }
                     return meta ?? null;
@@ -965,28 +976,18 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   return null;
                 }}
                 onUndoMonthlyProvisions={async (payload) => {
-                  const qsParts: string[] = ["undo=1", "unfund=1"];
-                  if (payload.fundIds && payload.fundIds.length > 0) {
-                    qsParts.push(`fund_ids=${encodeURIComponent(payload.fundIds.join(","))}`);
-                  }
-                  if (payload.repatRestores && payload.repatRestores.length > 0) {
-                    qsParts.push(
-                      `repat_restores=${encodeURIComponent(
-                        payload.repatRestores.map((r) => `${r.id}:${r.amount}`).join(",")
-                      )}`
-                    );
-                  }
+                  const query = provisionsUndoQuery(payload.fundIds, payload.repatRestores);
                   const res = await mutate(
-                    `/api/transactions?id=${encodeURIComponent(payload.transactionId)}&${qsParts.join("&")}`,
+                    `/api/transactions?id=${encodeURIComponent(payload.transactionId)}&${query}`,
                     "DELETE"
                   );
                   return res.ok;
                 }}
                 onUpdateRecurring={async (payload) => {
-                  await mutate("/api/recurring", "PATCH", {
+                  return (await mutate("/api/recurring", "PATCH", {
                     action: "update",
                     ...payload,
-                  });
+                  })).ok;
                 }}
                 onCreateRecurring={async (payload: {
                   title: string;
@@ -1002,7 +1003,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   tax_category: string | null;
                   notes: string;
                 }) => {
-                  await mutate("/api/recurring", "POST", payload);
+                  return (await mutate("/api/recurring", "POST", payload)).ok;
                 }}
                 onDeleteRecurring={async (id) => {
                   await mutate(`/api/recurring?id=${encodeURIComponent(id)}`, "DELETE");
@@ -1018,16 +1019,16 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 onOpenQuickExpense={openQuickExpense}
                 onOpenQuickExpenseWithPreset={openQuickExpenseWithPreset}
                 onCreateAccount={async (payload) => {
-                  await mutate("/api/accounts", "POST", payload);
+                  return (await mutate("/api/accounts", "POST", payload)).ok;
                 }}
                 onUpdateAccount={async (payload) => {
-                  await mutate("/api/accounts", "PATCH", payload);
+                  return (await mutate("/api/accounts", "PATCH", payload)).ok;
                 }}
                 onDeleteAccount={async (id) => {
                   await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
                 }}
                 onUpdateTransaction={async (payload) => {
-                  await mutate("/api/transactions", "PATCH", payload);
+                  return (await mutate("/api/transactions", "PATCH", payload)).ok;
                 }}
                 onDeleteTransaction={async (id) => {
                   await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
@@ -1044,10 +1045,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                 }}
                 onSaveGoal={async (payload) => {
                   if (payload.id) {
-                    await mutate("/api/goals", "PATCH", { action: "update", ...payload });
-                  } else {
-                    await mutate("/api/goals", "POST", payload);
+                    return (await mutate("/api/goals", "PATCH", { action: "update", ...payload })).ok;
                   }
+                  return (await mutate("/api/goals", "POST", payload)).ok;
                 }}
                 onContributeGoal={async (id, delta) => {
                   await mutate("/api/goals", "PATCH", {
@@ -1065,7 +1065,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "commitments" && (
               <CommitmentsAndTaxesTab
                 data={data}
-                onOpenQuickExpense={openQuickExpense}
+                onOpenQuickExpense={() =>
+                  openQuickExpenseWithPreset({ kind: "expense", taxDocument: true })
+                }
                 onPayInstallment={async (id, amount) => {
                   const res = await mutate("/api/commitments", "PATCH", {
                     id,
@@ -1083,16 +1085,16 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   });
                 }}
                 onUpdateCommitment={async (payload) => {
-                  await mutate("/api/commitments", "PATCH", {
+                  return (await mutate("/api/commitments", "PATCH", {
                     action: "update",
                     ...payload,
-                  });
+                  })).ok;
                 }}
                 onRenegotiate={async (payload) => {
-                  await mutate("/api/commitments", "PATCH", {
+                  return (await mutate("/api/commitments", "PATCH", {
                     action: "renegotiate",
                     ...payload,
-                  });
+                  })).ok;
                 }}
                 onCreateCommitment={async (payload: {
                   title: string;
@@ -1114,7 +1116,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     is_balloon_balance: boolean;
                   }[];
                 }) => {
-                  await mutate("/api/commitments", "POST", payload);
+                  return (await mutate("/api/commitments", "POST", payload)).ok;
                 }}
                 onDeleteCommitment={async (id) => {
                   await mutate(`/api/commitments?id=${encodeURIComponent(id)}`, "DELETE");
@@ -1190,9 +1192,12 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <button
                 type="button"
                 onClick={async () => {
-                  const id = recentTxToast.id;
+                  const { id, undoQuery } = recentTxToast;
                   setRecentTxToast(null);
-                  await mutate(`/api/transactions?id=${encodeURIComponent(id)}`, "DELETE");
+                  await mutate(
+                    `/api/transactions?id=${encodeURIComponent(id)}${undoQuery ? `&${undoQuery}` : ""}`,
+                    "DELETE"
+                  );
                 }}
                 className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1.5 text-[12px] font-semibold text-emerald-400 transition active:scale-95"
               >
@@ -1208,7 +1213,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         items={navItems}
         activeTab={activeNavId}
         onSelectTab={handleSelectNav}
-        onQuickAdd={() => setQuickOpen(true)}
+        onQuickAdd={openQuickExpense}
       />
 
       {/* BottomSheet encodage rapide intelligent */}
@@ -1279,9 +1284,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               setRecentTxToast({
                 id: meta.transactionId,
                 label: `${payload.title} (${formatEur(payload.amount)})`,
+                undoQuery: repatriationUndoQuery(meta),
               });
             }
           }
+          return res.ok;
         }}
         onNavigateTab={(tab, options) => handleSmartNavigate(tab, options)}
         onOpenFeedback={() => {
@@ -1296,7 +1303,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         accounts={data.accounts}
         onClose={closeOnboarding}
         onCreateRecurring={async (payload) => {
-          await mutate("/api/recurring", "POST", payload);
+          return (await mutate("/api/recurring", "POST", payload)).ok;
         }}
       />
 
@@ -1337,7 +1344,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           savings_target_percent?: number;
           living_floor_amount?: number;
         }) => {
-          await mutate("/api/settings", "PATCH", patch);
+          return (await mutate("/api/settings", "PATCH", patch)).ok;
         }}
         onUpdateProfile={async (patch) => {
           const result = await mutate("/api/auth", "POST", { action: "update_profile", ...patch });
@@ -1394,19 +1401,19 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
         onBootstrapUpdated={(next) => setData(next)}
         onCreateAccount={async (payload) => {
-          await mutate("/api/accounts", "POST", payload);
+          return (await mutate("/api/accounts", "POST", payload)).ok;
         }}
         onUpdateAccount={async (payload) => {
-          await mutate("/api/accounts", "PATCH", payload);
+          return (await mutate("/api/accounts", "PATCH", payload)).ok;
         }}
         onDeleteAccount={async (id) => {
           await mutate(`/api/accounts?id=${encodeURIComponent(id)}`, "DELETE");
         }}
         onCreateFeedback={async (payload) => {
-          await mutate("/api/feedback", "POST", payload);
+          return (await mutate("/api/feedback", "POST", payload)).ok;
         }}
         onUpdateFeedback={async (payload) => {
-          await mutate("/api/feedback", "PATCH", payload);
+          return (await mutate("/api/feedback", "PATCH", payload)).ok;
         }}
         onDeleteFeedback={async (id) => {
           await mutate(`/api/feedback?id=${encodeURIComponent(id)}`, "DELETE");

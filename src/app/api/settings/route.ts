@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getMemoryStore, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
+import {
+  getMemoryStore,
+  getPool,
+  loadBootstrapData,
+  requireApiUser,
+  safeApiErrorMessage,
+} from "@/lib/db";
 
 const SettingsPatchSchema = z.object({
   theme: z.enum(["dark", "light"]).optional(),
@@ -67,7 +73,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Erreur de mise à jour des paramètres" },
+      { error: safeApiErrorMessage(err, "Erreur de mise à jour des paramètres") },
       { status: 400 }
     );
   }

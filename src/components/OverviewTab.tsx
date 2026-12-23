@@ -44,6 +44,7 @@ import {
   isWithinUndoWindow,
 } from "@/lib/transfer-undo";
 import { useNow } from "@/lib/use-now";
+import { parseAmount } from "@/lib/parse-amount";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 
 export interface TransferResultMeta {
@@ -379,7 +380,7 @@ export function OverviewTab({
 
   const effectiveSavingsAmount = useMemo(() => {
     if (!customSavingsStr.trim()) return summary.recommendedTransferToSavings;
-    const parsed = Number(customSavingsStr.replace(",", "."));
+    const parsed = parseAmount(customSavingsStr);
     return Number.isFinite(parsed) && parsed > 0
       ? round2(parsed)
       : summary.recommendedTransferToSavings;
