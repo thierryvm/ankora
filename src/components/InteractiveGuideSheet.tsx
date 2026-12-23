@@ -122,7 +122,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     summary:
       "La cloche en haut à droite t'alerte avant chaque rapatriement ou facture importante. En cas de bug ou d'idée d'amélioration, écris directement depuis Profil → Retours.",
     highlights: [
-      "Cloche intelligente : rappels de rapatriement en 1 clic, factures imminentes et support Push iPhone (HTTPS).",
+      "Cloche intelligente : rappels de rapatriement en 1 clic, factures imminentes et bilan du dimanche.",
       "Confidentialité & Cookies : zéro traceur publicitaire, chiffrement AES-256-GCM des IBAN et export RGPD JSON.",
       "Profil → Retours : signale un bug, une incohérence d'interface ou propose une idée en toute confidentialité.",
     ],
@@ -339,9 +339,9 @@ const GUIDE_ARTICLES: GuideArticle[] = [
   {
     id: "notifications-feedback",
     category: "security",
-    question: "Comment activer les notifications iPhone et signaler un bug ou une idée ?",
+    question: "Où voir mes rappels et comment signaler un bug ou une idée ?",
     answer:
-      "Touche la cloche en haut à droite pour voir tes rappels de rapatriements et activer les alertes push (actives sur écran verrouillé iPhone iOS 16.4+ dès que l'app est en HTTPS et ajoutée sur l'écran d'accueil). Pour signaler un bug, une incohérence d'interface ou proposer une amélioration, ouvre Profil → Retours.",
+      "Touche la cloche en haut à droite pour voir tes rappels de rapatriements et d'échéances : ils se mettent à jour quand tu ouvres Ankora. L'envoi automatique sur écran verrouillé n'est pas encore disponible. Pour signaler un bug, une incohérence d'interface ou proposer une amélioration, ouvre Profil → Retours.",
     steps: [
       "Cloche en haut à droite : rappels de rapatriement en 1 clic et alertes de réponses.",
       "Profil → onglet Retours : choisis Bug, Idée, Cohérence ou Question puis envoie.",

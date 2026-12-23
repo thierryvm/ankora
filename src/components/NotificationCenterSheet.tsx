@@ -15,11 +15,13 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { computeLivePosition } from "@/lib/live-position";
 import {
   computeMonthlySummary,
   computeUpcomingAlerts,
   formatEur,
   formatShortDate,
+  getLocalIsoDate,
   getLocalYearMonth,
   isDailyLivingExpense,
   round2,
@@ -50,7 +52,34 @@ export interface SmartNotificationItem {
   openFeedbackTab?: boolean;
 }
 
-export function buildSmartNotifications(data: BootstrapPayload): SmartNotificationItem[] {
+/** The Sunday summary promised by the switch in this window. */
+function buildSundayRecap(data: BootstrapPayload, today: Date): SmartNotificationItem {
+  const from = new Date(today);
+  from.setDate(today.getDate() - 6);
+  const fromIso = getLocalIsoDate(from);
+  const todayIso = getLocalIsoDate(today);
+  const spent = data.transactions
+    .filter((t) => t.occurred_on >= fromIso && t.occurred_on <= todayIso)
+    .filter((t) => isDailyLivingExpense(t, data.recurringItems, data.commitments))
+    .reduce((sum, t) => sum + t.amount, 0);
+  const { totalRealAvailable } = computeLivePosition(data, getLocalYearMonth(today));
+  return {
+    id: `notif-sunday-${todayIso}`,
+    priority: "info",
+    kind: "savings",
+    title: "Ton bilan du dimanche",
+    message: `Tu as dépensé ${formatEur(spent)} au quotidien ces 7 derniers jours. Il te reste ${formatEur(totalRealAvailable)} une fois les factures du mois payées.`,
+    dueLabel: "Dimanche",
+    navigateTab: "overview",
+    actionLabel: "Voir l'accueil",
+  };
+}
+
+export function buildSmartNotifications(
+  data: BootstrapPayload,
+  sundayRecap = false,
+  today: Date = new Date()
+): SmartNotificationItem[] {
   const items: SmartNotificationItem[] = [];
   const summary = computeMonthlySummary(
     data.settings,
@@ -239,6 +268,8 @@ export function buildSmartNotifications(data: BootstrapPayload): SmartNotificati
     });
   }
 
+  if (sundayRecap && today.getDay() === 0) items.push(buildSundayRecap(data, today));
+
   return items;
 }
 
@@ -263,6 +294,8 @@ interface NotificationCenterSheetProps {
     options?: { scrollToId?: string; accountsSubView?: "accounts" | "history" }
   ) => void;
   onOpenFeedback?: () => void;
+  sundayRitualEnabled: boolean;
+  onSundayRitualChange: (enabled: boolean) => void;
 }
 
 export function NotificationCenterSheet({
@@ -276,34 +309,19 @@ export function NotificationCenterSheet({
   onRepatriate,
   onNavigateTab,
   onOpenFeedback,
+  sundayRitualEnabled,
+  onSundayRitualChange,
 }: NotificationCenterSheetProps) {
   const [pushState, setPushState] = useState<"unknown" | "unsupported" | "default" | "granted" | "denied">("unknown");
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [sundayRitualEnabled, setSundayRitualEnabled] = useState<boolean>(true);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const saved = window.localStorage.getItem("ankora_sunday_ritual_v1");
-      if (saved === "off") setSundayRitualEnabled(false);
-      else setSundayRitualEnabled(true);
-    } catch {
-      // Ignore
-    }
-  }, [open]);
 
   const toggleSundayRitual = () => {
     const next = !sundayRitualEnabled;
-    setSundayRitualEnabled(next);
-    try {
-      window.localStorage.setItem("ankora_sunday_ritual_v1", next ? "on" : "off");
-    } catch {
-      // Ignore
-    }
+    onSundayRitualChange(next);
     setPushFeedback(
       next
-        ? "Rituel du dimanche activé : tu recevras un bilan positif chaque dimanche."
+        ? "Rituel du dimanche activé : ton bilan t'attendra ici chaque dimanche."
         : "Rituel du dimanche désactivé."
     );
   };
@@ -335,7 +353,7 @@ export function NotificationCenterSheet({
     setPushFeedback(null);
     if (typeof window === "undefined" || !("Notification" in window)) {
       setPushFeedback(
-        "Sur iPhone, ajoute Ankora sur l'écran d'accueil en HTTPS pour activer les alertes écran verrouillé."
+        "Sur iPhone, ajoute Ankora sur l'écran d'accueil en HTTPS pour essayer les notifications."
       );
       return;
     }
@@ -345,10 +363,10 @@ export function NotificationCenterSheet({
       setPushState(perm);
       if (perm === "granted") {
         const firstAlert = activeNotifications[0];
-        const title = firstAlert ? `Ankora · ${firstAlert.title}` : "Ankora · Alertes activées";
+        const title = firstAlert ? `Ankora · ${firstAlert.title}` : "Ankora · Essai réussi";
         const body =
           firstAlert?.message ??
-          "Tu recevras tes rappels de rapatriement et d'échéances directement sur ton écran.";
+          "Les notifications fonctionnent sur cet appareil.";
         if (reg && "showNotification" in reg) {
           await reg.showNotification(title, {
             body,
@@ -358,7 +376,7 @@ export function NotificationCenterSheet({
         } else {
           new Notification(title, { body, icon: "/icon.svg" });
         }
-        setPushFeedback("Notifications activées ! Un exemple vient d'être envoyé.");
+        setPushFeedback("Un exemple vient d'être envoyé sur cet appareil.");
       } else if (perm === "denied") {
         setPushFeedback(
           "Autorisation refusée dans le navigateur. Tu peux la réactiver dans Réglages → Notifications."
@@ -366,7 +384,7 @@ export function NotificationCenterSheet({
       }
     } catch {
       setPushFeedback(
-        "Impossible d'activer les notifications sur ce contexte non sécurisé (HTTP local). Ce sera actif automatiquement en HTTPS sur Vercel."
+        "Impossible d'activer les notifications sur ce contexte non sécurisé (HTTP local). Ouvre Ankora en HTTPS."
       );
     }
   };
@@ -388,12 +406,11 @@ export function NotificationCenterSheet({
               </span>
               <div>
                 <p className="text-[13.5px] font-semibold">
-                  Alertes sur écran verrouillé (iPhone & PC)
+                  Tes rappels sont dans cette cloche
                 </p>
                 <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                  {pushState === "granted"
-                    ? "Activé sur cet appareil. Teste un rappel ou reçois tes alertes d'échéances."
-                    : "Recevez un rappel avant chaque grosse facture annuelle même lorsque l'iPhone est en veille."}
+                  Ils se mettent à jour quand tu ouvres Ankora. L&apos;envoi automatique sur écran
+                  verrouillé n&apos;est pas encore disponible, mais tu peux déjà essayer ton appareil.
                 </p>
               </div>
             </div>
@@ -401,7 +418,7 @@ export function NotificationCenterSheet({
 
           {!isHttpsOrLocal && (
             <p className="mt-2.5 rounded-[11px] border border-[var(--gold)]/25 bg-[var(--gold-soft)]/50 px-3 py-2 text-[11.5px] leading-snug text-[var(--text-primary)]">
-              Info iPhone : en réseau local HTTP, Safari bloque les notifications écran verrouillé par sécurité. Dès la mise en ligne en HTTPS (Vercel) + ajout sur l&apos;écran d&apos;accueil, elles fonctionneront automatiquement.
+              Info iPhone : en réseau local HTTP, Safari bloque les notifications écran verrouillé par sécurité. Ajoute Ankora à l&apos;écran d&apos;accueil depuis son adresse HTTPS pour les essayer.
             </p>
           )}
 
@@ -419,7 +436,7 @@ export function NotificationCenterSheet({
             <BellRing className="h-4 w-4" />
             {pushState === "granted"
               ? "Envoyer une notification de test"
-              : "Activer les notifications push"}
+              : "Essayer les notifications sur cet appareil"}
           </button>
 
           {/* Option Rituel positif du dimanche */}
@@ -429,7 +446,7 @@ export function NotificationCenterSheet({
                 Rituel du dimanche (bilan positif)
               </p>
               <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
-                Un rappel hebdomadaire bienveillant avec ton rythme et ton reste libre.
+                Chaque dimanche dans cette cloche : tes dépenses de la semaine et ton reste libre.
               </p>
             </div>
             <button

@@ -160,8 +160,8 @@ export default function ConfidentialitePage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Isolation multi-utilisateurs</strong>{" "}
-                : chaque table PostgreSQL isole strictement les lignes par identifiant utilisateur
-                (Row Level Security).
+                : le serveur filtre chaque requête par identifiant utilisateur, et l&apos;accès direct
+                aux tables de la base est fermé (Row Level Security).
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Défense applicative</strong> :

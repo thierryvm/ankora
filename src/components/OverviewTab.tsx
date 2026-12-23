@@ -32,11 +32,10 @@ import {
   formatShortDate,
   FREQUENCY_LABELS,
   getLocalYearMonth,
-  getMonthlyCommitmentCost,
   isDailyLivingExpense,
   round2,
-  toMonthlyAmount,
 } from "@/lib/budget";
+import { computeLivePosition } from "@/lib/live-position";
 import { getCategoryMeta } from "@/lib/smart-categories";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 
@@ -330,48 +329,7 @@ export function OverviewTab({
 
   // Calcul du VRAI disponible instantané à partir des soldes bancaires réels et des factures encore à passer ce mois-ci
   const currentYm = useMemo(() => getLocalYearMonth(), []);
-  const livePosition = useMemo(() => {
-    const mainBalance = mainAccount?.balance ?? 0;
-    const dailyBalance = round2(dailyAccounts.reduce((s, a) => s + a.balance, 0));
-    const cashBalance = round2(cashAccounts.reduce((s, a) => s + a.balance, 0));
-    const currentAccountsTotal = round2(mainBalance + dailyBalance + cashBalance);
-
-    const unpaidFixedBills = round2(
-      data.recurringItems
-        .filter(
-          (i) =>
-            i.active &&
-            i.kind === "fixed_bill" &&
-            !(i.paid_months ?? []).includes(currentYm)
-        )
-        .reduce((s, item) => s + toMonthlyAmount(item.amount, item.frequency), 0)
-    );
-
-    const unpaidCommitments = round2(
-      data.commitments
-        .filter(
-          (c) =>
-            c.status === "active" &&
-            c.remaining_balance > 0 &&
-            !(c.paid_months ?? []).includes(currentYm)
-        )
-        .reduce((s, c) => s + getMonthlyCommitmentCost(c), 0)
-    );
-
-    const remainingBillsThisMonth = round2(unpaidFixedBills + unpaidCommitments);
-    const mainFreeAfterBills = round2(mainBalance - remainingBillsThisMonth);
-    const totalRealAvailable = round2(mainFreeAfterBills + dailyBalance + cashBalance);
-
-    return {
-      mainBalance,
-      dailyBalance,
-      cashBalance,
-      currentAccountsTotal,
-      remainingBillsThisMonth,
-      mainFreeAfterBills,
-      totalRealAvailable,
-    };
-  }, [mainAccount, dailyAccounts, cashAccounts, data.recurringItems, data.commitments, currentYm]);
+  const livePosition = useMemo(() => computeLivePosition(data, currentYm), [data, currentYm]);
 
   const committedPct =
     summary.monthlyIncome > 0

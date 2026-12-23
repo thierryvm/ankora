@@ -1305,7 +1305,7 @@ export function LandingAndAuth({
            ============================================================ */}
         <section className="ankora-reveal relative overflow-hidden rounded-[32px] border border-teal-400/30 bg-[linear-gradient(145deg,rgba(20,184,166,0.2)_0%,rgba(12,16,24,0.96)_52%,rgba(10,132,255,0.16)_100%)] p-8 text-center shadow-2xl sm:p-14">
           <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1 text-[11.5px] font-semibold text-teal-200">
-            <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur · Rappels push
+            <Smartphone className="h-3.5 w-3.5" /> Installable sur iPhone, Android & ordinateur · Rappels d&apos;échéances
           </div>
           <h2 className="mx-auto mt-4 max-w-2xl text-[28px] font-extrabold leading-tight tracking-tight text-white sm:text-[42px]">
             Reprends le contrôle sur ce qui est{" "}
@@ -1313,7 +1313,7 @@ export function LandingAndAuth({
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-[14.5px] leading-relaxed text-slate-300">
             Ouvre ton espace privé en 30 secondes. Le cœur d&apos;Ankora est 100 % gratuit, sans pub
-            et sans revente de données — avec rappels sur écran verrouillé avant tes grosses
+            et sans revente de données — avec des rappels dans l&apos;application avant tes grosses
             échéances et mode hors-ligne intégré.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">

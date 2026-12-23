@@ -156,9 +156,20 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     setActiveTab(tab);
   };
 
+  const [sundayRecap, setSundayRecap] = useState(false);
+  const changeSundayRecap = (enabled: boolean) => {
+    setSundayRecap(enabled);
+    try {
+      window.localStorage.setItem("ankora_sunday_ritual_v1", enabled ? "on" : "off");
+    } catch {
+      // Ignore
+    }
+  };
+
   // Charger les notifications marquées comme lues et les virements annulables de la session
   useEffect(() => {
     try {
+      setSundayRecap(window.localStorage.getItem("ankora_sunday_ritual_v1") !== "off");
       const saved = window.localStorage.getItem("ankora_dismissed_notifs_v1");
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -279,7 +290,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     });
   };
 
-  const smartNotifications = useMemo(() => buildSmartNotifications(data), [data]);
+  const smartNotifications = useMemo(
+    () => buildSmartNotifications(data, sundayRecap),
+    [data, sundayRecap]
+  );
   const unreadNotifCount = useMemo(
     () => smartNotifications.filter((n) => !dismissedNotifs.includes(n.id)).length,
     [smartNotifications, dismissedNotifs]
@@ -1252,6 +1266,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
 
       {/* BottomSheet Centre de notifications intelligent */}
       <NotificationCenterSheet
+        sundayRitualEnabled={sundayRecap}
+        onSundayRitualChange={changeSundayRecap}
         open={notifOpen}
         onClose={() => setNotifOpen(false)}
         data={data}
