@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
 interface BottomSheetProps {
@@ -11,19 +11,55 @@ interface BottomSheetProps {
   children: React.ReactNode;
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
+
+/** Tab goes around the open window instead of reaching the page behind it. */
+function keepFocusInside(event: KeyboardEvent, panel: HTMLElement) {
+  const targets = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (element) => element.offsetParent !== null
+  );
+  const first = targets[0];
+  const last = targets[targets.length - 1];
+  if (!first || !last) return;
+  const current = document.activeElement;
+  if (!panel.contains(current)) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && (current === first || current === panel)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && current === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 export function BottomSheet({ open, onClose, title, subtitle, children }: BottomSheetProps) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(opener)) panel.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
+      else if (e.key === "Tab" && panel) keepFocusInside(e, panel);
     };
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -33,7 +69,12 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
       onClick={onClose}
     >
       <div
-        className="animate-sheet apple-sheet relative flex h-[84dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-24px)] w-full max-w-lg flex-col rounded-t-[30px] sm:h-[78dvh] sm:max-h-[760px] sm:rounded-[30px]"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="animate-sheet apple-sheet relative outline-none flex h-[84dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-24px)] w-full max-w-lg flex-col rounded-t-[30px] sm:h-[78dvh] sm:max-h-[760px] sm:rounded-[30px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 justify-center pt-2.5 sm:hidden">
@@ -42,7 +83,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
 
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 pb-3.5 pt-4">
           <div>
-            <h2 className="text-[19px] font-semibold tracking-tight text-[var(--text-primary)]">
+            <h2 id={titleId} className="text-[19px] font-semibold tracking-tight text-[var(--text-primary)]">
               {title}
             </h2>
             {subtitle && (
@@ -53,7 +94,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-secondary)] transition active:scale-95"
+            className="tap-area flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-control)] text-[var(--text-secondary)] transition active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>

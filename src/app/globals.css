@@ -655,3 +655,26 @@ input[type="number"] {
 [data-theme="light"] *::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.18);
 }
+
+/* Small buttons keep their size on screen but accept a finger around them. */
+.tap-area {
+  position: relative;
+}
+
+.tap-area::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+/* Below 16px, iPhone zooms the page when a field gets the focus. */
+@media (pointer: coarse) {
+  .apple-input {
+    font-size: 16px;
+  }
+}
+
+:where(button, a, [role="button"]):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

@@ -278,7 +278,6 @@ interface BankCardVisualProps {
   cardTier: CardTier;
   iban?: string;
   cardLast4?: string;
-  fallbackIndex?: number;
   savingsPocket?: {
     provPct: number;
     provisioned: number;
@@ -300,7 +299,6 @@ export function BankCardVisual({
   cardTier,
   iban = "",
   cardLast4 = "",
-  fallbackIndex = 0,
   savingsPocket,
   onEdit,
   onQuickCashWithdraw,
@@ -321,10 +319,9 @@ export function BankCardVisual({
   const cleanIban = iban.replace(/\s+/g, "").toUpperCase();
   const hasIban = cleanIban.length >= 6;
   const cleanLast4 = cardLast4.replace(/\D/g, "").slice(-4);
-  const fallbackDigits = String(4102 + fallbackIndex * 1739).slice(-4);
   const displayMasked = hasIban
     ? maskIban(cleanIban)
-    : `••••  ••••  ••••  ${cleanLast4 || fallbackDigits}`;
+    : `••••  ••••  ••••  ${cleanLast4 || "••••"}`;
 
   const toggleReveal = () => {
     if (!hasIban) return;
@@ -414,7 +411,7 @@ export function BankCardVisual({
               type="button"
               onClick={onEdit}
               aria-label="Modifier ce compte"
-              className="rounded-full border border-white/20 bg-black/15 p-1.5 text-white/90 backdrop-blur-[4px] transition hover:bg-black/30 active:scale-95"
+              className="tap-area rounded-full border border-white/20 bg-black/15 p-1.5 text-white/90 backdrop-blur-[4px] transition hover:bg-black/30 active:scale-95"
             >
               <Pencil className="h-3 w-3" />
             </button>

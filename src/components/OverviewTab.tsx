@@ -950,7 +950,7 @@ export function OverviewTab({
                 onClick={() =>
                   onOpenMonthlyHistory ? onOpenMonthlyHistory() : onNavigate("accounts")
                 }
-                className="shrink-0 text-[12.5px] font-semibold text-[var(--brand-strong)] hover:underline"
+                className="tap-area shrink-0 text-[12.5px] font-semibold text-[var(--brand-strong)] hover:underline"
               >
                 Tout voir →
               </button>
@@ -1146,7 +1146,7 @@ export function OverviewTab({
                         <button
                           type="button"
                           onClick={() => setEditingSavingsAmount((v) => !v)}
-                          className="text-[11px] font-semibold text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                          className="tap-area text-[11px] font-semibold text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
                         >
                           {editingSavingsAmount ? "Fermer l'ajustement" : "Ajuster le montant"}
                         </button>
@@ -1156,7 +1156,7 @@ export function OverviewTab({
                       <button
                         type="button"
                         onClick={() => setEditingSavingsAmount((v) => !v)}
-                        className="mt-1 text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                        className="tap-area mt-1 text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
                       >
                         {editingSavingsAmount ? "Fermer l'ajustement" : "Ajuster le montant ce mois-ci"}
                       </button>

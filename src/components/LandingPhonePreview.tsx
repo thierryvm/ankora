@@ -94,7 +94,7 @@ export function LandingPhonePreview() {
               <div>
                 <p className="text-[12.5px] font-bold leading-none text-white">Bonjour Camille</p>
                 <p className="mt-0.5 text-[9.5px] text-slate-400">
-                  Synchronisé · Espace chiffré
+                  Synchronisé
                 </p>
               </div>
             </div>
