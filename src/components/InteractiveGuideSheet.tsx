@@ -255,7 +255,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
       "Les enveloppes mensuelles dans Accueil → Analyse & Santé sont 100 % automatiques. Dès que tu ajoutes une dépense avec le bouton +, Ankora reconnaît le magasin (Colruyt, Delhaize, TotalEnergies, Friterie…) et déduit instantanément le montant de l'enveloppe correspondante.",
     steps: [
       "Ouvre Accueil → Analyse & Santé → section « Enveloppes mensuelles variables ».",
-      "Ajuste les plafonds ou ajoute une catégorie avec « + Enveloppe ».",
+      "Ajuste les plafonds ou ajoute une catégorie avec « + Enveloppe » : les tiennes (ex. Snacks) sont proposées dès qu'une dépense les utilise.",
       "Ajoute tes achats quotidiens avec + : la barre de progression et le reste disponible se mettent à jour tout seuls, puis repartent à zéro le 1er du mois suivant.",
     ],
     keywords: "enveloppes mensuelles variables courses carburant restos sorties automatique plafond",

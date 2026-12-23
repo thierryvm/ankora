@@ -2,6 +2,7 @@ import type {
   Account,
   AnnualMonthProjection,
   AppSettings,
+  BootstrapPayload,
   Commitment,
   CommitmentPhase,
   Frequency,
@@ -11,13 +12,21 @@ import type {
   Transaction,
   UpcomingAlert,
 } from "./types";
+import { isCashWithdrawal } from "./cash-withdrawals";
 
 export type TransactionOrigin =
   | "daily_expense"
   | "fixed_bill"
   | "commitment"
+  | "cash_withdrawal"
   | "income"
   | "transfer";
+
+/** What is needed to tell a daily purchase from a bill, a debt or a cash withdrawal. */
+export type OriginContext = Pick<
+  BootstrapPayload,
+  "accounts" | "recurringItems" | "commitments"
+>;
 
 /**
  * Classe chaque transaction selon son origine réelle afin de ne jamais mélanger
@@ -26,11 +35,14 @@ export type TransactionOrigin =
  */
 export function classifyTransactionOrigin(
   tx: Transaction,
-  recurringItems: RecurringItem[] = [],
-  commitments: Commitment[] = []
+  { accounts, recurringItems, commitments }: OriginContext
 ): TransactionOrigin {
   if (tx.kind === "income") return "income";
   if (tx.kind === "transfer") return "transfer";
+
+  // Un retrait n'est pas encore une dépense : seul l'achat noté depuis les espèces compte
+  const paidInCash = accounts.some((a) => a.role === "cash" && a.id === tx.account_id);
+  if (!paidInCash && isCashWithdrawal(tx)) return "cash_withdrawal";
 
   const titleLower = tx.title.trim().toLowerCase();
   const notesLower = (tx.notes || "").trim().toLowerCase();
@@ -75,10 +87,9 @@ export function classifyTransactionOrigin(
 
 export function isDailyLivingExpense(
   tx: Transaction,
-  recurringItems: RecurringItem[] = [],
-  commitments: Commitment[] = []
+  context: OriginContext
 ): boolean {
-  return classifyTransactionOrigin(tx, recurringItems, commitments) === "daily_expense";
+  return classifyTransactionOrigin(tx, context) === "daily_expense";
 }
 
 export interface TaxCategoryMeta {

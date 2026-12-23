@@ -327,9 +327,9 @@ export function AccountsAndExpensesTab({
   const recentDailyExpenses = useMemo(
     () =>
       data.transactions
-        .filter((tx) => isDailyLivingExpense(tx, data.recurringItems, data.commitments))
+        .filter((tx) => isDailyLivingExpense(tx, data))
         .slice(0, 3),
-    [data.transactions, data.recurringItems, data.commitments]
+    [data]
   );
 
   const goals = useMemo(() => data.savingsGoals ?? [], [data.savingsGoals]);
