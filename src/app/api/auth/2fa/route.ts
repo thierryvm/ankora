@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isThrottled } from "@/lib/auth-throttle";
 import { decryptSensitiveField, encryptSensitiveField } from "@/lib/crypto";
 import { ensureFeatureTables, getPool, loadBootstrapData, requireApiUser } from "@/lib/db";
 import {
@@ -11,28 +12,15 @@ import {
   generateTotpSecret,
   verifyTotpCode,
 } from "@/lib/totp";
+import { requireConfirmedIdentity } from "@/lib/identity";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
-// Protection anti-brute-force par utilisateur sur les actions sensibles 2FA
-const twoFaAttempts = new Map<string, number[]>();
 const TWO_FA_WINDOW_MS = 10 * 60 * 1000;
 const MAX_TWO_FA_ATTEMPTS = 12;
 
-function isTwoFaRateLimited(userId: string): boolean {
-  const now = Date.now();
-  const recent = (twoFaAttempts.get(userId) ?? []).filter((t) => now - t < TWO_FA_WINDOW_MS);
-  if (recent.length >= MAX_TWO_FA_ATTEMPTS) {
-    twoFaAttempts.set(userId, recent);
-    return true;
-  }
-  recent.push(now);
-  twoFaAttempts.set(userId, recent);
-  return false;
-}
-
 const ActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("setup") }),
+  z.object({ action: z.literal("setup"), current_password: z.string().max(200).optional() }),
   z.object({
     action: z.literal("confirm"),
     code: z.string().min(6, "Saisissez le code à 6 chiffres").max(16),
@@ -59,19 +47,28 @@ export async function POST(request: Request) {
       );
     }
 
-    if (isTwoFaRateLimited(auth.user.id)) {
+    await ensureFeatureTables();
+    if (await isThrottled(`2fa-settings:${auth.user.id}`, MAX_TWO_FA_ATTEMPTS, TWO_FA_WINDOW_MS)) {
       return NextResponse.json(
         { error: "Trop de tentatives. Patientez quelques minutes avant de réessayer." },
         { status: 429, headers: NO_STORE_HEADERS }
       );
     }
 
-    await ensureFeatureTables();
     const raw = await request.json();
     const body = ActionSchema.parse(raw);
     const pool = getPool();
 
+    if ((body.action === "setup" || body.action === "confirm") && auth.user.mfa_enabled) {
+      return NextResponse.json(
+        { error: "La 2FA est déjà active. Désactive-la d'abord avec un code valide." },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
+
     if (body.action === "setup") {
+      const refused = await requireConfirmedIdentity(auth.user.id, body.current_password);
+      if (refused) return refused;
       const secret = generateTotpSecret();
       const encryptedPending = encryptSensitiveField(secret);
       const otpauthUri = buildOtpauthUri(auth.user.email, secret, "Ankora");
