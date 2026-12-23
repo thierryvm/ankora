@@ -20,6 +20,11 @@ updates:
       # Follows the Node.js version used by CI and production.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # eslint-config-next and its plugins do not accept these major versions yet.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
       # Must match the Playwright container in ci.yml.
       - dependency-name: "@playwright/test"
   - package-ecosystem: "github-actions"

@@ -34,7 +34,7 @@ export function StructuredData() {
       "Import de relevés bancaires CSV et PDF en quelques secondes et saisie rapide sans identifiants bancaires",
       "Projection budgétaire mois par mois sur 12 mois et diagnostic de santé 50/30/20",
       "Modules fiscaux belges optionnels en 1 clic : plans SPF Finances, Tax-on-web et auditeur PDF MyMinfin",
-      "Application installable PWA avec rappels push, mode hors-ligne, Passkey, 2FA et chiffrement AES-256-GCM en UE",
+      "Application installable PWA avec rappels dans l'application, mode hors-ligne, Passkey, 2FA et chiffrement AES-256-GCM en UE",
     ],
   };
 
