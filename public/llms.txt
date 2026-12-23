@@ -9,9 +9,9 @@
 ## Cœur universel (tous pays francophones)
 - **Vrai disponible du jour** : déduit automatiquement du solde bancaire les factures fixes encore à passer ce mois-ci, les provisions lissées et l'épargne protégée.
 - **Lissage des factures annuelles** : divise par 12 les grosses échéances (assurance auto, eau, taxe voiture, poubelles, entretien) avec double poche d'épargne, alerte 30 jours avant et rapatriement guidé en un clic.
-- **Import CSV & PDF en mémoire vive** : saisie manuelle rapide via le bouton `+` ou import de relevés bancaires CSV et PDF (analysés en RAM, jamais stockés sur le serveur) sans jamais confier ses mots de passe bancaires.
+- **Import CSV & PDF en mémoire vive** : saisie manuelle rapide via le bouton `+` ou import de relevés bancaires CSV et PDF (analysés en RAM, jamais stockés sur le serveur) sans jamais confier ses mots de passe bancaires. L'import est testé avec les relevés Belfius ; pour une autre banque, relire les lignes proposées avant de les ajouter.
 - **Projection sur 12 mois & Santé 50/30/20** : calendrier annuel mois par mois, score de santé budgétaire expliqué point par point, règle 50/30/20 exacte à 100 %, épargne intelligente avec plancher reste à vivre protégé, enveloppes variables et projets d'épargne.
-- **Cartes bancaires personnalisables** : compatible avec toutes les banques belges, françaises et néobanques européennes (Belfius, Revolut, N26, Wise, BNP Paribas, ING, CBC/KBC, BoursoBank, Crédit Agricole, etc.).
+- **Cartes bancaires personnalisables** : aucun compte n'est relié, donc toutes les banques conviennent (Belfius, Revolut, N26, Wise, BNP Paribas, ING, CBC/KBC, BoursoBank, Crédit Agricole, etc.).
 - **PWA installable & mode hors-ligne** : installable sur iPhone, Android et ordinateur avec rappels dans l'application et file de synchronisation hors-ligne.
 
 ## Modules fiscaux belges optionnels (activables en 1 clic)

@@ -19,7 +19,10 @@ test("a visitor without JavaScript sees the whole landing page", async ({ browse
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.locator("#tarifs")).toHaveCSS("opacity", "1");
+  await expect(page.locator("#securite")).toBeVisible();
+  const question = page.locator("#faq details").nth(1);
+  await question.locator("summary").click();
+  await expect(question.locator("p")).toBeVisible();
   await context.close();
 });
 
@@ -54,7 +57,7 @@ test("the former public address leads to ankora.be", async ({ request }) => {
 
 test("the keyboard stays inside the sign-up window and returns to its button", async ({ page }) => {
   await page.goto("/");
-  const opener = page.getByRole("button", { name: "Créer mon espace gratuit" });
+  const opener = page.getByRole("button", { name: "Créer mon compte gratuit" }).first();
   await opener.click();
   const dialog = page.getByRole("dialog", { name: "Créer mon espace privé" });
   await expect(dialog).toBeVisible();
@@ -65,3 +68,27 @@ test("the keyboard stays inside the sign-up window and returns to its button", a
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
 });
+
+test("the simulator keeps the living floor and never shows a negative amount", async ({ page }) => {
+  await page.goto("/");
+  const simulator = page.locator("#simulateur");
+  await expect(simulator.getByText(/^875\s€$/)).toBeVisible();
+  await simulator.getByLabel("Tes factures du mois", { exact: true }).fill("1000");
+  await expect(simulator.getByText(/^1\s?235\s€$/)).toBeVisible();
+  await simulator.getByLabel("Tes rentrées du mois", { exact: true }).fill("");
+  await expect(simulator.getByText("soit environ 0")).toBeVisible();
+});
+
+for (const width of [320, 390, 768, 1280]) {
+  test(`the landing page fits a ${width} px wide screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const overflowing = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("#bienvenue *")].filter(
+          (node) => node.getBoundingClientRect().right > window.innerWidth + 1
+        ).length
+    );
+    expect(overflowing).toBe(0);
+  });
+}
