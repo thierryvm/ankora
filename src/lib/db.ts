@@ -494,6 +494,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     occurred_on: isoDateOnly(t.occurred_on) || todayBrusselsIso(),
     is_provision_transfer: Boolean(t.is_provision_transfer),
     notes: t.notes || "",
+    created_at: t.created_at instanceof Date ? t.created_at.toISOString() : undefined,
   }));
 
   const categoryBudgets: CategoryBudget[] = budgetsRes.rows.map((b) => ({

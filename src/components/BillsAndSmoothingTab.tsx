@@ -34,6 +34,8 @@ import {
   TAX_CATEGORIES,
   toMonthlyAmount,
 } from "@/lib/budget";
+import { isWithinUndoWindow } from "@/lib/transfer-undo";
+import { useNow } from "@/lib/use-now";
 import type { BootstrapPayload, Frequency, RecurringItem, RecurringKind } from "@/lib/types";
 
 export interface UndoPaidMeta {
@@ -84,7 +86,7 @@ interface BillsAndSmoothingTabProps {
     transactionId: string;
     fundIds?: string[];
     repatRestores?: Array<{ id: string; amount: number }>;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onCreateRecurring: (payload: {
     title: string;
     kind: RecurringKind;
@@ -157,6 +159,7 @@ export function BillsAndSmoothingTab({
   onDeleteRecurring,
 }: BillsAndSmoothingTabProps) {
   const now = new Date();
+  const currentTime = useNow();
   const [selectedYear, setSelectedYear] = useState(now.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -1145,7 +1148,8 @@ export function BillsAndSmoothingTab({
                     </p>
                   </div>
                 </div>
-                {onUndoMonthlyProvisions && (
+                {onUndoMonthlyProvisions &&
+                  isWithinUndoWindow(smoothingMonthPlan.validatedTx.created_at, currentTime) && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     {confirmUndoProvId === smoothingMonthPlan.validatedTx.id ? (
                       <>
@@ -1162,12 +1166,13 @@ export function BillsAndSmoothingTab({
                                 /soldes?\s+(et\s+jauges\s+)?inchang|d[ée]j[àa]\s+inclus/i.test(
                                   tx.notes
                                 );
-                              await onUndoMonthlyProvisions({
+                              const undone = await onUndoMonthlyProvisions({
                                 transactionId: tx.id,
                                 fundIds: snap?.fundIds,
                                 repatRestores: snap?.repatRestores,
                               });
                               setConfirmUndoProvId(null);
+                              if (!undone) return;
                               setProvActionNotice(
                                 wasNoBalance
                                   ? `Pointage de ${monthLabel} annulé · tes soldes restent inchangés.`

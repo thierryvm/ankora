@@ -322,7 +322,7 @@ export function LandingPhonePreview() {
 
                 <div className="rounded-[15px] border border-teal-400/20 bg-teal-500/10 px-3 py-2 text-[10.5px] text-teal-200">
                   En 1 clic, tu rapatries la provision vers ton compte principal — avec bouton{" "}
-                  <strong>Annuler</strong> permanent.
+                  <strong>Annuler</strong> pendant 24 heures.
                 </div>
               </div>
             )}
