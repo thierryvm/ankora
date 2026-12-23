@@ -37,6 +37,13 @@ import {
 } from "@/lib/budget";
 import { computeLivePosition } from "@/lib/live-position";
 import { getCategoryMeta } from "@/lib/smart-categories";
+import {
+  DAILY_TRANSFER_TITLE,
+  findDailyTransfer,
+  isTransferStillCurrent,
+  isWithinUndoWindow,
+} from "@/lib/transfer-undo";
+import { useNow } from "@/lib/use-now";
 import type { AnnualMonthProjection, BootstrapPayload } from "@/lib/types";
 
 export interface TransferResultMeta {
@@ -58,7 +65,8 @@ interface OverviewTabProps {
     repatriateProvisionId?: string | null;
     notes: string;
   }) => Promise<TransferResultMeta | null>;
-  onUndoTransfer: (meta: TransferResultMeta) => Promise<void>;
+  /** Resolves to false when the server refused. */
+  onUndoTransfer: (meta: TransferResultMeta) => Promise<boolean>;
   onOpenQuickExpense: () => void;
   onOpenSavingsSettings?: () => void;
   onOpenMonthlyHistory?: () => void;
@@ -247,19 +255,25 @@ export function OverviewTab({
   const [pinnedDonutIdx, setPinnedDonutIdx] = useState<number | null>(null);
   const activeDonutIdx = hoveredDonutIdx ?? pinnedDonutIdx;
 
-  // Ne garder actifs que les boutons Annuler dont la transaction existe toujours en base
-  // + détecter automatiquement un virement de provisions déjà validé ce mois (anti-doublon inter-onglets)
+  const now = useNow();
+
+  // Ne garder que les virements dont la transaction existe toujours en base
+  // + détecter automatiquement un virement déjà validé ce mois (anti-doublon inter-onglets)
   const activeTransferMetaByKey = useMemo(() => {
-    const txIds = new Set(data.transactions.map((t) => t.id));
+    const ym = getLocalYearMonth();
+    const txById = new Map(data.transactions.map((t) => [t.id, t]));
     const filtered: Record<string, TransferResultMeta> = {};
     for (const [k, meta] of Object.entries(transferMetaByKey)) {
-      if (meta?.transactionId && txIds.has(meta.transactionId)) {
-        filtered[k] = meta;
+      const tx = meta?.transactionId ? txById.get(meta.transactionId) : undefined;
+      if (tx && isTransferStillCurrent(k, tx, ym, now)) filtered[k] = meta;
+    }
+    if (!filtered.daily) {
+      const existingDailyTx = findDailyTransfer(data.transactions, ym);
+      if (existingDailyTx) {
+        filtered.daily = { transactionId: existingDailyTx.id, fundAllProvisions: false };
       }
     }
     if (!filtered.savings) {
-      const nowD = new Date();
-      const ym = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, "0")}`;
       const existingProvTx = data.transactions.find(
         (tx) =>
           tx.kind === "transfer" &&
@@ -276,7 +290,12 @@ export function OverviewTab({
       }
     }
     return filtered;
-  }, [transferMetaByKey, data.transactions]);
+  }, [transferMetaByKey, data.transactions, now]);
+
+  const canUndoTransfer = (key: string) => {
+    const id = activeTransferMetaByKey[key]?.transactionId;
+    return isWithinUndoWindow(data.transactions.find((tx) => tx.id === id)?.created_at, now);
+  };
 
   const summary = useMemo(
     () =>
@@ -395,7 +414,7 @@ export function OverviewTab({
       }
       if (key === "daily" && summary.recommendedTransferToDaily > 0) {
         meta = await onExecuteTransfer({
-          title: `Virement vie courante (${dailyAccount?.name ?? "Compte quotidien"})`,
+          title: `${DAILY_TRANSFER_TITLE} (${dailyAccount?.name ?? "Compte quotidien"})`,
           amount: summary.recommendedTransferToDaily,
           fromAccountId: mainAccount?.id ?? null,
           toAccountId: dailyAccount?.id ?? null,
@@ -417,7 +436,7 @@ export function OverviewTab({
     if (!meta) return;
     setBusyTransfer(key);
     try {
-      await onUndoTransfer(meta);
+      if (!(await onUndoTransfer(meta))) return;
       onTransferMetaChange((prev) => {
         const copy = { ...prev };
         delete copy[key];
@@ -770,14 +789,16 @@ export function OverviewTab({
                               <CheckCircle2 className="h-3.5 w-3.5" /> Rapatrié vers{" "}
                               {mainAccount?.name ?? "Principal"}
                             </span>
-                            <button
-                              type="button"
-                              disabled={busyTransfer === repatriateKey}
-                              onClick={() => undoTransferByKey(repatriateKey)}
-                              className="flex items-center gap-1 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-black transition active:scale-95"
-                            >
-                              <RotateCcw className="h-3 w-3" /> Annuler
-                            </button>
+                            {canUndoTransfer(repatriateKey) && (
+                              <button
+                                type="button"
+                                disabled={busyTransfer === repatriateKey}
+                                onClick={() => undoTransferByKey(repatriateKey)}
+                                className="flex items-center gap-1 rounded-full bg-[var(--gold)] px-2.5 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Annuler
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <button
@@ -1201,14 +1222,16 @@ export function OverviewTab({
                     <span className="flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4" /> Virement enregistré & provisions alimentées
                     </span>
-                    <button
-                      type="button"
-                      disabled={busyTransfer === "savings"}
-                      onClick={() => undoTransferByKey("savings")}
-                      className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
-                    >
-                      <RotateCcw className="h-3 w-3" /> Annuler
-                    </button>
+                    {canUndoTransfer("savings") && (
+                      <button
+                        type="button"
+                        disabled={busyTransfer === "savings"}
+                        onClick={() => undoTransferByKey("savings")}
+                        className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Annuler
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button
@@ -1268,14 +1291,16 @@ export function OverviewTab({
                       <CheckCircle2 className="h-4 w-4" /> Transféré vers{" "}
                       {dailyAccount?.name ?? "Compte quotidien"}
                     </span>
-                    <button
-                      type="button"
-                      disabled={busyTransfer === "daily"}
-                      onClick={() => undoTransferByKey("daily")}
-                      className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
-                    >
-                      <RotateCcw className="h-3 w-3" /> Annuler
-                    </button>
+                    {canUndoTransfer("daily") && (
+                      <button
+                        type="button"
+                        disabled={busyTransfer === "daily"}
+                        onClick={() => undoTransferByKey("daily")}
+                        className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--gold)] px-3 py-1 text-[11px] font-bold text-black transition active:scale-95"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Annuler
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button

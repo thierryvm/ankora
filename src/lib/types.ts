@@ -96,6 +96,8 @@ export interface Transaction {
   occurred_on: string;
   is_provision_transfer: boolean;
   notes: string;
+  /** When it was saved here. Missing while it waits for the network. */
+  created_at?: string;
 }
 
 export interface UserProfile {
