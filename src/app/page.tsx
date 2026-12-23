@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
-import { AnkoraApp } from "@/components/AnkoraApp";
-import { LandingAndAuth } from "@/components/LandingAndAuth";
+import { AnkoraApp, LandingAndAuth } from "@/components/HomeScreens";
 import { StructuredData } from "@/components/StructuredData";
 import { loadBootstrapData } from "@/lib/db";
 import { verify2faChallengeToken } from "@/lib/totp";

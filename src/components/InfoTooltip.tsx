@@ -42,7 +42,7 @@ export function InfoTooltip({ label, text }: InfoTooltipProps) {
         }}
         aria-label={`Explication : ${label}`}
         aria-expanded={open}
-        className="inline-flex h-4.5 w-4.5 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:text-[var(--brand-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
+        className="tap-area inline-flex h-4.5 w-4.5 items-center justify-center rounded-full text-[var(--text-muted)] transition hover:text-[var(--brand-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40"
       >
         <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
       </button>

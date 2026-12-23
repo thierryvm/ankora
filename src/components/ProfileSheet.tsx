@@ -663,7 +663,7 @@ export function ProfileSheet({
               <button
                 type="button"
                 onClick={() => avatarInputRef.current?.click()}
-                className="text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
+                className="tap-area text-[11px] font-semibold text-[var(--brand-strong)] hover:underline"
               >
                 {data.user?.avatar_url ? "Changer la photo" : "Ajouter une photo"}
               </button>
@@ -726,7 +726,7 @@ export function ProfileSheet({
                 key={t.id}
                 type="button"
                 onClick={() => setSubTab(t.id)}
-                className={`relative truncate rounded-[12px] px-1 py-2 transition ${
+                className={`relative truncate rounded-[12px] px-1 py-2 max-[359px]:px-0 max-[359px]:text-[10.5px] transition ${
                   subTab === t.id
                     ? "apple-segmented-active"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -1012,7 +1012,7 @@ export function ProfileSheet({
                           setNewAccLast4(acc.card_last4 ?? "");
                         }}
                         aria-label="Modifier ce compte et son solde"
-                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        className="tap-area rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
@@ -1020,7 +1020,7 @@ export function ProfileSheet({
                         type="button"
                         onClick={() => onDeleteAccount(acc.id)}
                         aria-label="Supprimer ce compte"
-                        className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
+                        className="tap-area rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1396,7 +1396,7 @@ export function ProfileSheet({
                   <p className="font-semibold text-[var(--text-primary)]">
                     Stockage :{" "}
                     {data.storageMode === "postgres"
-                      ? "Synchronisé · Espace chiffré UE"
+                      ? "Synchronisé · Serveurs en Europe"
                       : "Session temporaire"}
                   </p>
                     <p className="mt-0.5">

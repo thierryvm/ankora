@@ -31,6 +31,7 @@ export function LiquidGlassDock<T extends string>({
   const trackRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const hoverSlotRef = useRef<number | null>(null);
+  const lastGestureRef = useRef(-1000);
   const [dragging, setDragging] = useState(false);
   const [lensX, setLensX] = useState<number | null>(null);
   const [hoverSlot, setHoverSlot] = useState<number | null>(null);
@@ -67,6 +68,20 @@ export function LiquidGlassDock<T extends string>({
     return slot;
   };
 
+  const openSlot = (slot: number) => {
+    if (slot === quickSlot) {
+      onQuickAdd();
+      return;
+    }
+    const item = items[slot < quickSlot ? slot : slot - 1];
+    if (item) onSelectTab(item.id);
+  };
+
+  // Keyboard and screen readers send a click without the pointer gesture handled below.
+  const handleSlotClick = (slot: number, time: number) => {
+    if (time - lastGestureRef.current > 500) openSlot(slot);
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -92,17 +107,8 @@ export function LiquidGlassDock<T extends string>({
     setLensX(null);
     setHoverSlot(null);
 
-    if (targetSlot === quickSlot) {
-      onQuickAdd();
-      return;
-    }
-    if (targetSlot !== null) {
-      const itemIndex = targetSlot < quickSlot ? targetSlot : targetSlot - 1;
-      const targetItem = items[itemIndex];
-      if (targetItem) {
-        onSelectTab(targetItem.id);
-      }
-    }
+    lastGestureRef.current = e.timeStamp;
+    if (targetSlot !== null) openSlot(targetSlot);
   };
 
   const currentHighlightedSlot = dragging && hoverSlot !== null ? hoverSlot : activeSlot;
@@ -113,7 +119,8 @@ export function LiquidGlassDock<T extends string>({
   const pillHeight = dragging ? 48 : 42;
 
   return (
-    <div
+    <nav
+      aria-label="Navigation principale"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3.5 lg:hidden"
       style={{
         paddingBottom: "max(12px, calc(env(safe-area-inset-bottom, 0px) - 14px))",
@@ -167,9 +174,12 @@ export function LiquidGlassDock<T extends string>({
             const isHighlighted = currentHighlightedSlot === slot;
             const underLoupe = dragging && hoverSlot === slot;
             return (
-              <div
+              <button
                 key={item.id}
-                className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-semibold leading-none transition-transform duration-150 ${
+                type="button"
+                onClick={(e) => handleSlotClick(slot, e.timeStamp)}
+                aria-current={activeSlot === slot ? "page" : undefined}
+                className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold leading-none transition-transform duration-150 max-[359px]:text-[9px] ${
                   underLoupe
                     ? "scale-[1.16] text-white drop-shadow-[0_1px_6px_rgba(20,184,166,0.65)]"
                     : isHighlighted
@@ -179,20 +189,22 @@ export function LiquidGlassDock<T extends string>({
               >
                 <Icon className="h-[18px] w-[18px]" />
                 <span className="whitespace-nowrap">{item.label}</span>
-              </div>
+              </button>
             );
           })}
 
           {/* Slot 2 : Bouton + aligné dans la piste (zéro décrochage vertical au glisser) */}
           <div className="relative z-10 flex h-full items-center justify-center">
-            <div
+            <button
+              type="button"
+              onClick={(e) => handleSlotClick(quickSlot, e.timeStamp)}
               aria-label="Nouvelle opération"
               className={`apple-btn-primary flex h-10 w-10 items-center justify-center rounded-full border border-white/35 transition-all duration-150 ${
                 overQuickAdd ? "scale-110 brightness-110 ring-2 ring-white/50" : "scale-100"
               }`}
             >
               <Plus className="h-5 w-5 stroke-[2.6]" />
-            </div>
+            </button>
           </div>
 
           {/* Slots 3 & 4 */}
@@ -202,9 +214,12 @@ export function LiquidGlassDock<T extends string>({
             const isHighlighted = currentHighlightedSlot === slot;
             const underLoupe = dragging && hoverSlot === slot;
             return (
-              <div
+              <button
                 key={item.id}
-                className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-semibold leading-none transition-transform duration-150 ${
+                type="button"
+                onClick={(e) => handleSlotClick(slot, e.timeStamp)}
+                aria-current={activeSlot === slot ? "page" : undefined}
+                className={`relative z-10 flex h-full flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold leading-none transition-transform duration-150 max-[359px]:text-[9px] ${
                   underLoupe
                     ? "scale-[1.16] text-white drop-shadow-[0_1px_6px_rgba(20,184,166,0.65)]"
                     : isHighlighted
@@ -214,11 +229,11 @@ export function LiquidGlassDock<T extends string>({
               >
                 <Icon className="h-[18px] w-[18px]" />
                 <span className="whitespace-nowrap">{item.label}</span>
-              </div>
+              </button>
             );
           })}
         </div>
       </div>
-    </div>
+    </nav>
   );
 }
