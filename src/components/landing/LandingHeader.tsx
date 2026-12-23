@@ -16,7 +16,7 @@ interface LandingHeaderProps {
 export function LandingHeader({ isAuthenticated, onLogin }: LandingHeaderProps) {
   const action = `${SECONDARY_BUTTON} min-h-11 shrink-0 px-[18px] text-[15px]`;
   return (
-    <header className="safe-pt">
+    <header className="safe-pt relative">
       <div className={`${CONTAINER} flex items-center justify-between gap-4 py-4`}>
         <a
           href="#top"

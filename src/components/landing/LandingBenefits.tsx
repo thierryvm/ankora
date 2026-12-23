@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import type { PointerEvent } from "react";
 import billsScreen from "@/assets/landing/bills.webp";
 import importScreen from "@/assets/landing/import.webp";
 import smoothingScreen from "@/assets/landing/smoothing.webp";
@@ -25,6 +28,14 @@ const BENEFITS = [
   },
 ];
 
+/** The light on a card follows the pointer. */
+function lightUp(event: PointerEvent<HTMLElement>) {
+  const card = event.currentTarget;
+  const box = card.getBoundingClientRect();
+  card.style.setProperty("--x", `${event.clientX - box.left}px`);
+  card.style.setProperty("--y", `${event.clientY - box.top}px`);
+}
+
 export function LandingBenefits() {
   return (
     <section className={`${SECTION} space-y-8`}>
@@ -33,7 +44,9 @@ export function LandingBenefits() {
         {BENEFITS.map((benefit) => (
           <article
             key={benefit.title}
-            className="flex flex-col overflow-hidden rounded-[26px] border border-white/[0.09] bg-[#13161e]"
+            data-reveal=""
+            onPointerMove={lightUp}
+            className="landing-card flex flex-col overflow-hidden rounded-[26px] border border-white/[0.09] bg-[#13161e]"
           >
             <div className="flex grow flex-col gap-2 px-6 pb-[22px] pt-[26px]">
               <h3 className="text-[20px] font-bold leading-tight tracking-tight text-white">
