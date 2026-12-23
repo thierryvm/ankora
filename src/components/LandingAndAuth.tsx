@@ -27,6 +27,7 @@ import {
   Globe,
   Ban,
 } from "lucide-react";
+import { keepFocusInside } from "@/lib/focus-trap";
 import { LANDING_FAQ_ITEMS } from "@/lib/seo";
 import { AnkoraLogoMark } from "./AnkoraLogo";
 import { LandingPhonePreview } from "./LandingPhonePreview";
@@ -197,6 +198,7 @@ export function LandingAndAuth({
   );
   const [totpCode, setTotpCode] = useState("");
   const [useBackupCode, setUseBackupCode] = useState(false);
+  const authPanelRef = useRef<HTMLDivElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [vvBox, setVvBox] = useState<{ top: number; height: number } | null>(null);
@@ -216,11 +218,25 @@ export function LandingAndAuth({
       if (e.key === "Escape") {
         setAuthModal(null);
         setPending2fa(null);
+      } else if (e.key === "Tab" && authPanelRef.current) {
+        keepFocusInside(e, authPanelRef.current);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [authModal]);
+
+  // Keyboard and screen reader users enter the window when it opens, and return to its button after
+  const authOpen = authModal !== null;
+  useEffect(() => {
+    if (!authOpen) return;
+    const opener = document.activeElement;
+    const panel = authPanelRef.current;
+    if (panel && !panel.contains(opener)) panel.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, [authOpen]);
 
   // Sur iOS Safari / PWA, le clavier ne réduit pas toujours le viewport fixe :
   // on cale la modale directement sur window.visualViewport pour qu'elle reste 100 % visible au-dessus du clavier.
@@ -487,6 +503,10 @@ export function LandingAndAuth({
 
   return (
     <div id="bienvenue" className="ankora-ambient ankora-landing-dark relative min-h-dvh overflow-x-clip text-[#f5f5f7]">
+      {/* The scroll reveal needs JavaScript: without it, everything must stay visible */}
+      <noscript>
+        <style>{".ankora-reveal{opacity:1;transform:none}"}</style>
+      </noscript>
       {/* Halo Aurora cinématique + grille architecturale façon Apple / Linear */}
       <div
         aria-hidden="true"
@@ -601,7 +621,7 @@ export function LandingAndAuth({
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-300" />
               </span>
-              Application budget francophone · Belgique, France, Luxembourg, Suisse
+              Application budget francophone · Belgique, France, Luxembourg
             </div>
 
             <h1 className="text-[38px] font-extrabold leading-[1.03] tracking-[-0.035em] text-white sm:text-[54px] lg:text-[60px]">
@@ -1279,6 +1299,7 @@ export function LandingAndAuth({
                   <button
                     type="button"
                     aria-expanded={isOpen}
+                    aria-controls={`faq-answer-${idx}`}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
                     className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left text-[15px] font-semibold text-white"
                   >
@@ -1289,11 +1310,14 @@ export function LandingAndAuth({
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="border-t border-white/8 px-5 py-4 text-[13.5px] leading-relaxed text-slate-300">
-                      {item.a}
-                    </div>
-                  )}
+                  {/* Always in the page, so that search and AI engines can read closed answers too */}
+                  <div
+                    id={`faq-answer-${idx}`}
+                    hidden={!isOpen}
+                    className="border-t border-white/8 px-5 py-4 text-[13.5px] leading-relaxed text-slate-300"
+                  >
+                    {item.a}
+                  </div>
                 </div>
               );
             })}
@@ -1425,10 +1449,12 @@ export function LandingAndAuth({
           onClick={closeAuth}
         >
           <div
+            ref={authPanelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="ankora-auth-modal-title"
-            className="apple-sheet animate-sheet my-auto w-full max-w-md rounded-[26px] p-4 sm:p-6"
+            className="apple-sheet animate-sheet my-auto w-full max-w-md outline-none rounded-[26px] p-4 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

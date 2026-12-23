@@ -1,17 +1,19 @@
+import type { Metadata } from "next";
+
 export const SITE_URL = "https://ankora.be";
 
 export const SITE_NAME = "Ankora";
 
 export const SITE_TITLE =
-  "Ankora — Application francophone de budget, vrai disponible & lissage de factures (Belgique, France, Europe)";
+  "Ankora — Application budget gratuite, sans connexion bancaire";
 
 export const SITE_DESCRIPTION =
-  "Ankora est l'application francophone de gestion budgétaire (Belgique, France, Luxembourg, Suisse) qui calcule ton vrai disponible, lisse tes factures annuelles et projette tes 12 prochains mois, sans connexion bancaire. Modules fiscaux belges SPF Finances & Tax-on-web en option.";
+  "Application budget gratuite conçue en Belgique : elle déduit tes factures à venir, lisse tes grosses dépenses annuelles et montre ce qui est vraiment libre.";
 
 export const SITE_KEYWORDS = [
   "Ankora",
   "application budget francophone",
-  "gestion budgétaire Belgique France Luxembourg Suisse",
+  "gestion budgétaire Belgique France Luxembourg",
   "vrai disponible",
   "reste à vivre",
   "lissage factures annuelles",
@@ -33,7 +35,7 @@ export const LANDING_FAQ_ITEMS = [
   },
   {
     q: "Dans quels pays francophones puis-je utiliser Ankora ?",
-    a: "Ankora est une application 100 % francophone utilisable partout en Europe francophone (Belgique, France, Luxembourg, Suisse) et au-delà. Son cœur budgétaire universel fonctionne avec toutes les banques et néobanques (Revolut, N26, Wise, Belfius, BNP Paribas, ING, BoursoBank, Crédit Agricole…), et les modules fiscaux belges (SPF Finances, Tax-on-web, audit PDF MyMinfin) sont optionnels et activables en un clic.",
+    a: "Ankora est une application 100 % francophone pensée pour la Belgique, la France et le Luxembourg. Tous les montants sont en euros : les francs suisses ne sont pas encore gérés. Son cœur budgétaire universel fonctionne avec toutes les banques et néobanques (Revolut, N26, Wise, Belfius, BNP Paribas, ING, BoursoBank, Crédit Agricole…), et les modules fiscaux belges (SPF Finances, Tax-on-web, audit PDF MyMinfin) sont optionnels et activables en un clic.",
   },
   {
     q: "Pourquoi utiliser Ankora alors que j'ai déjà l'application de ma banque ?",
@@ -52,3 +54,34 @@ export const LANDING_FAQ_ITEMS = [
     a: "Non, Ankora est exclusivement un outil personnel d'organisation et de clarté budgétaire. Il ne vend aucun crédit, ne donne aucun conseil de placement et ses modules fiscaux belges optionnels ne remplacent jamais un comptable ni la vérification officielle sur MyMinfin.",
   },
 ] as const;
+
+/** Metadata of a public sub-page, so that a shared link shows that page and not the home page. */
+export function publicPageMetadata({
+  title,
+  description,
+  path,
+  type = "website",
+}: {
+  title: string;
+  description: string;
+  path: string;
+  type?: "website" | "article";
+}): Metadata {
+  const fullTitle = `${title} | ${SITE_NAME}`;
+  const image = { url: "/opengraph-image", width: 1200, height: 630, alt: fullTitle };
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      type,
+      locale: "fr_BE",
+      url: path,
+      siteName: SITE_NAME,
+      title: fullTitle,
+      description,
+      images: [image],
+    },
+    twitter: { card: "summary_large_image", title: fullTitle, description, images: [image] },
+  };
+}

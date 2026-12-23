@@ -23,11 +23,11 @@ const PROJECTION_BARS = [
   { m: "Mai", full: "Mai", h: 82, free: 740, alert: null },
   { m: "Juin", full: "Juin", h: 85, free: 760, alert: null },
   { m: "Juil", full: "Juillet", h: 78, free: 710, alert: null },
-  { m: "Août", full: "Août", h: 80, free: 725, alert: "Entretien · 180\u00A0€ prêts" },
+  { m: "Août", full: "Août", h: 80, free: 725, alert: null },
   { m: "Sep", full: "Septembre", h: 70, free: 640, alert: null },
   { m: "Oct", full: "Octobre", h: 74, free: 675, alert: null },
   { m: "Nov", full: "Novembre", h: 84, free: 755, alert: null },
-  { m: "Déc", full: "Décembre", h: 90, free: 810, alert: "Taxe locale · 190\u00A0€ prêts" },
+  { m: "Déc", full: "Décembre", h: 90, free: 810, alert: "Taxe locale · 48\u00A0€ prêts" },
 ];
 
 const MINI_BANK_CARDS = [
@@ -289,7 +289,7 @@ export function LandingBentoShowcase() {
                     type="button"
                     onMouseEnter={() => setSelectedMonthIdx(idx)}
                     onClick={() => setSelectedMonthIdx(idx)}
-                    aria-label={`Inspecter ${bar.full} : ${bar.free} € libres`}
+                    aria-label={`${bar.m} (${bar.full}) : ${bar.free} € libres`}
                     className="group flex flex-1 flex-col items-center gap-1 focus:outline-none"
                   >
                     <div className="relative flex h-14 w-full items-end justify-center">
@@ -424,7 +424,7 @@ export function LandingBentoShowcase() {
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-semibold text-white">Rythme du mois · Jour 18</span>
               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">
-                −12 % sous le plafond
+                −4 % sous le plafond
               </span>
             </div>
 
@@ -492,7 +492,7 @@ export function LandingBentoShowcase() {
               Résident belge ? Active SPF Finances, Tax-on-web & l&apos;auditeur PDF MyMinfin.
             </h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-300">
-              En France, en Suisse ou au Luxembourg, ton interface reste 100 % neutre et universelle.
+              En France ou au Luxembourg, ton interface reste 100 % neutre et universelle.
               Pour les résidents belges, deux modules intégrés activables en 1 clic suivent tes
               plans SPF Finances, préparent les codes Tax-on-web (Cadres VII à X) et auditent ta
               déclaration PDF MyMinfin avec export CSV/PDF.

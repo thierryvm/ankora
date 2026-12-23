@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { keepFocusInside } from "@/lib/focus-trap";
 
 interface BottomSheetProps {
   open: boolean;
@@ -9,30 +10,6 @@ interface BottomSheetProps {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
-}
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]';
-
-/** Tab goes around the open window instead of reaching the page behind it. */
-function keepFocusInside(event: KeyboardEvent, panel: HTMLElement) {
-  const targets = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) => element.offsetParent !== null
-  );
-  const first = targets[0];
-  const last = targets[targets.length - 1];
-  if (!first || !last) return;
-  const current = document.activeElement;
-  if (!panel.contains(current)) {
-    event.preventDefault();
-    first.focus();
-  } else if (event.shiftKey && (current === first || current === panel)) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && current === last) {
-    event.preventDefault();
-    first.focus();
-  }
 }
 
 export function BottomSheet({ open, onClose, title, subtitle, children }: BottomSheetProps) {

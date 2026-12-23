@@ -40,6 +40,13 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["libheif-js", "jpeg-js", "unpdf"],
   async redirects() {
     return [
+      // Former public address: one site must have one address in search engines (HTTP 308)
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "ankora-chi.vercel.app" }],
+        destination: "https://ankora.be/:path*",
+        permanent: true,
+      },
       // Anciennes routes multilingues V1 → racine unifiée en français (HTTP 301)
       { source: "/en", destination: "/", statusCode: 301 },
       { source: "/en/:path*", destination: "/", statusCode: 301 },

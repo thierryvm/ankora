@@ -15,7 +15,7 @@ export default defineConfig({
     trace: "off",
   },
   projects: [
-    { name: "public", testMatch: /public\.spec\.ts/ },
+    { name: "public", testMatch: /(public|landing)\.spec\.ts/ },
     { name: "authenticated", testMatch: /(authenticated|security|money|statement|mobile)\.spec\.ts/ },
   ],
   webServer: [

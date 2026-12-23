@@ -1,16 +1,15 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SeoGuideShell } from "@/components/SeoGuideShell";
 import { PublicBudgetSimulator } from "@/components/PublicBudgetSimulator";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = publicPageMetadata({
   title: "Simulateur reste à vivre gratuit & règle 50/30/20",
   description:
     "Calcule gratuitement ton vrai reste à vivre par mois et par jour avec lissage annuel et plancher vie courante protégé — sans inscription ni banque.",
-  alternates: {
-    canonical: "/simulateur-reste-a-vivre",
-  },
-};
+  path: "/simulateur-reste-a-vivre",
+  type: "article",
+});
 
 const FAQS = [
   {

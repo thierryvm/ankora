@@ -1,15 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SeoGuideShell } from "@/components/SeoGuideShell";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = publicPageMetadata({
   title: "Plan SPF Finances & Tax-on-web : suivi budget Belgique",
   description:
     "Suis un plan d'apurement SPF Finances en 2 phases, classe tes dépenses déductibles Tax-on-web (Cadres VII à X) et audite ton PDF MyMinfin en mémoire vive.",
-  alternates: {
-    canonical: "/budget-spf-finances-tax-on-web",
-  },
-};
+  path: "/budget-spf-finances-tax-on-web",
+  type: "article",
+});
 
 const TAX_CODES = [
   {
@@ -48,7 +47,7 @@ const FAQS = [
     a: "Non. L'auditeur de déclaration / PDS MyMinfin analyse ton fichier PDF uniquement en mémoire vive (RAM) puis le détruit immédiatement : aucun document fiscal original n'est conservé sur le serveur.",
   },
   {
-    q: "Puis-je désactiver les modules fiscaux belges si je vis en France ou en Suisse ?",
+    q: "Puis-je désactiver les modules fiscaux belges si je vis en France ou au Luxembourg ?",
     a: "Oui, en un clic depuis Profil → Fonctionnalités actives. Les modules SPF Finances et Tax-on-web sont 100 % optionnels.",
   },
 ];
