@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { expect, test, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { Pool } from "pg";
 
@@ -22,6 +22,20 @@ async function register(request: APIRequestContext, email = newEmail()) {
 
 const login = (request: APIRequestContext, email: string, password: string) =>
   post(request, { action: "login", email, password });
+
+/** Six-digit code an authenticator app would show now for this base32 secret. */
+function totp(secret: string): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret.replace(/[^A-Z2-7]/g, "")]
+    .map((char) => alphabet.indexOf(char).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac("sha1", key).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 
 /** Makes the sessions of an account look opened an hour ago. */
 const ageSessions = (email: string) =>
@@ -120,4 +134,39 @@ test("password guessing is stopped even from many addresses", async ({ request }
   expect((await login(request, email, password)).status()).toBe(429);
   const keys = await pool.query("SELECT key_hash FROM auth_throttle");
   expect(JSON.stringify(keys.rows)).not.toContain(email);
+});
+
+test("2FA still protects the login, and its codes cannot be guessed", async ({ request }) => {
+  const { email, password } = await register(request);
+  const setup = await (await post(request, { action: "setup" }, "/api/auth/2fa")).json();
+  const confirmed = await post(request, { action: "confirm", code: totp(setup.secret) }, "/api/auth/2fa");
+  expect(confirmed.status(), await confirmed.text()).toBe(200);
+  const [first, second] = (await confirmed.json()).backupCodes as string[];
+  expect((await post(request, { action: "setup" }, "/api/auth/2fa")).status()).toBe(409);
+
+  const challenge = async () => {
+    const response = await login(request, email, password);
+    expect(response.headers()["set-cookie"] ?? "").not.toContain("session");
+    return (await response.json()).challengeToken as string;
+  };
+  const verify = async (code: string) =>
+    (await post(request, { action: "verify_2fa", challengeToken: await challenge(), code })).status();
+  expect(await verify(first)).toBe(200);
+  // A new challenge each time does not reset the counter.
+  for (let attempt = 0; attempt < 5; attempt += 1) expect(await verify("000000")).toBe(401);
+  expect(await verify(second)).toBe(429);
+});
+
+test("changing the password closes the other sessions", async ({ playwright, request }) => {
+  const { email, password } = await register(request);
+  const other = await playwright.request.newContext({ baseURL: ORIGIN });
+  expect((await login(other, email, password)).status()).toBe(200);
+  const next = newPassword();
+  const change = { action: "change_password", new_password: next };
+  expect((await post(request, { ...change, current_password: "wrong" })).status()).toBe(401);
+  expect((await post(request, { ...change, current_password: password })).status()).toBe(200);
+  expect((await other.get("/api/bootstrap")).status()).toBe(401);
+  expect((await request.get("/api/bootstrap")).status()).toBe(200);
+  expect((await login(other, email, next)).status()).toBe(200);
+  await other.dispose();
 });
