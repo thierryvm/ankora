@@ -33,7 +33,7 @@ for (const path of GUIDES) {
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", title);
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
       "content",
-      `https://ankora.be${path}`
+      `https://ankora.be${path}`,
     );
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   });
@@ -91,20 +91,52 @@ for (const viewport of [
     await expect(definition).toBeInViewport({ ratio: 1 });
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      SITE_DESCRIPTION
+      SITE_DESCRIPTION,
     );
   });
 }
 
+test("the phone takes the bills away, then shows the app's own screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const phone = page.getByTestId("phone");
+  await expect(phone).toHaveClass(/is-playing/);
+  await expect(phone.locator("[data-sum]")).toHaveText(/^1\s?210,00\s€$/, { timeout: 10_000 });
+  await expect(phone).toHaveClass(/is-done/);
+});
+
+test("with reduced motion nothing moves and nothing stays hidden", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByTestId("phone")).toHaveClass(/is-done/);
+  await expect(page.locator('[data-reveal="waiting"]')).toHaveCount(0);
+  const running = await page
+    .locator("#bienvenue")
+    .evaluate((node) => node.getAnimations({ subtree: true }).length);
+  expect(running).toBe(0);
+});
+
+test("every section is shown once scrolled to", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[data-reveal="waiting"]').first()).toBeAttached();
+  for (const block of await page.locator("[data-reveal]").all()) {
+    await block.scrollIntoViewIfNeeded();
+    await expect(block).not.toHaveAttribute("data-reveal", "waiting");
+  }
+});
+
 for (const width of [320, 390, 768, 1280]) {
   test(`the landing page fits a ${width} px wide screen`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     const overflowing = await page.evaluate(
       () =>
         [...document.querySelectorAll("#bienvenue *")].filter(
-          (node) => node.getBoundingClientRect().right > window.innerWidth + 1
-        ).length
+          (node) =>
+            !node.closest("[data-decor]") &&
+            node.getBoundingClientRect().right > window.innerWidth + 1,
+        ).length,
     );
     expect(overflowing).toBe(0);
   });

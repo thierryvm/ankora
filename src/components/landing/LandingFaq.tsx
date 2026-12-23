@@ -8,7 +8,12 @@ export function LandingFaq() {
       <h2 className={HEADING}>Questions fréquentes</h2>
       <div>
         {LANDING_FAQ_ITEMS.map((item, index) => (
-          <details key={item.q} open={index === 0} className="border-b border-white/10">
+          <details
+            key={item.q}
+            open={index === 0}
+            data-reveal=""
+            className="border-b border-white/10"
+          >
             <summary className="cursor-pointer py-[18px] text-[17px] font-semibold leading-snug text-white marker:text-teal-300">
               {item.q}
             </summary>

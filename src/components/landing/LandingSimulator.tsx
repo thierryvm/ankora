@@ -36,7 +36,10 @@ export function LandingSimulator() {
 
   return (
     <section id="simulateur" className={`${CONTAINER} pt-16 md:pt-24 lg:pt-28`}>
-      <div className="space-y-7 rounded-[32px] border border-white/[0.09] bg-[#13161e] p-[22px] sm:p-8 lg:p-11">
+      <div
+        data-reveal=""
+        className="landing-simulator space-y-7 rounded-[32px] border border-white/[0.09] p-[22px] sm:p-8 lg:p-11"
+      >
         <div className="space-y-2.5">
           <h2 className={HEADING}>Et chez toi, il reste combien ?</h2>
           <p className={`${BODY} text-[16px]`}>

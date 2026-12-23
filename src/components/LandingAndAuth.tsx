@@ -27,6 +27,9 @@ import { LandingHero } from "./landing/LandingHero";
 import { LandingSimulator } from "./landing/LandingSimulator";
 import { LandingSteps } from "./landing/LandingSteps";
 import { LandingTrust } from "./landing/LandingTrust";
+import { LandingYearlyBill } from "./landing/LandingYearlyBill";
+import { useReveal } from "./landing/motion";
+import "./landing/landing.css";
 import { SignUpButton } from "./landing/SignUpButton";
 import { HEADING, SECTION } from "./landing/styles";
 
@@ -308,16 +311,25 @@ export function LandingAndAuth({
     }
   };
 
+  const mainRef = useRef<HTMLElement>(null);
+  useReveal(mainRef);
+
   const signUpButton = (
     <SignUpButton isAuthenticated={isAuthenticated} onSignUp={() => openAuth("register")} />
   );
 
   return (
     <div id="bienvenue" className="ankora-landing-dark relative min-h-dvh overflow-x-clip text-[#f5f5f7]">
+      <div className="landing-sea" data-decor aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
       <LandingHeader isAuthenticated={isAuthenticated} onLogin={() => openAuth("login")} />
-      <main id="top">
+      <main id="top" ref={mainRef}>
         <LandingHero action={signUpButton} />
         <LandingSteps />
+        <LandingYearlyBill />
         <LandingBenefits />
         <LandingSimulator />
         <LandingTrust />
