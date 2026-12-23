@@ -47,7 +47,7 @@ export function CookieConsentBanner() {
       aria-label="Information cookies et RGPD"
       className="fixed inset-x-3 bottom-3 z-[70] mx-auto max-w-lg animate-sheet sm:bottom-5"
     >
-      <div className="apple-card border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 p-4 shadow-2xl backdrop-blur-2xl">
+      <div className="apple-card border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 p-3 shadow-2xl sm:p-4 backdrop-blur-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-[var(--brand-soft)] text-[var(--brand-strong)]">
@@ -57,7 +57,11 @@ export function CookieConsentBanner() {
               <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                 Zéro cookie publicitaire · RGPD Europe
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+              <p className="mt-1 text-[12px] leading-snug text-[var(--text-secondary)] sm:hidden">
+                Un seul cookie, nécessaire à ta connexion, et une mesure de performance anonyme sans
+                cookie. Aucune pub, aucune revente.
+              </p>
+              <p className="mt-1 hidden text-[12px] leading-relaxed text-[var(--text-secondary)] sm:block">
                 Ankora utilise uniquement un cookie technique{" "}
                 <strong className="text-[var(--text-primary)]">strictement nécessaire</strong> à
                 ta session chiffrée, ainsi qu&apos;une mesure de performance{" "}
@@ -70,7 +74,7 @@ export function CookieConsentBanner() {
             type="button"
             onClick={() => acknowledge("essential_only")}
             aria-label="Fermer la bannière"
-            className="rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
+            className="tap-area rounded-full p-1 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -140,7 +144,7 @@ export function CookieConsentBanner() {
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-2 flex flex-wrap sm:mt-3 items-center justify-between gap-2">
           <div className="flex items-center gap-3 text-[11.5px]">
             <button
               type="button"

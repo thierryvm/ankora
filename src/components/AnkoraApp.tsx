@@ -736,7 +736,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                           ? "Mode local temporaire"
                           : activeTab === "overview"
                             ? `Bonjour ${data.user?.display_name?.split(" ")[0] ?? ""}`
-                            : "Synchronisé · Espace chiffré"}
+                            : "Synchronisé"}
                   </p>
                 </div>
               </button>

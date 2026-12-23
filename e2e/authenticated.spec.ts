@@ -77,10 +77,7 @@ test("every main screen opens on a phone", async ({ page }) => {
     ["Dépenses", /Dépenses/],
     ["Accueil", "Ankora"],
   ] as const) {
-    // The dock is one pointer surface, not buttons: tap where the label is drawn.
-    const box = await page.getByText(tab, { exact: true }).locator("visible=true").last().boundingBox();
-    if (!box) throw new Error(`Dock entry not found: ${tab}`);
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.getByRole("button", { name: tab, exact: true }).locator("visible=true").last().click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   }
   expect(errors).toEqual([]);

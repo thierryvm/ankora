@@ -719,7 +719,7 @@ export function AccountsAndExpensesTab({
               setCsvError(null);
               setCsvSheetOpen(true);
             }}
-            className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 text-[13px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
+            className="flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap max-[359px]:gap-1 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-control)] px-3 text-[13px] max-[359px]:px-1.5 max-[359px]:text-[11.5px] font-semibold text-[var(--text-primary)] transition active:scale-[0.98]"
           >
             <Upload className="h-4 w-4 shrink-0 text-[var(--brand-strong)]" />
             <span>Import CSV / PDF</span>
@@ -727,7 +727,7 @@ export function AccountsAndExpensesTab({
           <button
             type="button"
             onClick={openNewAccount}
-            className="apple-btn-primary flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[14px] px-3 text-[13px] font-semibold"
+            className="apple-btn-primary flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap max-[359px]:gap-1 rounded-[14px] px-3 text-[13px] max-[359px]:px-1.5 max-[359px]:text-[11.5px] font-semibold"
           >
             <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
             <span>Nouveau compte</span>
@@ -737,7 +737,7 @@ export function AccountsAndExpensesTab({
 
       {/* Cartes Multi-Comptes au format authentique Carte de Crédit (ISO 7810 — ratio 1.586:1) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {data.accounts.map((acc, idx) => (
+        {data.accounts.map((acc) => (
           <BankCardVisual
             key={acc.id}
             name={acc.name}
@@ -749,7 +749,6 @@ export function AccountsAndExpensesTab({
             cardTier={acc.card_tier ?? "classic"}
             iban={acc.iban}
             cardLast4={acc.card_last4}
-            fallbackIndex={idx}
             savingsPocket={
               acc.role === "savings"
                 ? {
