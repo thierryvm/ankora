@@ -9,7 +9,12 @@ export interface Payload {
     paid_months: string[];
     provisioned_so_far: number;
   }>;
-  commitments: Array<{ id: string }>;
+  commitments: Array<{
+    id: string;
+    remaining_balance: number;
+    status: string;
+    phases: Array<{ monthly_amount: number; months_count: number }>;
+  }>;
   transactions: Array<{ id: string; account_id: string | null }>;
 }
 

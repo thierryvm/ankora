@@ -3,6 +3,12 @@ import { openApp, type Payload } from "./helpers";
 
 const bill = (payload: Payload, title: string) =>
   payload.recurringItems.find((item) => item.title === title);
+const createPlan = (send: Awaited<ReturnType<typeof openApp>>["send"], account_id: string) =>
+  send("POST", "/api/commitments", {
+    title: "Plan", creditor: "Test", commitment_type: "loan", total_initial: 600,
+    remaining_balance: 600, account_id, renegotiable: true, notes: "",
+    phases: [{ label: "Mois", monthly_amount: 100, months_count: 6, months_paid: 0, start_date: null, is_balloon_balance: false }],
+  });
 const balance = (payload: Payload, id: string) =>
   Number(payload.accounts.find((entry) => entry.id === id)?.balance);
 
@@ -34,11 +40,7 @@ test("deleting an annual bill or a repayment plan asks first", async ({ page }) 
   await send("POST", "/api/recurring", {
     title: "Taxe", kind: "smoothed_provision", amount: 120, frequency: "annual", account_id: main,
   });
-  await send("POST", "/api/commitments", {
-    title: "Plan", creditor: "Test", commitment_type: "loan", total_initial: 600,
-    remaining_balance: 600, account_id: main, renegotiable: true, notes: "",
-    phases: [{ label: "Mois", monthly_amount: 100, months_count: 6, months_paid: 0, start_date: null, is_balloon_balance: false }],
-  });
+  await createPlan(send, main);
   await send("POST", "/api/auth", {
     action: "update_profile",
     enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
@@ -129,4 +131,26 @@ test("the button for a tax document opens the tax options", async ({ page }) => 
   await page.getByRole("button", { name: "Impôts (Tax-on-web)" }).click();
   await page.getByRole("button", { name: "Ajouter une pièce" }).click();
   await expect(page.getByText("Étiquette Tax-on-web")).toBeVisible();
+});
+
+test("a repayment plan can be renegotiated", async ({ page }) => {
+  const { send, main, read } = await openApp(page);
+  await createPlan(send, main);
+  await send("POST", "/api/auth", {
+    action: "update_profile",
+    enabled_modules: { taxes: true, commitments: true, lissage: true, csvImport: true },
+  });
+  await page.goto("/?visit=6#impots");
+  await page.getByRole("button", { name: "Renégocier" }).click();
+  const sheet = page.getByRole("dialog");
+  const [remaining, monthly, months] = [0, 1, 2].map((index) => sheet.locator("input").nth(index));
+  await remaining.fill("500");
+  await monthly.fill("50");
+  await months.fill("10");
+  await sheet.locator("button[type=submit]").click();
+  await expect.poll(async () => Number((await read()).commitments[0].remaining_balance)).toBe(500);
+  const [plan] = (await read()).commitments;
+  expect(plan.status).toBe("active");
+  expect(Number(plan.phases[0].monthly_amount)).toBe(50);
+  expect(plan.phases[0].months_count).toBe(10);
 });
