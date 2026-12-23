@@ -28,7 +28,7 @@
 ### 4. SPF Finances & Préparation fiscale belge
 - **Engagements & plans d'apurement SPF** à paliers modulables (mensualités + solde final renégociable avec alertes de révision).
 - **Espace Impôts (Tax-on-web)** : suivi des postes déductibles belges (codes officiels copiables en 1 clic, justificatifs, export CSV et synthèse PDF).
-- **Auditeur de déclaration / PDS MyMinfin (PDF)** : analyse locale d'une proposition de déclaration simplifiée (PDS) ou déclaration PDF pour repérer les oublis (ex. pension alimentaire code 1390) et exporter la version corrigée.
+- **Auditeur de déclaration / PDS MyMinfin (PDF)** : analyse en mémoire sur le serveur, sans rien enregistrer, d'une proposition de déclaration simplifiée (PDS) ou déclaration PDF pour repérer les oublis (ex. pension alimentaire code 1390) et exporter la version corrigée.
 
 ### 5. Expérience PWA complète & Hors-ligne (`v3`)
 - **Mode hors-ligne complet** : Service Worker (`public/sw.js`) avec cache `Cache-First` pour les assets statiques, `Network-First` avec repli hors-ligne pour les pages, et **zéro mise en cache** des routes `/api/*` dans le cache partagé.
@@ -95,6 +95,7 @@ L'application est ensuite accessible sur [http://localhost:3000](http://localhos
 | `npm run build` | Compile l'application de production et vérifie TypeScript |
 | `npm run start` | Lance le build de production localement sur le port `3000` |
 | `npm test` | Tests rapides, dont celui qui bloque les données réelles (dépôt public) |
+| `npm run lint` | Contrôle la qualité du code (les erreurs bloquent, les avertissements restent à traiter) |
 | `npm run typecheck` | Vérifie les types TypeScript |
 | `npm run test:e2e` | Parcours complets dans un navigateur (build et base locale requis) |
 | `npm run db:up` | Démarre le conteneur PostgreSQL local via Docker Compose |
@@ -105,25 +106,12 @@ L'application est ensuite accessible sur [http://localhost:3000](http://localhos
 
 ## Variables d'environnement (`.env.local`)
 
-Ne commitez jamais `.env.local`. Exemple minimal :
-
-```env
-DATABASE_URL=postgresql://utilisateur:motdepasse@127.0.0.1:5440/ankora2
-ANKORA_FIELD_ENCRYPTION_KEY=<cle-aleatoire-32-octets-base64>
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-
-# Optionnel : connexion Google via Supabase Auth
-NEXT_PUBLIC_SUPABASE_URL=https://<votre-projet>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<cle-publique-supabase>
-
-# Optionnel : schéma PostgreSQL dédié en production (ex. ankora_v2)
-ANKORA_DB_SCHEMA=public
-```
+Copiez `.env.example` vers `.env.local` : chaque variable y est expliquée. Ne commitez jamais `.env.local`.
 
 ---
 
 ## Déploiement (Vercel + Supabase)
 
 1. Initialisez le schéma PostgreSQL sur Supabase avec `db/init.sql` (puis configurez les politiques RLS).
-2. Renseignez les variables d'environnement dans **Vercel → Project Settings → Environment Variables** (`DATABASE_URL`, `ANKORA_FIELD_ENCRYPTION_KEY`, `ANKORA_DB_SCHEMA`, `NEXT_PUBLIC_SITE_URL`, et clés publiques Supabase si Google Sign-In est activé).
-3. Poussez sur `main` (ou lancez `npx vercel deploy --prod`) : la route `/api/health` permet de vérifier l'état de l'instance et de la connexion base de données.
+2. Renseignez les variables d'environnement dans **Vercel → Project Settings → Environment Variables** (`DATABASE_URL`, `ANKORA_ENCRYPTION_KEY`, `ANKORA_DB_SCHEMA`, et clés publiques Supabase si Google Sign-In est activé).
+3. Ouvrez une pull request : une fois les contrôles au vert, sa fusion dans `main` met le site en ligne. Les changements de schéma s'appliquent seuls au premier démarrage (`src/lib/schema-sql.ts`): la route `/api/health` permet de vérifier l'état de l'instance et de la connexion base de données.

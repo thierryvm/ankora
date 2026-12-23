@@ -263,7 +263,7 @@ export function ProfileSheet({
           : DEFAULT_LIVING_FLOOR
       );
     }
-  }, [open, initialSubTab, data.user, data.settings]);
+  }, [open, initialSubTab, currentScreenLabel, data.user, data.settings]);
 
   // Auth form
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
@@ -435,13 +435,6 @@ export function ProfileSheet({
       setSendingFb(false);
     }
   };
-
-  const initials = (data.user?.display_name ?? "AN")
-    .split(" ")
-    .map((s) => s[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
 
   const flashSaved = (msg: string) => {
     setSavedNotice(msg);

@@ -22,7 +22,6 @@ import {
   formatEur,
   formatShortDate,
   getLocalYearMonth,
-  isDailyLivingExpense,
   round2,
   type TransactionOrigin,
 } from "@/lib/budget";

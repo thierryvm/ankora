@@ -55,7 +55,6 @@ import {
 } from "./NotificationCenterSheet";
 import { LiquidGlassDock } from "./LiquidGlassDock";
 import type {
-  AccountRole,
   BootstrapPayload,
   CommitmentType,
   Frequency,
@@ -584,13 +583,6 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       };
     }
   };
-
-  const initials = (data.user?.display_name ?? "TH")
-    .split(" ")
-    .map((s) => s[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
 
   const showBelgianTaxTab =
     data.user?.enabled_modules

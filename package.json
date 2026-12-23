@@ -8,6 +8,7 @@
     "start": "next start -p 3000",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -20,13 +21,13 @@
     "@vercel/speed-insights": "^2.1.1",
     "jpeg-js": "^0.4.4",
     "libheif-js": "^1.23.7",
-    "lucide-react": "^0.511.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.0",
     "pg": "^8.16.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "unpdf": "^2.2.3",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -37,6 +38,8 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3"
