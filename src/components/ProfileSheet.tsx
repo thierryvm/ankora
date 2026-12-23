@@ -1,7 +1,7 @@
 "use client";
 
 import { PasswordConfirmField } from "@/components/PasswordConfirmField";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Camera,
   ShieldCheck,
@@ -18,12 +18,10 @@ import {
   Plus,
   Pencil,
   Trash2,
-  PiggyBank,
   HelpCircle,
   Download,
   FileText,
   ChevronRight,
-  Sparkles,
   Cookie,
   Globe,
   MessageSquarePlus,
@@ -37,6 +35,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { BottomSheet } from "./BottomSheet";
+import { SavingsStrategyForm } from "./SavingsStrategyForm";
+import { useSavingsDraft } from "@/lib/use-savings-draft";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { AvatarCropModal } from "./AvatarCropModal";
 import { PasskeySetupCard } from "./PasskeySetupCard";
@@ -50,14 +50,8 @@ import { formatIbanLive, validateCardLast4Input, validateIbanInput } from "@/lib
 import { BankLogo } from "./BankLogos";
 import { CARD_NETWORK_OPTIONS, CARD_TIER_OPTIONS } from "./BankCardVisual";
 import {
-  computeAnnualProjection,
-  computeMonthlySummary,
-  computeRecommendedSavings,
-  DEFAULT_LIVING_FLOOR,
   formatEur,
   getLocalIsoDate,
-  round2,
-  SMART_SAVINGS_RATIO,
 } from "@/lib/budget";
 import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type {
@@ -237,17 +231,7 @@ export function ProfileSheet({
   const [newAccIban, setNewAccIban] = useState("");
   const [newAccLast4, setNewAccLast4] = useState("");
 
-  // App settings & simulateur d'épargne
-  const [savingsMode, setSavingsMode] = useState<SavingsMode>(
-    data.settings.savings_target_mode
-  );
-  const [savingsAmount, setSavingsAmount] = useState(data.settings.savings_target_amount);
-  const [savingsPercent, setSavingsPercent] = useState(data.settings.savings_target_percent);
-  const [livingFloor, setLivingFloor] = useState(
-    Number.isFinite(data.settings.living_floor_amount)
-      ? data.settings.living_floor_amount
-      : DEFAULT_LIVING_FLOOR
-  );
+  const savingsDraft = useSavingsDraft(data.settings, open);
 
   // The tab only follows an opening: a save or a refresh must not move the user elsewhere.
   useEffect(() => {
@@ -268,20 +252,6 @@ export function ProfileSheet({
     if (open) setEmail(savedEmail);
   }, [open, savedEmail]);
 
-  const {
-    savings_target_mode: savedMode,
-    savings_target_amount: savedAmount,
-    savings_target_percent: savedPercent,
-    living_floor_amount: savedFloor,
-  } = data.settings;
-  useEffect(() => {
-    if (!open) return;
-    setSavingsMode(savedMode);
-    setSavingsAmount(savedAmount);
-    setSavingsPercent(savedPercent);
-    setLivingFloor(Number.isFinite(savedFloor) ? savedFloor : DEFAULT_LIVING_FLOOR);
-  }, [open, savedMode, savedAmount, savedPercent, savedFloor]);
-
   // Auth form
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
   const [authEmail, setAuthEmail] = useState("");
@@ -296,80 +266,6 @@ export function ProfileSheet({
   const [cropFile, setCropFile] = useState<File | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
-  const summary = useMemo(
-    () =>
-      computeMonthlySummary(
-        data.settings,
-        data.accounts,
-        data.recurringItems,
-        data.commitments
-      ),
-    [data]
-  );
-
-  // Simulation en direct de l'objectif d'épargne
-  const savingsPreview = useMemo(() => {
-    const maxSafe = Math.max(0, summary.availableAfterCommitted);
-    const previewSettings = {
-      ...data.settings,
-      savings_target_mode: savingsMode,
-      savings_target_amount: savingsAmount,
-      savings_target_percent: savingsPercent,
-      living_floor_amount: livingFloor,
-    };
-    const effective = computeRecommendedSavings(
-      previewSettings,
-      summary.monthlyIncome,
-      summary.availableAfterCommitted,
-      summary.proactiveBufferAmount
-    );
-    const rawSmart20 = round2(Math.max(0, summary.availableAfterCommitted) * SMART_SAVINGS_RATIO);
-    const rawSmartUncapped = Math.max(
-      0,
-      Math.floor((rawSmart20 + Math.max(0, summary.proactiveBufferAmount)) / 5) * 5
-    );
-    const cappedByFloor =
-      savingsMode === "smart" &&
-      summary.availableAfterCommitted > 0 &&
-      effective < rawSmartUncapped;
-    const annualProjMonths = computeAnnualProjection(
-      previewSettings,
-      data.recurringItems,
-      data.commitments
-    );
-    const annualProjection = round2(
-      annualProjMonths.reduce((s, m) => s + m.freeSavings, 0)
-    );
-    const planned =
-      savingsMode === "smart"
-        ? effective
-        : savingsMode === "percent"
-          ? round2((summary.monthlyIncome * savingsPercent) / 100)
-          : round2(savingsAmount);
-    const livingLeft = round2(Math.max(0, maxSafe - effective));
-    const rate = summary.monthlyIncome > 0 ? round2((effective / summary.monthlyIncome) * 100) : 0;
-    return {
-      maxSafe,
-      planned,
-      effective,
-      rawSmart20,
-      rawSmartUncapped,
-      cappedByFloor,
-      annualProjection,
-      livingLeft,
-      rate,
-      exceedsBudget: savingsMode !== "smart" && planned > maxSafe,
-    };
-  }, [
-    summary,
-    data.settings,
-    data.recurringItems,
-    data.commitments,
-    savingsMode,
-    savingsAmount,
-    savingsPercent,
-    livingFloor,
-  ]);
 
   const handleExportRgpdJson = () => {
     const safeExport = {
@@ -543,17 +439,6 @@ export function ProfileSheet({
     setNewAccBalance("0");
     setNewAccIban("");
     setNewAccLast4("");
-  };
-
-  const handleSaveApp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const saved = await onUpdateSettings({
-      savings_target_mode: savingsMode,
-      savings_target_amount: savingsAmount,
-      savings_target_percent: savingsPercent,
-      living_floor_amount: livingFloor,
-    });
-    if (saved) flashSaved("Stratégie d'épargne enregistrée");
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -1205,221 +1090,14 @@ export function ProfileSheet({
         )}
 
         {subTab === "app" && (
-          <form onSubmit={handleSaveApp} className="space-y-4">
-            {/* Simulateur interactif d'objectif d'épargne libre */}
-            <div className="apple-card space-y-3.5 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--green-soft)] text-[var(--green)]">
-                    <PiggyBank className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="text-[14px] font-semibold">Stratégie d&apos;épargne libre</p>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      Hors provisions lissées (taxes & factures annuelles)
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="apple-segmented grid grid-cols-3 text-[11px] font-semibold sm:text-[12px]">
-                <button
-                  type="button"
-                  onClick={() => setSavingsMode("smart")}
-                  className={`flex items-center justify-center gap-1 rounded-[11px] py-1.5 transition ${
-                    savingsMode === "smart" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" /> Intelligent
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSavingsMode("fixed")}
-                  className={`rounded-[11px] py-1.5 transition ${
-                    savingsMode === "fixed" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  Fixe (€)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSavingsMode("percent")}
-                  className={`rounded-[11px] py-1.5 transition ${
-                    savingsMode === "percent" ? "apple-segmented-active" : "text-[var(--text-secondary)]"
-                  }`}
-                >
-                  % rentrées
-                </button>
-              </div>
-
-              {/* Raccourcis adaptés au mode choisi (zéro doublon € vs %) */}
-              {savingsMode === "smart" ? (
-                <div className="space-y-2.5">
-                  <div className="rounded-[14px] border border-[var(--brand)]/25 bg-[var(--brand-soft)]/50 p-3 text-[12px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--brand-strong)]">
-                        Montant conseillé ce mois-ci
-                      </span>
-                      <strong className="text-[16px] tabular-nums text-[var(--green)]">
-                        {formatEur(savingsPreview.effective)}
-                      </strong>
-                    </div>
-                    <p className="mt-1 text-[11.5px] leading-snug text-[var(--text-secondary)]">
-                      Règle de base : 20 % du disponible après charges (
-                      {formatEur(summary.availableAfterCommitted)}, soit{" "}
-                      {formatEur(savingsPreview.rawSmart20)}), en protégeant toujours ton plancher
-                      de vie courante.
-                    </p>
-                    {savingsPreview.cappedByFloor && (
-                      <p className="mt-1.5 rounded-[10px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--gold)]">
-                        Plafonné à {formatEur(savingsPreview.effective)} ce mois-ci pour préserver
-                        ton plancher de {formatEur(livingFloor)} (au lieu de{" "}
-                        {formatEur(savingsPreview.rawSmartUncapped)}).
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-[12px] tabular-nums">
-                      <span className="text-[var(--text-secondary)]">
-                        Plancher reste à vivre protégé
-                      </span>
-                      <strong className="text-[14px] text-[var(--text-primary)]">
-                        {formatEur(livingFloor)}
-                      </strong>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 text-[11.5px] font-semibold">
-                      {[450, 600, 750].map((val) => (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => setLivingFloor(val)}
-                          className={`rounded-[11px] border py-1.5 tabular-nums transition active:scale-95 ${
-                            livingFloor === val
-                              ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                              : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
-                          }`}
-                        >
-                          Min. {val} €
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      type="range"
-                      min={250}
-                      max={1500}
-                      step={25}
-                      value={livingFloor}
-                      onChange={(e) => setLivingFloor(Number(e.target.value))}
-                      className="w-full accent-teal-500"
-                    />
-                  </div>
-                </div>
-              ) : savingsMode === "fixed" ? (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
-                    {[150, 250, 400].map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setSavingsAmount(val)}
-                        className={`rounded-[11px] border py-2 tabular-nums transition active:scale-95 ${
-                          savingsAmount === val
-                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {val} € / mois
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between text-[13px] tabular-nums">
-                    <span className="text-[var(--text-secondary)]">Montant libre par mois</span>
-                    <strong className="text-[16px] text-[var(--green)]">
-                      {formatEur(savingsAmount)}
-                    </strong>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(500, Math.round(savingsPreview.maxSafe))}
-                    step={10}
-                    value={savingsAmount}
-                    onChange={(e) => setSavingsAmount(Number(e.target.value))}
-                    className="w-full accent-teal-500"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
-                    {[
-                      { label: "5 % · Prudent", pct: 5 },
-                      { label: "10 % · Équilibré", pct: 10 },
-                      { label: "15 % · Ambitieux", pct: 15 },
-                    ].map((preset) => (
-                      <button
-                        key={preset.pct}
-                        type="button"
-                        onClick={() => setSavingsPercent(preset.pct)}
-                        className={`rounded-[11px] border py-2 transition active:scale-95 ${
-                          savingsPercent === preset.pct
-                            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand-strong)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-control)] text-[var(--text-primary)]"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-between text-[13px] tabular-nums">
-                    <span className="text-[var(--text-secondary)]">Pourcentage des rentrées</span>
-                    <strong className="text-[16px] text-[var(--green)]">{savingsPercent} %</strong>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={40}
-                    step={1}
-                    value={savingsPercent}
-                    onChange={(e) => setSavingsPercent(Number(e.target.value))}
-                    className="w-full accent-teal-500"
-                  />
-                </div>
-              )}
-
-              {/* Impact en direct sur l'année (aligné avec la projection 12 mois) */}
-              <div className="grid grid-cols-2 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-control)] p-3 text-[12px] tabular-nums">
-                <div>
-                  <p className="text-[var(--text-secondary)]">Épargne sur 12 mois</p>
-                  <p className="mt-0.5 text-[15px] font-bold text-[var(--green)]">
-                    +{formatEur(savingsPreview.annualProjection)}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)]">
-                    Calculée mois par mois ({savingsPreview.rate} % ce mois)
-                  </p>
-                </div>
-                <div className="border-l border-[var(--border-subtle)] pl-3">
-                  <p className="text-[var(--text-secondary)]">
-                    Reste à vivre ({data.accounts.find((a) => a.role === "daily")?.name ?? "Compte quotidien"})
-                  </p>
-                  <p className="mt-0.5 text-[15px] font-bold text-[var(--blue)]">
-                    {formatEur(savingsPreview.livingLeft)}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)]">
-                    {savingsPreview.exceedsBudget
-                      ? "Plafonné à ton disponible"
-                      : savingsPreview.livingLeft <= 0
-                        ? "Plus rien pour vivre"
-                        : savingsMode === "smart" && savingsPreview.livingLeft < livingFloor
-                        ? "Sous ton plancher"
-                        : savingsPreview.cappedByFloor
-                        ? "Plancher protégé"
-                        : "Équilibre sain"}
-                  </p>
-                </div>
-              </div>
-            </div>
-
+          <SavingsStrategyForm
+            data={data}
+            draft={savingsDraft}
+            onSave={async (patch) => {
+              const saved = await onUpdateSettings(patch);
+              if (saved) flashSaved("Stratégie d'épargne enregistrée");
+            }}
+          >
             {/* Statut synchronisation UE */}
             <div className="apple-card p-4">
               <div className="flex items-start gap-2.5 rounded-[14px] bg-[var(--bg-control)] p-3 text-[12px] text-[var(--text-secondary)]">
@@ -1438,14 +1116,7 @@ export function ProfileSheet({
                 </div>
               </div>
             </div>
-
-            <button
-              type="submit"
-              className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
-            >
-              Enregistrer mes préférences
-            </button>
-          </form>
+          </SavingsStrategyForm>
         )}
 
         {subTab === "security" && (

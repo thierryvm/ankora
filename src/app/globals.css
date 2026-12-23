@@ -390,12 +390,6 @@ p {
 }
 
 /* === Public landing page and guides === */
-.ankora-title-gradient {
-  background: linear-gradient(110deg, #5eead4 0%, #14b8a6 42%, #38bdf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
 .landing-btn-primary {
   background: linear-gradient(180deg, #0c8579, #0a6f65);
   box-shadow:
