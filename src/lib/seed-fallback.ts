@@ -18,7 +18,7 @@ export function createInitialFallbackState(): BootstrapPayload {
     user: {
       id: "00000000-0000-4000-8000-000000000099",
       email:
-        process.env.ANKORA_ADMIN_EMAIL?.split(",")[0]?.trim() || "thierry@ankora.be",
+        process.env.ANKORA_ADMIN_EMAIL?.split(",")[0]?.trim() || "demo@example.com",
       display_name: "Utilisateur démo",
       is_admin: true,
       passkey_enabled: false,

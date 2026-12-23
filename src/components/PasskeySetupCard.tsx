@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordConfirmField } from "@/components/PasswordConfirmField";
 import { useEffect, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
 import {
@@ -60,6 +61,8 @@ export function PasskeySetupCard({
   const [deviceName, setDeviceName] = useState("");
   const [showNameForm, setShowNameForm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askPassword, setAskPassword] = useState(false);
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
     setSupported(typeof window !== "undefined" && typeof window.PublicKeyCredential !== "undefined");
@@ -101,13 +104,19 @@ export function PasskeySetupCard({
       const optRes = await fetch("/api/auth/passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "register_options" }),
+        body: JSON.stringify({
+          action: "register_options",
+          current_password: password || undefined,
+        }),
       });
       const optJson = await optRes.json().catch(() => ({}));
       if (!optRes.ok || !optJson.options) {
+        if (optJson.code === "reauth_required") setAskPassword(true);
         setError(optJson.error || "Impossible d'initialiser la clé d'accès.");
         return;
       }
+      setAskPassword(false);
+      setPassword("");
 
       const attestation = await startRegistration({ optionsJSON: optJson.options });
 
@@ -274,6 +283,13 @@ export function PasskeySetupCard({
               className="apple-input w-full px-3 py-2 text-[16px] sm:text-[13.5px]"
             />
           </div>
+          {askPassword && (
+            <PasswordConfirmField
+              id="ankora-passkey-password"
+              value={password}
+              onChange={setPassword}
+            />
+          )}
           <div className="flex gap-2">
             <button
               type="button"

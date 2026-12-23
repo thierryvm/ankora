@@ -16,12 +16,20 @@ export default defineConfig({
   },
   projects: [
     { name: "public", testMatch: /public\.spec\.ts/ },
-    { name: "authenticated", testMatch: /authenticated\.spec\.ts/ },
+    { name: "authenticated", testMatch: /(authenticated|security)\.spec\.ts/ },
   ],
-  webServer: {
-    command: "npm run start",
-    url: "http://localhost:3000/mentions-legales",
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: "node e2e/fake-supabase.mjs",
+      url: "http://127.0.0.1:5999",
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: "npm run start",
+      url: "http://localhost:3000/mentions-legales",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+      env: { ANKORA_ADMIN_EMAIL: "admin@example.com" },
+    },
+  ],
 });

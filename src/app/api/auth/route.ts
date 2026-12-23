@@ -8,7 +8,10 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth";
+import { clearThrottle, isThrottled } from "@/lib/auth-throttle";
 import { decryptSensitiveField, hashSessionToken } from "@/lib/crypto";
+import { requireConfirmedIdentity } from "@/lib/identity";
+import { extractClientIp } from "@/lib/rate-limit";
 import {
   consumeBackupCode,
   create2faChallengeToken,
@@ -26,28 +29,15 @@ import {
   seedNewUserWorkspace,
 } from "@/lib/db";
 
-// Protection anti-brute-force (fenêtre glissante 15 min, max 12 essais par IP)
-const authAttempts = new Map<string, number[]>();
-const challengeFailures = new Map<string, number>();
+// Protection anti-brute-force (compteurs partagés en base, fenêtre de 15 min)
 const RATE_WINDOW_MS = 15 * 60 * 1000;
-const MAX_AUTH_ATTEMPTS = 12;
+const MAX_ATTEMPTS_PER_IP = 12;
+const MAX_FAILURES_PER_ACCOUNT = 10;
 const MAX_CHALLENGE_FAILURES = 5;
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
-function isRateLimited(request: Request): boolean {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "local";
-  const now = Date.now();
-  const recent = (authAttempts.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW_MS);
-  if (recent.length >= MAX_AUTH_ATTEMPTS) {
-    authAttempts.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  authAttempts.set(ip, recent);
-  return false;
+function isRateLimited(request: Request): Promise<boolean> {
+  return isThrottled(`auth-ip:${extractClientIp(request)}`, MAX_ATTEMPTS_PER_IP, RATE_WINDOW_MS);
 }
 
 function isSecureRequest(request: Request): boolean {
@@ -89,6 +79,7 @@ const DeleteAccountSchema = z.object({
   confirm_text: z.string().trim().refine((v) => v.toUpperCase() === "SUPPRIMER", {
     message: "Tape SUPPRIMER pour confirmer l'effacement définitif.",
   }),
+  current_password: z.string().max(200).optional(),
 });
 
 const SAFE_AVATAR_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -97,6 +88,7 @@ const UpdateProfileSchema = z.object({
   action: z.literal("update_profile"),
   display_name: z.string().min(1).max(60).optional(),
   email: z.string().email().optional(),
+  current_password: z.string().max(200).optional(),
   avatar_url: z
     .string()
     .max(260_000, "Image trop volumineuse après compression.")
@@ -125,10 +117,11 @@ const ChangePasswordSchema = z.object({
 async function verifyLegacySupabaseV1Password(
   email: string,
   password: string
-): Promise<{ ok: boolean; displayName: string }> {
+): Promise<{ ok: boolean; displayName: string; emailVerified: boolean }> {
+  const refused = { ok: false, displayName: "", emailVerified: false };
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseAnon) return { ok: false, displayName: "" };
+  if (!supabaseUrl || !supabaseAnon) return refused;
   try {
     const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
       method: "POST",
@@ -138,24 +131,42 @@ async function verifyLegacySupabaseV1Password(
       },
       body: JSON.stringify({ email, password }),
     });
-    if (!res.ok) return { ok: false, displayName: "" };
+    if (!res.ok) return refused;
     const json = (await res.json().catch(() => ({}))) as {
-      user?: { user_metadata?: { full_name?: string; name?: string } };
+      user?: {
+        email_confirmed_at?: string | null;
+        user_metadata?: { full_name?: string; name?: string };
+      };
     };
     const metaName =
       json.user?.user_metadata?.full_name ||
       json.user?.user_metadata?.name ||
       email.split("@")[0] ||
       "Utilisateur";
-    return { ok: true, displayName: metaName };
+    return {
+      ok: true,
+      displayName: metaName,
+      emailVerified: Boolean(json.user?.email_confirmed_at),
+    };
   } catch {
-    return { ok: false, displayName: "" };
+    return refused;
   }
 }
 
 export async function POST(request: Request) {
   try {
     const raw = await request.json();
+    if (raw.action !== "logout") {
+      if (await isDatabaseReady()) {
+        await ensureFeatureTables();
+      } else if (process.env.VERCEL === "1" || process.env.ANKORA_STRICT_DB === "true") {
+        // The in-memory demo mode is for local use only: never let anyone in without a database.
+        return NextResponse.json(
+          { error: "Service temporairement indisponible. Réessaie dans un instant." },
+          { status: 503, headers: NO_STORE_HEADERS }
+        );
+      }
+    }
 
     if (raw.action === "logout") {
       LogoutSchema.parse(raw);
@@ -178,7 +189,7 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "register") {
-      if (isRateLimited(request)) {
+      if (await isRateLimited(request)) {
         return NextResponse.json(
           { error: "Trop de tentatives. Réessaie dans quelques minutes." },
           { status: 429 }
@@ -186,14 +197,13 @@ export async function POST(request: Request) {
       }
       const body = RegisterSchema.parse(raw);
       const email = body.email.trim().toLowerCase();
-      const pwHash = hashPassword(body.password);
+      const pwHash = await hashPassword(body.password);
       const token = createSessionToken();
       const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
 
       let newUserId: string | undefined;
       if (await isDatabaseReady()) {
-        await ensureFeatureTables();
         const pool = getPool();
         const existing = await pool.query("SELECT id FROM users WHERE LOWER(email) = $1", [email]);
         if (existing.rows.length > 0) {
@@ -205,10 +215,11 @@ export async function POST(request: Request) {
             { status: 400, headers: NO_STORE_HEADERS }
           );
         }
+        // Un e-mail non vérifié ne donne jamais les droits administrateur.
         const inserted = await pool.query(
-          `INSERT INTO users (email, display_name, password_hash, is_admin)
-           VALUES ($1, $2, $3, $4) RETURNING id`,
-          [email, body.display_name.trim(), pwHash, isAdminEmail(email)]
+          `INSERT INTO users (email, display_name, password_hash)
+           VALUES ($1, $2, $3) RETURNING id`,
+          [email, body.display_name.trim(), pwHash]
         );
         newUserId = inserted.rows[0].id as string;
 
@@ -245,7 +256,7 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "login") {
-      if (isRateLimited(request)) {
+      if (await isRateLimited(request)) {
         return NextResponse.json(
           { error: "Trop de tentatives de connexion. Réessaie dans quelques minutes." },
           { status: 429 }
@@ -253,6 +264,13 @@ export async function POST(request: Request) {
       }
       const body = LoginSchema.parse(raw);
       const email = body.email.trim().toLowerCase();
+      const accountKey = `login:${email}`;
+      if (await isThrottled(accountKey, MAX_FAILURES_PER_ACCOUNT, RATE_WINDOW_MS)) {
+        return NextResponse.json(
+          { error: "Trop de tentatives de connexion. Réessaie dans quelques minutes." },
+          { status: 429, headers: NO_STORE_HEADERS }
+        );
+      }
       const token = createSessionToken();
       const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
@@ -268,36 +286,36 @@ export async function POST(request: Request) {
         let userRow = uRes.rows[0];
         let passwordValid =
           Boolean(userRow) &&
-          (verifyPassword(body.password, userRow.password_hash) ||
+          ((await verifyPassword(body.password, userRow.password_hash)) ||
             (body.password !== body.password.trim() &&
-              verifyPassword(body.password.trim(), userRow.password_hash)));
+              (await verifyPassword(body.password.trim(), userRow.password_hash))));
 
-        // Passerelle transparente pour les anciens comptes e-mail/mot de passe de la V1 (Supabase Auth)
-        if (!passwordValid) {
+        // Passerelle pour les anciens comptes V1 (Supabase Auth), à la première connexion seulement :
+        // dès qu'un compte V2 existe, seul son mot de passe V2 est accepté.
+        if (!userRow) {
           const cleanPwd = body.password.trim();
           const legacy = await verifyLegacySupabaseV1Password(email, cleanPwd);
           if (legacy.ok) {
-            const migratedHash = hashPassword(cleanPwd);
-            if (userRow) {
-              await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+            const migratedHash = await hashPassword(cleanPwd);
+            const inserted = await pool.query(
+              `INSERT INTO users (email, display_name, password_hash, is_admin, email_verified)
+               VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+              [
+                email,
+                legacy.displayName,
                 migratedHash,
-                userRow.id,
-              ]);
-            } else {
-              const inserted = await pool.query(
-                `INSERT INTO users (email, display_name, password_hash, is_admin)
-                 VALUES ($1, $2, $3, $4) RETURNING id`,
-                [email, legacy.displayName, migratedHash, isAdminEmail(email)]
-              );
-              const migratedId = inserted.rows[0].id as string;
-              await seedNewUserWorkspace(migratedId);
-              userRow = {
-                id: migratedId,
-                password_hash: migratedHash,
-                mfa_enabled: false,
-                totp_secret_encrypted: null,
-              };
-            }
+                legacy.emailVerified && isAdminEmail(email),
+                legacy.emailVerified,
+              ]
+            );
+            const migratedId = inserted.rows[0].id as string;
+            await seedNewUserWorkspace(migratedId);
+            userRow = {
+              id: migratedId,
+              password_hash: migratedHash,
+              mfa_enabled: false,
+              totp_secret_encrypted: null,
+            };
             passwordValid = true;
           }
         }
@@ -308,6 +326,8 @@ export async function POST(request: Request) {
             { status: 401, headers: NO_STORE_HEADERS }
           );
         }
+
+        await clearThrottle(accountKey);
 
         // Si la double authentification 2FA (TOTP) est active, NE PAS émettre de session tant que le code n'est pas validé
         if (Boolean(userRow.mfa_enabled) && Boolean(userRow.totp_secret_encrypted)) {
@@ -349,7 +369,7 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "verify_2fa") {
-      if (isRateLimited(request)) {
+      if (await isRateLimited(request)) {
         return NextResponse.json(
           { error: "Trop de tentatives. Réessaie dans quelques minutes." },
           { status: 429, headers: NO_STORE_HEADERS }
@@ -367,12 +387,13 @@ export async function POST(request: Request) {
         );
       }
 
-      const priorFails = challengeFailures.get(challenge.jti) ?? 0;
-      if (priorFails >= MAX_CHALLENGE_FAILURES) {
+      // Compté par compte, pas par défi : redemander un défi ne remet pas le compteur à zéro.
+      const codeKey = `2fa:${challenge.uid}`;
+      if (await isThrottled(codeKey, MAX_CHALLENGE_FAILURES, RATE_WINDOW_MS)) {
         return NextResponse.json(
           {
             error:
-              "Nombre maximal d'essais atteint pour ce défi. Reconnecte-toi avec ton mot de passe.",
+              "Trop de codes incorrects. Attends quelques minutes avant de réessayer.",
           },
           { status: 429, headers: NO_STORE_HEADERS }
         );
@@ -419,7 +440,6 @@ export async function POST(request: Request) {
       } else {
         const backupCheck = consumeBackupCode(body.code, storedBackups);
         if (!backupCheck.ok) {
-          challengeFailures.set(challenge.jti, priorFails + 1);
           return NextResponse.json(
             {
               error:
@@ -435,7 +455,7 @@ export async function POST(request: Request) {
         ]);
       }
 
-      challengeFailures.delete(challenge.jti);
+      await clearThrottle(codeKey);
       const token = createSessionToken();
       const tokenHash = hashSessionToken(token);
       const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30);
@@ -494,12 +514,15 @@ export async function POST(request: Request) {
               { status: 409, headers: NO_STORE_HEADERS }
             );
           }
+          const refused = await requireConfirmedIdentity(currentUser.id, body.current_password);
+          if (refused) return refused;
         }
         const hasAvatarUpdate = body.avatar_url !== undefined;
         const nextAvatarValue = body.avatar_url ? body.avatar_url : null;
         await pool.query(
           `UPDATE users
            SET display_name = COALESCE($1, display_name),
+               email_verified = email_verified AND ($2::text IS NULL OR LOWER(email) = $2),
                email = COALESCE($2, email),
                enabled_modules = COALESCE($3::jsonb, enabled_modules),
                avatar_url = CASE WHEN $4::boolean THEN $5 ELSE avatar_url END
@@ -536,15 +559,23 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
         }
         const pool = getPool();
+        const passwordKey = `identity:${currentUser.id}`;
+        if (await isThrottled(passwordKey, 8, RATE_WINDOW_MS)) {
+          return NextResponse.json(
+            { error: "Trop de tentatives. Réessaie dans quelques minutes." },
+            { status: 429, headers: NO_STORE_HEADERS }
+          );
+        }
         const uRes = await pool.query("SELECT password_hash FROM users WHERE id = $1", [
           currentUser.id,
         ]);
         const row = uRes.rows[0];
-        if (!row || !verifyPassword(body.current_password, row.password_hash)) {
+        if (!row || !(await verifyPassword(body.current_password, row.password_hash))) {
           return NextResponse.json({ error: "Mot de passe actuel incorrect." }, { status: 401 });
         }
+        await clearThrottle(passwordKey);
         await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
-          hashPassword(body.new_password),
+          await hashPassword(body.new_password),
           currentUser.id,
         ]);
         // Révoquer toutes les autres sessions actives de cet utilisateur (garde uniquement la session courante)
@@ -560,12 +591,14 @@ export async function POST(request: Request) {
     }
 
     if (raw.action === "delete_account") {
-      DeleteAccountSchema.parse(raw);
+      const body = DeleteAccountSchema.parse(raw);
       if (await isDatabaseReady()) {
         const currentUser = await getAuthenticatedUser();
         if (!currentUser) {
           return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
         }
+        const refused = await requireConfirmedIdentity(currentUser.id, body.current_password);
+        if (refused) return refused;
         const pool = getPool();
         const client = await pool.connect();
         try {

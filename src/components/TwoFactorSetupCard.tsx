@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordConfirmField } from "@/components/PasswordConfirmField";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -54,6 +55,8 @@ export function TwoFactorSetupCard({
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askPassword, setAskPassword] = useState(false);
+  const [password, setPassword] = useState("");
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedBackups, setCopiedBackups] = useState(false);
 
@@ -73,13 +76,16 @@ export function TwoFactorSetupCard({
       const res = await fetch("/api/auth/2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "setup" }),
+        body: JSON.stringify({ action: "setup", current_password: password || undefined }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (json.code === "reauth_required") setAskPassword(true);
         setError(json.error || "Impossible de démarrer la configuration 2FA.");
         return;
       }
+      setAskPassword(false);
+      setPassword("");
       setSetupData(json as SetupPayload);
       setCode("");
       setMode("setup");
@@ -246,6 +252,9 @@ export function TwoFactorSetupCard({
       {/* Actions principales en mode repos */}
       {mode === "idle" && (
         <div className="flex flex-wrap gap-2">
+          {askPassword && !mfaEnabled && (
+            <PasswordConfirmField id="ankora-2fa-password" value={password} onChange={setPassword} />
+          )}
           {!mfaEnabled ? (
             <button
               type="button"

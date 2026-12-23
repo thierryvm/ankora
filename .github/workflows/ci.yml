@@ -77,6 +77,9 @@ jobs:
       PGSSLMODE: disable
       ANKORA_ENCRYPTION_KEY: ci-only-key-not-used-anywhere-else
       ANKORA_STRICT_DB: "true"
+      # Local stand-in started by Playwright (e2e/fake-supabase.mjs).
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:5999
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

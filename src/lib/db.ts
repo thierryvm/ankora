@@ -105,9 +105,10 @@ export async function isDatabaseReady(): Promise<boolean> {
   }
 }
 
+/** No default address: without ANKORA_ADMIN_EMAIL, nobody becomes admin by e-mail. */
 export function isAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;
-  const configured = (process.env.ANKORA_ADMIN_EMAIL || "thierry@ankora.be")
+  const configured = (process.env.ANKORA_ADMIN_EMAIL || "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
@@ -154,6 +155,17 @@ export async function ensureFeatureTables(): Promise<void> {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_verified_at TIMESTAMPTZ;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_used_step BIGINT;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_backup_codes JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+    -- Accounts that exist before this column are trusted; new ones start unverified.
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT TRUE;
+    ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT FALSE;
+
+    CREATE TABLE IF NOT EXISTS auth_throttle (
+      key_hash TEXT PRIMARY KEY,
+      attempts INT NOT NULL,
+      reset_at TIMESTAMPTZ NOT NULL
+    );
+    ALTER TABLE auth_throttle ENABLE ROW LEVEL SECURITY;
 
     CREATE TABLE IF NOT EXISTS user_passkeys (
       id TEXT PRIMARY KEY,
@@ -240,7 +252,7 @@ export async function ensureFeatureTables(): Promise<void> {
     .filter(Boolean);
   if (adminEmails.length > 0) {
     await pool.query(
-      `UPDATE users SET is_admin = TRUE WHERE LOWER(email) = ANY($1::text[])`,
+      `UPDATE users SET is_admin = TRUE WHERE email_verified AND LOWER(email) = ANY($1::text[])`,
       [adminEmails]
     );
   }
@@ -252,7 +264,6 @@ export async function ensureFeatureTables(): Promise<void> {
   const defaultOwnerId = ownerRes.rows[0]?.id as string | undefined;
   if (defaultOwnerId) {
     const tables = [
-      "app_settings",
       "accounts",
       "recurring_items",
       "commitments",
@@ -262,6 +273,13 @@ export async function ensureFeatureTables(): Promise<void> {
       "savings_goals",
       "user_feedback",
     ];
+    // One settings row per user: adopt the ownerless one only if the owner has none yet.
+    await pool.query(
+      `UPDATE app_settings SET user_id = $1
+       WHERE ctid = (SELECT ctid FROM app_settings WHERE user_id IS NULL LIMIT 1)
+         AND NOT EXISTS (SELECT 1 FROM app_settings WHERE user_id = $1)`,
+      [defaultOwnerId]
+    );
     for (const tbl of tables) {
       await pool.query(`UPDATE ${tbl} SET user_id = $1 WHERE user_id IS NULL`, [defaultOwnerId]);
     }
@@ -499,7 +517,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     user.is_admin
       ? pool.query("SELECT * FROM user_feedback ORDER BY created_at DESC LIMIT 80")
       : pool.query(
-          "SELECT * FROM user_feedback WHERE user_id = $1 OR LOWER(user_email) = $2 ORDER BY created_at DESC LIMIT 50",
+          "SELECT * FROM user_feedback WHERE user_id = $1 OR (LOWER(user_email) = $2 AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND email_verified)) ORDER BY created_at DESC LIMIT 50",
           [uid, viewerEmailLower]
         ),
   ]);
