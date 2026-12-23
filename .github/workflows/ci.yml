@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+# The four job names are the checks that branch protection requires on main.
+jobs:
+  quality:
+    name: Lint + Typecheck + Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Generates next-env.d.ts, which is not tracked.
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm test
+
+  security:
+    name: Security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high --omit=dev
+
+  e2e:
+    name: Playwright E2E${{ matrix.suffix }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: public
+            suffix: ""
+          - project: authenticated
+            suffix: " (authenticated)"
+    # Must match the @playwright/test version in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ankora
+          POSTGRES_PASSWORD: ankora_ci_only
+          POSTGRES_DB: ankora
+        options: >-
+          --health-cmd "pg_isready -U ankora -d ankora"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway values for a database that only lives during this job.
+      DATABASE_URL: postgresql://ankora:ankora_ci_only@postgres:5432/ankora
+      PGSSLMODE: disable
+      ANKORA_ENCRYPTION_KEY: ci-only-key-not-used-anywhere-else
+      ANKORA_STRICT_DB: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Load the schema and the demo data
+        run: node -e 'const {Client}=require("pg");const c=new Client(process.env.DATABASE_URL);c.connect().then(()=>c.query(require("fs").readFileSync("db/init.sql","utf8"))).then(()=>c.end())'
+      - run: npm run build
+      - run: npx playwright test --project=${{ matrix.project }}
