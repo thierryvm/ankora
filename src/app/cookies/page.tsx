@@ -144,8 +144,8 @@ export default function CookiesPage() {
                 pris connaissance de cette politique afin de ne pas réafficher la bannière.
               </li>
               <li>
-                <code className="text-[12px]">ankora_dismissed_notifs_v1</code> : mémorise les
-                rappels que tu as marqués comme lus dans ton centre de notifications.
+                <code className="text-[12px]">ankora_dismissed_notifs_v1</code> : garde les
+                rappels marqués comme lus sans réseau, le temps de les enregistrer dans ton compte.
               </li>
               <li>
                 <code className="text-[12px]">IndexedDB (mode hors-ligne PWA)</code> : cache local

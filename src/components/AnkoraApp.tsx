@@ -53,6 +53,7 @@ import {
   NotificationCenterSheet,
   buildSmartNotifications,
 } from "./NotificationCenterSheet";
+import { useReadNotifications } from "./useReadNotifications";
 import { LiquidGlassDock } from "./LiquidGlassDock";
 import type {
   BootstrapPayload,
@@ -97,7 +98,6 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   >("profile");
   const [guideOpen, setGuideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [dismissedNotifs, setDismissedNotifs] = useState<string[]>([]);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [offlineInfoToast, setOfflineInfoToast] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -166,15 +166,10 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     }
   };
 
-  // Charger les notifications marquées comme lues et les virements annulables de la session
+  // Charger le choix du bilan du dimanche et les virements annulables de la session
   useEffect(() => {
     try {
       setSundayRecap(window.localStorage.getItem("ankora_sunday_ritual_v1") !== "off");
-      const saved = window.localStorage.getItem("ankora_dismissed_notifs_v1");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setDismissedNotifs(parsed);
-      }
       const savedTransfers = window.sessionStorage.getItem("ankora_recent_transfers_v1");
       if (savedTransfers) {
         const parsed = JSON.parse(savedTransfers);
@@ -294,31 +289,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     () => buildSmartNotifications(data, sundayRecap),
     [data, sundayRecap]
   );
-  const unreadNotifCount = useMemo(
-    () => smartNotifications.filter((n) => !dismissedNotifs.includes(n.id)).length,
-    [smartNotifications, dismissedNotifs]
+  const { readIds, markRead, showAllAgain } = useReadNotifications(data.readNotificationIds);
+  // Only the reminders that still exist: "Tout réafficher (2)" must bring back two of them.
+  const dismissedNotifs = useMemo(
+    () => smartNotifications.filter((n) => readIds.includes(n.id)).map((n) => n.id),
+    [smartNotifications, readIds]
   );
-
-  const dismissNotif = (id: string) => {
-    setDismissedNotifs((prev) => {
-      const next = prev.includes(id) ? prev : [...prev, id];
-      try {
-        window.localStorage.setItem("ankora_dismissed_notifs_v1", JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  };
-
-  const resetDismissedNotifs = () => {
-    setDismissedNotifs([]);
-    try {
-      window.localStorage.removeItem("ankora_dismissed_notifs_v1");
-    } catch {
-      // Ignore
-    }
-  };
+  const unreadNotifCount = smartNotifications.length - dismissedNotifs.length;
 
   // Auto-fermeture des toasts après 8 secondes
   useEffect(() => {
@@ -1273,8 +1250,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         data={data}
         notifications={smartNotifications}
         dismissedIds={dismissedNotifs}
-        onDismiss={dismissNotif}
-        onResetDismissed={resetDismissedNotifs}
+        onDismiss={markRead}
+        onResetDismissed={showAllAgain}
         onRepatriate={async (payload) => {
           const res = await mutate("/api/transactions", "POST", {
             title: payload.title,
