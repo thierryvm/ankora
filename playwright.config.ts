@@ -16,7 +16,7 @@ export default defineConfig({
   },
   projects: [
     { name: "public", testMatch: /public\.spec\.ts/ },
-    { name: "authenticated", testMatch: /(authenticated|security)\.spec\.ts/ },
+    { name: "authenticated", testMatch: /(authenticated|security|money)\.spec\.ts/ },
   ],
   webServer: [
     {
