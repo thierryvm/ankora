@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordConfirmField } from "@/components/PasswordConfirmField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
@@ -87,6 +88,7 @@ interface ProfileSheetProps {
   onUpdateProfile: (patch: {
     display_name?: string;
     email?: string;
+    current_password?: string;
     avatar_url?: string | null;
     passkey_enabled?: boolean;
     mfa_enabled?: boolean;
@@ -96,7 +98,7 @@ interface ProfileSheetProps {
       lissage: boolean;
       csvImport: boolean;
     };
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onAuthAction: (payload: {
     action: "register" | "login" | "logout" | "verify_2fa";
     email?: string;
@@ -214,8 +216,8 @@ export function ProfileSheet({
   const [editingReplyId, setEditingReplyId] = useState<string | null>(null);
 
   // Profil
-  const [displayName, setDisplayName] = useState(data.user?.display_name ?? "Thierry");
-  const [email, setEmail] = useState(data.user?.email ?? "thierry@ankora.be");
+  const [displayName, setDisplayName] = useState(data.user?.display_name ?? "");
+  const [email, setEmail] = useState(data.user?.email ?? "");
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -250,8 +252,8 @@ export function ProfileSheet({
     if (open) {
       setSubTab(initialSubTab);
       setFbContext(currentScreenLabel);
-      setDisplayName(data.user?.display_name ?? "Thierry");
-      setEmail(data.user?.email ?? "thierry@ankora.be");
+      setDisplayName(data.user?.display_name ?? "");
+      setEmail(data.user?.email ?? "");
       setSavingsMode(data.settings.savings_target_mode);
       setSavingsAmount(data.settings.savings_target_amount);
       setSavingsPercent(data.settings.savings_target_percent);
@@ -446,9 +448,20 @@ export function ProfileSheet({
     setTimeout(() => setSavedNotice(null), 2200);
   };
 
+  const [emailPassword, setEmailPassword] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [askDeletePassword, setAskDeletePassword] = useState(false);
+  const emailChanged = email.trim().toLowerCase() !== (data.user?.email ?? "").toLowerCase();
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onUpdateProfile({ display_name: displayName.trim(), email: email.trim() });
+    const saved = await onUpdateProfile({
+      display_name: displayName.trim(),
+      email: email.trim(),
+      current_password: emailPassword || undefined,
+    });
+    if (!saved) return;
+    setEmailPassword("");
     flashSaved("Profil mis à jour");
   };
 
@@ -769,6 +782,13 @@ export function ProfileSheet({
                   className="apple-input w-full px-3.5 py-2.5 text-[14px]"
                 />
               </div>
+              {emailChanged && (
+                <PasswordConfirmField
+                  id="ankora-email-password"
+                  value={emailPassword}
+                  onChange={setEmailPassword}
+                />
+              )}
             </div>
 
             {/* Formule actuelle transparente */}
@@ -1666,6 +1686,13 @@ export function ProfileSheet({
                     autoCorrect="off"
                     className="apple-input w-full px-3 py-2 font-mono text-[13px] font-semibold uppercase"
                   />
+                  {askDeletePassword && (
+                    <PasswordConfirmField
+                      id="ankora-delete-password"
+                      value={deletePassword}
+                      onChange={setDeletePassword}
+                    />
+                  )}
                   {deleteAccountError && (
                     <p role="alert" className="text-[11.5px] font-medium text-[var(--red)]">
                       {deleteAccountError}
@@ -1687,10 +1714,12 @@ export function ProfileSheet({
                             body: JSON.stringify({
                               action: "delete_account",
                               confirm_text: deleteConfirmText.trim(),
+                              current_password: deletePassword || undefined,
                             }),
                           });
                           const json = await res.json().catch(() => ({}));
                           if (!res.ok) {
+                            if (json.code === "reauth_required") setAskDeletePassword(true);
                             setDeleteAccountError(
                               json.error || "Impossible de supprimer le compte pour le moment."
                             );

@@ -140,7 +140,7 @@ export async function DELETE(request: Request) {
         await getPool().query("DELETE FROM user_feedback WHERE id = $1", [id]);
       } else {
         await getPool().query(
-          "DELETE FROM user_feedback WHERE id = $1 AND (user_id = $2 OR LOWER(user_email) = $3)",
+          "DELETE FROM user_feedback WHERE id = $1 AND (user_id = $2 OR (LOWER(user_email) = $3 AND EXISTS (SELECT 1 FROM users WHERE id = $2 AND email_verified)))",
           [id, auth.user.id, viewerEmail]
         );
       }

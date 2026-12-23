@@ -39,6 +39,29 @@ function redirectWithError(origin: string, code: string, isHttps: boolean) {
   return res;
 }
 
+async function claimUnverifiedAccount(userId: string): Promise<void> {
+  const unguessableHash = await hashPassword(randomBytes(48).toString("hex"));
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("DELETE FROM user_sessions WHERE user_id = $1", [userId]);
+    await client.query("DELETE FROM user_passkeys WHERE user_id = $1", [userId]);
+    await client.query(
+      `UPDATE users
+       SET email_verified = TRUE, password_hash = $2, passkey_enabled = FALSE,
+           totp_pending_secret_encrypted = NULL
+       WHERE id = $1`,
+      [userId, unguessableHash]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function GET(request: NextRequest) {
   const origin = getPublicOrigin(request);
   const isHttps = origin.startsWith("https://");
@@ -112,7 +135,7 @@ export async function GET(request: NextRequest) {
     const pool = getPool();
 
     const existingRes = await pool.query(
-      `SELECT id, mfa_enabled, totp_secret_encrypted
+      `SELECT id, mfa_enabled, totp_secret_encrypted, email_verified
        FROM users WHERE LOWER(email) = $1 LIMIT 1`,
       [rawEmail]
     );
@@ -124,12 +147,17 @@ export async function GET(request: NextRequest) {
       const row = existingRes.rows[0];
       userId = String(row.id);
       requires2fa = Boolean(row.mfa_enabled) && Boolean(row.totp_secret_encrypted);
+      if (!row.email_verified && !requires2fa) {
+        // Google proves who owns this address; whoever opened the account before never did,
+        // so every other way in is closed. With 2FA on, the code stays mandatory instead.
+        await claimUnverifiedAccount(userId);
+      }
     } else {
       // Nouveau compte Google : espace 100 % vierge et privé (mot de passe aléatoire fort non devinable)
-      const unguessableHash = hashPassword(randomBytes(48).toString("hex"));
+      const unguessableHash = await hashPassword(randomBytes(48).toString("hex"));
       const inserted = await pool.query(
-        `INSERT INTO users (email, display_name, password_hash, is_admin)
-         VALUES ($1, $2, $3, $4) RETURNING id`,
+        `INSERT INTO users (email, display_name, password_hash, is_admin, email_verified)
+         VALUES ($1, $2, $3, $4, TRUE) RETURNING id`,
         [rawEmail, displayName, unguessableHash, isAdminEmail(rawEmail)]
       );
       userId = String(inserted.rows[0].id);

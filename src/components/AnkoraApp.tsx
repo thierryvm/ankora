@@ -1313,7 +1313,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           await mutate("/api/settings", "PATCH", patch);
         }}
         onUpdateProfile={async (patch) => {
-          await mutate("/api/auth", "POST", { action: "update_profile", ...patch });
+          const result = await mutate("/api/auth", "POST", { action: "update_profile", ...patch });
+          return result.ok;
         }}
         onAuthAction={async (payload) => {
           try {

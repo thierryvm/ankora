@@ -14,6 +14,7 @@ import {
   SESSION_COOKIE_NAME,
   WEBAUTHN_CHALLENGE_COOKIE,
 } from "@/lib/auth";
+import { isThrottled } from "@/lib/auth-throttle";
 import { hashSessionToken } from "@/lib/crypto";
 import {
   ensureFeatureTables,
@@ -27,32 +28,19 @@ import {
   signWebAuthnChallenge,
   verifyWebAuthnChallengeCookie,
 } from "@/lib/webauthn";
+import { requireConfirmedIdentity } from "@/lib/identity";
+import { extractClientIp } from "@/lib/rate-limit";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
-// Rate limit léger anti-brute-force sur les requêtes publiques Passkey
-const passkeyAttempts = new Map<string, number[]>();
 const PASSKEY_WINDOW_MS = 10 * 60 * 1000;
 const MAX_PASSKEY_ATTEMPTS = 20;
 
-function isPasskeyRateLimited(request: NextRequest): boolean {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "local";
-  const now = Date.now();
-  const recent = (passkeyAttempts.get(ip) ?? []).filter((t) => now - t < PASSKEY_WINDOW_MS);
-  if (recent.length >= MAX_PASSKEY_ATTEMPTS) {
-    passkeyAttempts.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  passkeyAttempts.set(ip, recent);
-  return false;
-}
-
 const PasskeyActionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("register_options") }),
+  z.object({
+    action: z.literal("register_options"),
+    current_password: z.string().max(200).optional(),
+  }),
   z.object({
     action: z.literal("register_verify"),
     response: z.unknown(),
@@ -115,13 +103,6 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    if (isPasskeyRateLimited(request)) {
-      return NextResponse.json(
-        { error: "Trop de tentatives. Patientez quelques minutes." },
-        { status: 429, headers: NO_STORE_HEADERS }
-      );
-    }
-
     if (!(await isDatabaseReady())) {
       return NextResponse.json(
         { error: "Service temporairement indisponible." },
@@ -130,6 +111,13 @@ export async function POST(request: NextRequest) {
     }
 
     await ensureFeatureTables();
+    const ipKey = `passkey-ip:${extractClientIp(request)}`;
+    if (await isThrottled(ipKey, MAX_PASSKEY_ATTEMPTS, PASSKEY_WINDOW_MS)) {
+      return NextResponse.json(
+        { error: "Trop de tentatives. Patientez quelques minutes." },
+        { status: 429, headers: NO_STORE_HEADERS }
+      );
+    }
     const raw = await request.json();
     const body = PasskeyActionSchema.parse(raw);
     const { rpName, rpID, expectedOrigin, isHttps } = resolveWebAuthnRp(request);
@@ -141,6 +129,8 @@ export async function POST(request: NextRequest) {
     if (body.action === "register_options") {
       const auth = await requireApiUser();
       if (!auth.ok) return auth.response;
+      const refused = await requireConfirmedIdentity(auth.user.id, body.current_password);
+      if (refused) return refused;
 
       const existing = await pool.query(
         `SELECT id, transports FROM user_passkeys WHERE user_id = $1`,
