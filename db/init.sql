@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS commitments (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 5. Paliers d'un engagement (ex. 220 €/mois x 6 mois puis solde final renégociable)
+-- 5. Paliers d'un engagement (ex. 100 €/mois x 6 mois puis solde final renégociable)
 CREATE TABLE IF NOT EXISTS commitment_phases (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   commitment_id UUID NOT NULL REFERENCES commitments(id) ON DELETE CASCADE,
@@ -162,7 +162,9 @@ CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(occurred_on DES
 CREATE INDEX IF NOT EXISTS idx_transactions_tax ON transactions(tax_year, tax_category);
 CREATE INDEX IF NOT EXISTS idx_commitment_phases_parent ON commitment_phases(commitment_id, phase_order);
 
--- Jeu de données basé sur les factures réelles partagées (Belgique) — inséré uniquement si la base est vide
+-- Jeu de démonstration (Belgique) : personnes, factures et montants INVENTÉS.
+-- Dépôt public : ne jamais y mettre de vrais montants (vérifié par tests/no-real-data.test.mjs).
+-- Inséré uniquement si la base est vide.
 DO $$
 DECLARE
   acc_main UUID := '11111111-1111-4111-8111-111111111101';
@@ -178,59 +180,59 @@ BEGIN
 
   IF NOT EXISTS (SELECT 1 FROM accounts) THEN
     INSERT INTO accounts (id, name, role, institution, balance, color, sort_order) VALUES
-      (acc_main, 'Belfius Principal', 'main',    'Belfius', 2480.00, '#C8102E', 1),
-      (acc_sav,  'Belfius Épargne',   'savings', 'Belfius', 2150.00, '#14b8a6', 2),
-      (acc_rev,  'Revolut',           'daily',   'Revolut',  460.00, '#0075EB', 3),
+      (acc_main, 'Belfius Principal', 'main',    'Belfius', 1850.00, '#C8102E', 1),
+      (acc_sav,  'Belfius Épargne',   'savings', 'Belfius', 2200.00, '#14b8a6', 2),
+      (acc_rev,  'Revolut',           'daily',   'Revolut',  320.00, '#0075EB', 3),
       (acc_res,  'Compte Réserve',    'other',   'Secondaire', 300.00, '#ffd60a', 4);
 
     INSERT INTO recurring_items
       (title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, paid_months, notes)
     VALUES
       -- Rentrée
-      ('Revenu mensuel', 'income', 2850.00, 'monthly', acc_main, NULL, 0, 28, '2026-12-28', 'Revenus', NULL, ARRAY['2026-12'], 'Modifiable selon votre salaire réel'),
+      ('Salaire net', 'income', 2400.00, 'monthly', acc_main, NULL, 0, 28, '2026-12-28', 'Revenus', NULL, ARRAY['2026-12'], 'Exemple de rentrée principale'),
 
-      -- 13 factures mensuelles exactes (total 1 569,35 €/mois)
-      ('Loyer',                'fixed_bill', 740.00, 'monthly', acc_main, NULL, 0,  1, '2026-12-01', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Échéance du 1er'),
-      ('Charges (immeuble)',   'fixed_bill', 120.00, 'monthly', acc_main, NULL, 0,  1, '2026-12-01', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Charges communes'),
-      ('Pension alimentaire',  'fixed_bill', 120.00, 'monthly', acc_main, NULL, 0,  1, '2026-12-01', 'Pension alimentaire', 'pension_alimentaire', ARRAY['2026-12'], 'Cadre VIII (1390) · 60 % déductible en 2026 (50 % dès 2027)'),
-      ('Belfius',              'fixed_bill',   5.90, 'monthly', acc_main, NULL, 0,  4, '2026-12-04', 'Impôts & Admin',     NULL, ARRAY['2026-12'], 'Pack compte bancaire'),
-      ('Orange',               'fixed_bill',  82.00, 'monthly', acc_main, NULL, 0,  4, '2026-12-04', 'Télécom & Abos',     NULL, ARRAY['2026-12'], 'Internet + mobile'),
-      ('Assurance auto',       'fixed_bill', 150.27, 'monthly', acc_main, NULL, 0,  5, '2026-12-05', 'Carburant & Mobilité', NULL, ARRAY['2026-12'], 'Prime mensuelle'),
-      ('Solidaris (1)',        'fixed_bill',  13.50, 'monthly', acc_main, NULL, 0,  9, '2026-12-09', 'Santé',              NULL, '{}', 'Cotisation mutuelle 1'),
-      ('Amazon Prime',         'fixed_bill',   2.99, 'monthly', acc_main, NULL, 0,  9, '2026-12-09', 'Télécom & Abos',     NULL, '{}', 'Abonnement mensuel'),
-      ('FGTB',                 'fixed_bill',  18.50, 'monthly', acc_main, NULL, 0, 10, '2026-12-10', 'Impôts & Admin',     NULL, '{}', 'Cotisation syndicale'),
-      ('Solidaris (2)',        'fixed_bill',  21.48, 'monthly', acc_main, NULL, 0, 12, '2026-12-12', 'Santé',              NULL, '{}', 'Assurance complémentaire'),
-      ('EnergyVision',         'fixed_bill',  42.21, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Électricité'),
-      ('Apple One',            'fixed_bill',   2.99, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Télécom & Abos',     NULL, '{}', 'Services Apple'),
-      ('Crédit voiture',       'fixed_bill', 249.51, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Carburant & Mobilité', NULL, '{}', 'Mensualité auto'),
+      -- 13 factures mensuelles d'exemple (total 1 270,00 €/mois)
+      ('Loyer', 'fixed_bill', 650.00, 'monthly', acc_main, NULL, 0, 1, '2026-12-01', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Échéance du 1er'),
+      ('Charges (immeuble)', 'fixed_bill', 90.00, 'monthly', acc_main, NULL, 0, 1, '2026-12-01', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Charges communes'),
+      ('Épargne-pension', 'fixed_bill', 80.00, 'monthly', acc_main, NULL, 0, 1, '2026-12-01', 'Impôts & Admin', 'epargne_pension', ARRAY['2026-12'], 'Cadre X (1361) · exemple de versement déductible'),
+      ('Frais bancaires', 'fixed_bill', 5.00, 'monthly', acc_main, NULL, 0, 4, '2026-12-04', 'Impôts & Admin', NULL, ARRAY['2026-12'], 'Pack compte bancaire'),
+      ('Internet + mobile', 'fixed_bill', 70.00, 'monthly', acc_main, NULL, 0, 4, '2026-12-04', 'Télécom & Abos', NULL, ARRAY['2026-12'], 'Abonnement télécom'),
+      ('Assurance auto', 'fixed_bill', 60.00, 'monthly', acc_main, NULL, 0, 5, '2026-12-05', 'Carburant & Mobilité', NULL, ARRAY['2026-12'], 'Prime mensuelle'),
+      ('Mutuelle', 'fixed_bill', 15.00, 'monthly', acc_main, NULL, 0, 9, '2026-12-09', 'Santé', NULL, '{}', 'Cotisation mutuelle'),
+      ('Streaming vidéo', 'fixed_bill', 10.00, 'monthly', acc_main, NULL, 0, 9, '2026-12-09', 'Télécom & Abos', NULL, '{}', 'Abonnement mensuel'),
+      ('Assurance familiale', 'fixed_bill', 20.00, 'monthly', acc_main, NULL, 0, 10, '2026-12-10', 'Impôts & Admin', NULL, '{}', 'Prime mensuelle'),
+      ('Assurance hospitalisation', 'fixed_bill', 25.00, 'monthly', acc_main, NULL, 0, 12, '2026-12-12', 'Santé', NULL, '{}', 'Assurance complémentaire'),
+      ('Électricité', 'fixed_bill', 55.00, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Logement & Énergie', NULL, ARRAY['2026-12'], 'Acompte mensuel'),
+      ('Musique en ligne', 'fixed_bill', 10.00, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Télécom & Abos', NULL, '{}', 'Abonnement mensuel'),
+      ('Crédit voiture', 'fixed_bill', 180.00, 'monthly', acc_main, NULL, 0, 15, '2026-12-15', 'Carburant & Mobilité', NULL, '{}', 'Mensualité auto'),
 
-      -- 5 factures périodiques lissées exactes (effort lissé : 59,00 €/mois)
-      ('S.W.D.E (eaux)', 'smoothed_provision',  45.00, 'quarterly', acc_main, acc_sav,  15.00, 15, '2027-02-15', 'Logement & Énergie', NULL, '{}', 'Trimestriel — 15,00 €/mois lissés'),
-      ('Taxe égout',     'smoothed_provision',  55.00, 'annual',    acc_main, acc_sav,  41.25,  1, '2027-03-01', 'Impôts & Admin',     NULL, '{}', 'Annuel — 4,58 €/mois lissés'),
-      ('Taxe poubelle',  'smoothed_provision', 120.00, 'annual',    acc_main, acc_sav,  90.00, 10, '2027-03-10', 'Impôts & Admin',     NULL, '{}', 'Annuel — 10,00 €/mois lissés'),
-      ('Dashlane',       'smoothed_provision',  53.00, 'annual',    acc_main, acc_sav,  35.33,  1, '2027-04-01', 'Télécom & Abos',     NULL, '{}', 'Annuel — 4,42 €/mois lissés'),
-      ('Taxe voiture',   'smoothed_provision', 300.00, 'annual',    acc_main, acc_sav, 125.00,  3, '2027-07-03', 'Carburant & Mobilité', NULL, '{}', 'Annuel — 25,00 €/mois lissés');
+      -- 5 factures périodiques lissées d'exemple (effort lissé : 60,00 €/mois)
+      ('Eau', 'smoothed_provision', 60.00, 'quarterly', acc_main, acc_sav, 20.00, 15, '2027-02-15', 'Logement & Énergie', NULL, '{}', 'Trimestriel — 20,00 €/mois lissés'),
+      ('Taxe égout', 'smoothed_provision', 60.00, 'annual', acc_main, acc_sav, 45.00, 1, '2027-03-01', 'Impôts & Admin', NULL, '{}', 'Annuel — 5,00 €/mois lissés'),
+      ('Taxe déchets', 'smoothed_provision', 120.00, 'annual', acc_main, acc_sav, 90.00, 10, '2027-03-10', 'Impôts & Admin', NULL, '{}', 'Annuel — 10,00 €/mois lissés'),
+      ('Abonnement logiciel', 'smoothed_provision', 60.00, 'annual', acc_main, acc_sav, 40.00, 1, '2027-04-01', 'Télécom & Abos', NULL, '{}', 'Annuel — 5,00 €/mois lissés'),
+      ('Taxe de circulation', 'smoothed_provision', 240.00, 'annual', acc_main, acc_sav, 100.00, 3, '2027-07-03', 'Carburant & Mobilité', NULL, '{}', 'Annuel — 20,00 €/mois lissés');
 
-    -- Engagement SPF Finances (4 918,34 € : 6 × 220 € + solde final 3 598,34 € renégociable)
+    -- Plan d'apurement d'exemple (1 500 € : 6 × 100 € + solde final 900 € renégociable)
     INSERT INTO commitments
       (id, title, creditor, commitment_type, total_initial, remaining_balance, account_id, tax_category, renegotiable, review_date, status, paid_months, notes)
     VALUES
-      (com_spf, 'Impôt SPF', 'SPF Finances Belgique', 'tax_plan', 4918.34, 4698.34, acc_main, 'impots_versements', TRUE, '2027-05-05', 'active', ARRAY['2026-12'], 'Échéancier : 5 décembre 2026 → 5 juin 2027 (6 × 220 € + solde final 3 598,34 € renégociable)');
+      (com_spf, 'Impôt SPF', 'SPF Finances Belgique', 'tax_plan', 1500.00, 1400.00, acc_main, 'impots_versements', TRUE, '2027-05-05', 'active', ARRAY['2026-12'], 'Échéancier d''exemple : 6 × 100 € + solde final 900 € renégociable');
 
     INSERT INTO commitment_phases
       (commitment_id, phase_order, label, monthly_amount, months_count, months_paid, start_date, is_balloon_balance)
     VALUES
-      (com_spf, 1, 'Mensualités accordées (6 mois)', 220.00, 6, 1, '2026-12-05', FALSE),
-      (com_spf, 2, 'Solde final (renégociable)',     3598.34, 1, 0, '2027-06-05', TRUE);
+      (com_spf, 1, 'Mensualités accordées (6 mois)', 100.00, 6, 1, '2026-12-05', FALSE),
+      (com_spf, 2, 'Solde final (renégociable)',     900.00, 1, 0, '2027-06-05', TRUE);
 
     INSERT INTO transactions
       (title, amount, kind, account_id, to_account_id, category, tax_category, tax_year, receipt_label, occurred_on, is_provision_transfer, notes)
     VALUES
-      ('Loyer décembre', 740.00, 'expense', acc_main, NULL, 'Logement & Énergie', NULL, 2026, NULL, '2026-12-01', FALSE, 'Virement mensuel'),
-      ('Impôt SPF — Échéance 1/7', 220.00, 'expense', acc_main, NULL, 'Impôts & Admin', 'impots_versements', 2026, 'Preuve_SPF_dec_2026.pdf', '2026-12-05', FALSE, 'Plan d''apurement SPF'),
-      ('Colruyt — Courses semaine', 84.60, 'expense', acc_rev, NULL, 'Courses', NULL, 2026, NULL, '2026-12-04', FALSE, 'Courses alimentaires'),
-      ('TotalEnergies — Plein essence', 62.40, 'expense', acc_main, NULL, 'Carburant & Mobilité', NULL, 2026, NULL, '2026-12-03', FALSE, 'Station autoroute'),
-      ('Virement lissage & épargne', 309.00, 'transfer', acc_main, acc_sav, 'Provisions & Épargne', NULL, 2026, NULL, '2026-12-01', TRUE, '59 € provisions + 250 € épargne libre'),
-      ('Virement vie courante', 692.65, 'transfer', acc_main, acc_rev, 'Vie courante', NULL, 2026, NULL, '2026-12-01', FALSE, 'Budget mensuel Revolut');
+      ('Loyer décembre', 650.00, 'expense', acc_main, NULL, 'Logement & Énergie', NULL, 2026, NULL, '2026-12-01', FALSE, 'Virement mensuel'),
+      ('Impôt SPF — Échéance 1/7', 100.00, 'expense', acc_main, NULL, 'Impôts & Admin', 'impots_versements', 2026, 'Preuve_SPF_dec_2026.pdf', '2026-12-05', FALSE, 'Plan d''apurement SPF'),
+      ('Supermarché — Courses semaine', 85.00, 'expense', acc_rev, NULL, 'Courses', NULL, 2026, NULL, '2026-12-04', FALSE, 'Courses alimentaires'),
+      ('Station-service — Plein essence', 60.00, 'expense', acc_main, NULL, 'Carburant & Mobilité', NULL, 2026, NULL, '2026-12-03', FALSE, 'Exemple'),
+      ('Virement lissage & épargne', 310.00, 'transfer', acc_main, acc_sav, 'Provisions & Épargne', NULL, 2026, NULL, '2026-12-01', TRUE, '60 € provisions + 250 € épargne libre'),
+      ('Virement vie courante', 600.00, 'transfer', acc_main, acc_rev, 'Vie courante', NULL, 2026, NULL, '2026-12-01', FALSE, 'Budget mensuel Revolut');
   END IF;
 END $$;

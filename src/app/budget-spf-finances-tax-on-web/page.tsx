@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: "Comment Ankora gère-t-elle un plan d'apurement SPF en deux étapes ?",
-    a: "Chaque engagement peut combiner une phase de mensualités régulières (par exemple 6 × 220 €) et une échéance finale renégociable. Une seule source calendrier aligne ton tableau de bord, tes factures, ta projection 12 mois et tes versements Tax-on-web.",
+    a: "Chaque engagement peut combiner une phase de mensualités régulières (par exemple 6 × 100 €) et une échéance finale renégociable. Une seule source calendrier aligne ton tableau de bord, tes factures, ta projection 12 mois et tes versements Tax-on-web.",
   },
   {
     q: "Mon PDF MyMinfin est-il stocké sur un serveur ?",
