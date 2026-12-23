@@ -71,3 +71,32 @@ test("the account buttons fit on a small phone", async ({ page }) => {
     expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
 });
+
+test("the Sunday summary appears in the bell, and only when it is wanted", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-27T10:00:00+01:00"));
+  await openApp(page);
+  const { accounts } = await (await page.request.get("/api/bootstrap")).json();
+  const main = accounts.find((account: { role: string }) => account.role === "main");
+  const headers = { origin: ORIGIN };
+  await page.request.patch("/api/accounts", { headers, data: { id: main.id, balance: 500 } });
+  const saved = await page.request.post("/api/transactions", {
+    headers,
+    data: {
+      title: "Courses",
+      amount: 40,
+      kind: "expense",
+      account_id: main.id,
+      category: "Courses",
+      occurred_on: "2026-12-26",
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await page.reload();
+
+  await page.getByRole("button", { name: /notification/i }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Ton bilan du dimanche")).toBeVisible();
+  await expect(dialog.getByText(/dépensé 40,00\s€.*reste 460,00\s€/)).toBeVisible();
+  await dialog.getByRole("switch", { name: /dimanche/ }).click();
+  await expect(dialog.getByText("Ton bilan du dimanche")).toBeHidden();
+});

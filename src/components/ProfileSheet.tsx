@@ -1444,7 +1444,7 @@ export function ProfileSheet({
                   </p>
                 </div>
                 <span className="shrink-0 rounded-full border border-[var(--green)]/30 bg-[var(--green-soft)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--green)]">
-                  Chiffré
+                  Protégée
                 </span>
               </div>
             ) : (

@@ -86,8 +86,8 @@ export default function MentionsLegalesPage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Base de données :</strong> PostgreSQL
-                hébergé en Union européenne (Supabase UE) avec isolation stricte par utilisateur (Row
-                Level Security) et chiffrement AES-256-GCM des champs sensibles.
+                hébergé en Union européenne (Supabase UE) avec accès direct aux tables fermé (Row Level
+                Security), requêtes filtrées par utilisateur et chiffrement AES-256-GCM des champs sensibles.
               </li>
             </ul>
           </section>
