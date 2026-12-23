@@ -97,7 +97,7 @@ test("the export holds budgets, savings goals and messages too", async ({ page }
 
 test("the sidebar opens the profile tab, not the last one visited", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("button", { name: /Régler/ }).click();
+  await openProfile(page, "Épargne");
   await expect(page.getByText("Stratégie d'épargne libre")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /Profil, comptes & sécurité/ }).click();
