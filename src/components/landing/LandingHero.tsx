@@ -12,7 +12,7 @@ export function LandingHero({ action }: { action: ReactNode }) {
       <div className="flex flex-col gap-[22px] lg:pt-12">
         <p
           data-testid="definition"
-          className="max-w-[30em] text-wrap text-[19px] leading-snug text-[#c4c8d1] sm:text-[22px]"
+          className="max-w-[30em] text-pretty text-[19px] leading-snug text-[#c4c8d1] sm:text-[22px]"
         >
           <strong className="font-semibold text-teal-300">{SITE_DEFINITION.what}</strong>
           {SITE_DEFINITION.benefit}
