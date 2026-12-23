@@ -95,6 +95,29 @@ test("sensitive changes ask for the password again", async ({ request }) => {
   expect((await pool.query("SELECT 1 FROM users WHERE email = $1", [next])).rows).toEqual([]);
 });
 
+test("deleting an account erases its sign-in record, never someone else's", async ({ request }) => {
+  await pool.query("CREATE SCHEMA IF NOT EXISTS auth");
+  await pool.query("CREATE TABLE IF NOT EXISTS auth.users (email TEXT)");
+  const recordOf = async (email: string) =>
+    (await pool.query("SELECT 1 FROM auth.users WHERE email = $1", [email])).rowCount;
+  const remove = (current_password: string) =>
+    post(request, { action: "delete_account", confirm_text: "SUPPRIMER", current_password });
+
+  const owner = await register(request);
+  const bystander = newEmail();
+  await pool.query("INSERT INTO auth.users VALUES ($1), ($2)", [owner.email, bystander]);
+  await pool.query("UPDATE users SET email_verified = TRUE WHERE email = $1", [owner.email]);
+  expect((await remove(owner.password)).status()).toBe(200);
+  expect(await recordOf(owner.email)).toBe(0);
+  expect(await recordOf(bystander)).toBe(1);
+
+  // An address that was only typed in proves nothing: its record stays.
+  const unproven = await register(request);
+  await pool.query("INSERT INTO auth.users VALUES ($1)", [unproven.email]);
+  expect((await remove(unproven.password)).status()).toBe(200);
+  expect(await recordOf(unproven.email)).toBe(1);
+});
+
 test("a Google login closes every other way into an unverified account", async ({ playwright }) => {
   const squatter = await playwright.request.newContext({ baseURL: ORIGIN });
   const owner = await playwright.request.newContext({ baseURL: ORIGIN });

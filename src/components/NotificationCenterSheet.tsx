@@ -15,6 +15,7 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { findDoubleDebts } from "@/lib/double-debt";
 import { computeLivePosition } from "@/lib/live-position";
 import {
   computeMonthlySummary,
@@ -158,6 +159,22 @@ export function buildSmartNotifications(
         scrollToId: "section-factures-mensuelles",
       });
     }
+  }
+
+  // 2b. Dette encodée à la fois en facture et en engagement : retirée deux fois du disponible
+  for (const { bill, commitment, amount } of findDoubleDebts(data.recurringItems, data.commitments)) {
+    items.push({
+      id: `notif-double-${bill.id}-${commitment.id}`,
+      priority: "soon",
+      kind: "commitment",
+      title: `Notée deux fois ? ${commitment.title}`,
+      message: `La facture « ${bill.title} » et l'engagement « ${commitment.title} » ont le même montant (${formatEur(amount)} par mois). Si c'est la même dette, garde l'engagement et supprime la facture : sinon, elle est retirée deux fois.`,
+      amount,
+      dueLabel: "À vérifier",
+      actionLabel: "Voir les factures",
+      navigateTab: "bills",
+      scrollToId: "section-factures-mensuelles",
+    });
   }
 
   // 3. Conseil proactif épargne & coussin mois suivants

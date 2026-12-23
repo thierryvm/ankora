@@ -100,3 +100,39 @@ test("the Sunday summary appears in the bell, and only when it is wanted", async
   await dialog.getByRole("switch", { name: /dimanche/ }).click();
   await expect(dialog.getByText("Ton bilan du dimanche")).toBeHidden();
 });
+
+test("a debt entered as a bill and as a commitment is pointed out", async ({ page }) => {
+  await openApp(page);
+  const headers = { origin: ORIGIN };
+  const addBill = (title: string, amount: number) =>
+    page.request.post("/api/recurring", {
+      headers,
+      data: { title, kind: "fixed_bill", amount, frequency: "monthly" },
+    });
+  const commitment = await page.request.post("/api/commitments", {
+    headers,
+    data: {
+      title: "Impôts 2025",
+      creditor: "SPF Finances",
+      commitment_type: "tax_plan",
+      total_initial: 600,
+      remaining_balance: 600,
+      phases: [{ label: "Mensualités", monthly_amount: 100, months_count: 6 }],
+    },
+  });
+  expect(commitment.ok(), await commitment.text()).toBe(true);
+  // Same amount for another purpose, then same debt with another amount: no warning.
+  expect((await addBill("Internet", 100)).ok()).toBe(true);
+  expect((await addBill("Impôt communal", 50)).ok()).toBe(true);
+  await page.reload();
+  const bell = page.getByRole("button", { name: /notification/i }).first();
+  await bell.click();
+  const warning = page.getByRole("dialog").getByText("Notée deux fois ? Impôts 2025");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(warning).toBeHidden();
+
+  expect((await addBill("Mon impôt", 100)).ok()).toBe(true);
+  await page.reload();
+  await bell.click();
+  await expect(warning).toBeVisible();
+});
