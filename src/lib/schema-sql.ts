@@ -109,6 +109,15 @@ export const SCHEMA_SQL = `
     );
     ALTER TABLE request_log ENABLE ROW LEVEL SECURITY;
 
+    -- Reminders already read, kept with the account so that every device agrees.
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      notification_id TEXT NOT NULL,
+      read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, notification_id)
+    );
+    ALTER TABLE notification_reads ENABLE ROW LEVEL SECURITY;
+
     -- Autoriser le rôle Portefeuille Espèces ('cash') sur les bases existantes
     ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_role_check;
     ALTER TABLE accounts ADD CONSTRAINT accounts_role_check CHECK (role IN ('main', 'savings', 'daily', 'cash', 'other'));

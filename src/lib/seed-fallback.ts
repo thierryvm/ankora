@@ -511,5 +511,6 @@ export function createInitialFallbackState(): BootstrapPayload {
       },
     ],
     feedbackItems: [],
+    readNotificationIds: [],
   };
 }

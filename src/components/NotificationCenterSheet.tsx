@@ -16,16 +16,13 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { findDoubleDebts } from "@/lib/double-debt";
-import { computeLivePosition } from "@/lib/live-position";
+import { buildSundayRecap } from "@/lib/sunday-recap";
 import {
   computeMonthlySummary,
   computeUpcomingAlerts,
   formatEur,
   formatShortDate,
-  getLocalIsoDate,
   getLocalYearMonth,
-  isDailyLivingExpense,
-  round2,
 } from "@/lib/budget";
 import type { BootstrapPayload } from "@/lib/types";
 
@@ -51,29 +48,6 @@ export interface SmartNotificationItem {
   secondaryNavigateTab?: "overview" | "bills" | "accounts" | "commitments";
   secondaryScrollToId?: string;
   openFeedbackTab?: boolean;
-}
-
-/** The Sunday summary promised by the switch in this window. */
-function buildSundayRecap(data: BootstrapPayload, today: Date): SmartNotificationItem {
-  const from = new Date(today);
-  from.setDate(today.getDate() - 6);
-  const fromIso = getLocalIsoDate(from);
-  const todayIso = getLocalIsoDate(today);
-  const spent = data.transactions
-    .filter((t) => t.occurred_on >= fromIso && t.occurred_on <= todayIso)
-    .filter((t) => isDailyLivingExpense(t, data.recurringItems, data.commitments))
-    .reduce((sum, t) => sum + t.amount, 0);
-  const { totalRealAvailable } = computeLivePosition(data, getLocalYearMonth(today));
-  return {
-    id: `notif-sunday-${todayIso}`,
-    priority: "info",
-    kind: "savings",
-    title: "Ton bilan du dimanche",
-    message: `Tu as dépensé ${formatEur(spent)} au quotidien ces 7 derniers jours. Il te reste ${formatEur(totalRealAvailable)} une fois les factures du mois payées.`,
-    dueLabel: "Dimanche",
-    navigateTab: "overview",
-    actionLabel: "Voir l'accueil",
-  };
 }
 
 export function buildSmartNotifications(
@@ -209,44 +183,6 @@ export function buildSmartNotifications(
     });
   }
 
-  // 3b. Rituel positif du dimanche (bilan hebdomadaire bienveillant)
-  const nowDate = new Date();
-  const daysInMonth = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0).getDate();
-  const livingBudget = summary.recommendedTransferToDaily;
-  if (livingBudget > 0) {
-    const spentThisMonth = round2(
-      data.transactions
-        .filter(
-          (tx) =>
-            tx.occurred_on.startsWith(currentYm) &&
-            isDailyLivingExpense(tx, data.recurringItems, data.commitments)
-        )
-        .reduce((sum, tx) => sum + tx.amount, 0)
-    );
-    const expectedToday = round2((livingBudget / daysInMonth) * Math.max(1, todayDay));
-    const remainingFree = round2(Math.max(0, livingBudget - spentThisMonth));
-    const diffPct =
-      expectedToday > 0
-        ? Math.round(((expectedToday - spentThisMonth) / expectedToday) * 100)
-        : 0;
-    const weekNumber = Math.ceil(todayDay / 7);
-    items.push({
-      id: `notif-sunday-ritual-${currentYm}-w${weekNumber}`,
-      priority: "info",
-      kind: "savings",
-      title: "Rituel du dimanche · Bilan de la semaine",
-      message:
-        diffPct >= 0
-          ? `Bravo : tu es ${diffPct} % sous ton rythme prévu et il te reste ${formatEur(remainingFree)} libres pour profiter du mois.`
-          : `Point calme de la semaine : il te reste ${formatEur(remainingFree)} libres sur ton budget vie courante (${Math.abs(diffPct)} % au-dessus du rythme moyen).`,
-      amount: remainingFree,
-      dueLabel: "Bilan hebdo",
-      actionLabel: "Voir mes dépenses",
-      navigateTab: "accounts",
-      accountsSubView: "history",
-    });
-  }
-
   // 4. Retours utilisateurs : l'admin reçoit tous les tickets ouverts ; un utilisateur lambda est notifié uniquement quand l'admin lui répond
   const isAdmin = Boolean(data.user?.is_admin);
   const viewerEmail = (data.user?.email || "").trim().toLowerCase();
@@ -285,7 +221,9 @@ export function buildSmartNotifications(
     });
   }
 
-  if (sundayRecap && today.getDay() === 0) items.push(buildSundayRecap(data, today));
+  if (sundayRecap && today.getDay() === 0) {
+    items.push(buildSundayRecap(data, summary.recommendedTransferToDaily, today));
+  }
 
   return items;
 }

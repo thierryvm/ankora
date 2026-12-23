@@ -163,6 +163,7 @@ export interface BootstrapPayload {
   categoryBudgets: CategoryBudget[];
   savingsGoals: SavingsGoal[];
   feedbackItems: UserFeedbackItem[];
+  readNotificationIds: string[];
 }
 
 export interface MonthlySummary {
