@@ -1,5 +1,5 @@
-import { formatEur, isDailyLivingExpense, round2 } from "./budget";
-import { resolveCategoryId } from "./smart-categories";
+import { classifyTransactionOrigin, formatEur, isDailyLivingExpense, round2 } from "./budget";
+import { SMART_CATEGORIES, resolveCategoryId } from "./smart-categories";
 import type { BootstrapPayload, MonthlySummary, RecurringItem } from "./types";
 
 export interface FinancialHealth {
@@ -10,15 +10,52 @@ export interface FinancialHealth {
   warnings: string[];
 }
 
+type SpendingData = Pick<
+  BootstrapPayload,
+  "transactions" | "accounts" | "recurringItems" | "commitments"
+>;
+
+/** Cash taken out during one month, and how much of it was then noted as purchases. */
+export function computeCashUse(data: SpendingData, yearMonth: string) {
+  const cashIds = new Set(data.accounts.filter((a) => a.role === "cash").map((a) => a.id));
+  let withdrawn = 0;
+  let noted = 0;
+  for (const tx of data.transactions) {
+    if (!tx.occurred_on.startsWith(yearMonth)) continue;
+    const toWallet =
+      tx.kind === "transfer" && tx.to_account_id !== null && cashIds.has(tx.to_account_id);
+    if (toWallet || classifyTransactionOrigin(tx, data) === "cash_withdrawal") {
+      withdrawn = round2(withdrawn + tx.amount);
+    } else if (tx.kind === "expense" && tx.account_id !== null && cashIds.has(tx.account_id)) {
+      noted = round2(noted + tx.amount);
+    }
+  }
+  return { withdrawn, noted, toNote: round2(Math.max(0, withdrawn - noted)) };
+}
+
+/** The categories an envelope can follow: the standard ones, then those of the user. */
+export function listEnvelopeCategories(data: SpendingData): string[] {
+  const standard = SMART_CATEGORIES.map((c) => c.id);
+  const personal = data.transactions
+    .filter((tx) => isDailyLivingExpense(tx, data))
+    .map((tx) => resolveCategoryId(tx.category));
+  return [
+    ...standard,
+    ...[...new Set(personal)]
+      .filter((category) => category && !standard.includes(category))
+      .sort((a, b) => a.localeCompare(b, "fr")),
+  ];
+}
+
 /** Daily spending of one month, grouped by the category an envelope can follow. */
 export function computeEnvelopeSpending(
-  data: Pick<BootstrapPayload, "transactions" | "recurringItems" | "commitments">,
+  data: SpendingData,
   yearMonth: string
 ): Map<string, number> {
   const spent = new Map<string, number>();
   for (const tx of data.transactions) {
     if (!tx.occurred_on.startsWith(yearMonth)) continue;
-    if (!isDailyLivingExpense(tx, data.recurringItems, data.commitments)) continue;
+    if (!isDailyLivingExpense(tx, data)) continue;
     const category = resolveCategoryId(tx.category);
     spent.set(category, round2((spent.get(category) ?? 0) + tx.amount));
   }

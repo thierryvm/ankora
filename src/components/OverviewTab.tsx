@@ -23,6 +23,7 @@ import { InfoTooltip } from "./InfoTooltip";
 import { CategoryIcon, GoalIcon } from "./CategoryIcon";
 import {
   buildCommitmentSchedule,
+  classifyTransactionOrigin,
   computeAnnualProjection,
   computeGoalMonthlyPace,
   computeMonthlySummary,
@@ -32,7 +33,6 @@ import {
   formatShortDate,
   FREQUENCY_LABELS,
   getLocalYearMonth,
-  isDailyLivingExpense,
   round2,
 } from "@/lib/budget";
 import { computeLivePosition } from "@/lib/live-position";
@@ -362,10 +362,10 @@ export function OverviewTab({
           (tx) =>
             tx.id.startsWith("offline-") ||
             tx.kind === "income" ||
-            isDailyLivingExpense(tx, data.recurringItems, data.commitments)
+            ["daily_expense", "cash_withdrawal"].includes(classifyTransactionOrigin(tx, data))
         )
         .slice(0, 5),
-    [data.transactions, data.recurringItems, data.commitments]
+    [data]
   );
 
   const annualTotalFreeSavings = useMemo(

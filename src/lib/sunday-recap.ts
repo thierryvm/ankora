@@ -13,7 +13,7 @@ function dailySpending(data: BootstrapPayload, fromIso: string, toIso: string): 
   return round2(
     data.transactions
       .filter((t) => t.occurred_on >= fromIso && t.occurred_on <= toIso)
-      .filter((t) => isDailyLivingExpense(t, data.recurringItems, data.commitments))
+      .filter((t) => isDailyLivingExpense(t, data))
       .reduce((sum, t) => sum + t.amount, 0)
   );
 }

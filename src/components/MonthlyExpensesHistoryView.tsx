@@ -69,6 +69,7 @@ const ORIGIN_BADGES: Record<TransactionOrigin, { label: string; color: string }>
   daily_expense: { label: "Vie courante", color: "var(--brand-strong)" },
   fixed_bill: { label: "Facture", color: "var(--text-secondary)" },
   commitment: { label: "SPF / Crédit", color: "var(--gold)" },
+  cash_withdrawal: { label: "Retrait d'espèces", color: "var(--blue)" },
   income: { label: "Rentrée", color: "var(--green)" },
   transfer: { label: "Virement", color: "var(--blue)" },
 };
@@ -106,9 +107,9 @@ export function MonthlyExpensesHistoryView({
     () =>
       data.transactions.map((tx) => ({
         tx,
-        origin: classifyTransactionOrigin(tx, data.recurringItems, data.commitments),
+        origin: classifyTransactionOrigin(tx, data),
       })),
-    [data.transactions, data.recurringItems, data.commitments]
+    [data]
   );
 
   // Dépenses courantes pures uniquement (pour l'histogramme & les bilans)
@@ -647,7 +648,7 @@ export function MonthlyExpensesHistoryView({
               {filteredItems.length} ligne{filteredItems.length > 1 ? "s" : ""}
               {selectedCategory ? ` · ${selectedCategory}` : ""}
               {scope === "daily_only" && hiddenNonDailyCount > 0
-                ? ` · ${hiddenNonDailyCount} écriture${hiddenNonDailyCount > 1 ? "s" : ""} (factures/SPF/virements) gérées ailleurs`
+                ? ` · ${hiddenNonDailyCount} écriture${hiddenNonDailyCount > 1 ? "s" : ""} (factures/SPF/virements/retraits) hors dépenses`
                 : ""}
             </p>
           </div>

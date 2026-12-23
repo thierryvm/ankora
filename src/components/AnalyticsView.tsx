@@ -27,8 +27,10 @@ import {
 } from "@/lib/budget";
 import {
   computeBudgetShares,
+  computeCashUse,
   computeEnvelopeSpending,
   computeFinancialHealth,
+  listEnvelopeCategories,
 } from "@/lib/financial-health";
 import { SMART_CATEGORIES, getCategoryMeta, resolveCategoryId } from "@/lib/smart-categories";
 import type { BootstrapPayload, CategoryBudget } from "@/lib/types";
@@ -81,9 +83,24 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     [data, currentYm]
   );
 
+  const cashUse = useMemo(() => computeCashUse(data, currentYm), [data, currentYm]);
+
+  const envelopeOptions = useMemo(() => {
+    const names = listEnvelopeCategories(data);
+    const saved = editingBudget && resolveCategoryId(editingBudget.category);
+    return saved && !names.includes(saved) ? [...names, saved] : names;
+  }, [data, editingBudget]);
+
+  const findEnvelope = (category: string) =>
+    data.categoryBudgets.find((b) => resolveCategoryId(b.category) === resolveCategoryId(category));
+
+  // Une seule enveloppe par catégorie : prévenir avant d'en remplacer une
+  const sameCategory = findEnvelope(budgetCat);
+  const conflict = sameCategory && sameCategory.id !== editingBudget?.id ? sameCategory : null;
+
   const openNewBudget = () => {
     setEditingBudget(null);
-    setBudgetCat("Courses");
+    setBudgetCat(envelopeOptions.find((category) => !findEnvelope(category)) ?? "Courses");
     setBudgetLimitStr("250");
     setBudgetColor("#5eead4");
     setBudgetSheetOpen(true);
@@ -91,7 +108,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
   const openEditBudget = (b: CategoryBudget) => {
     setEditingBudget(b);
-    setBudgetCat(b.category);
+    setBudgetCat(resolveCategoryId(b.category));
     setBudgetLimitStr(String(b.monthly_limit));
     setBudgetColor(b.color || "#5eead4");
     setBudgetSheetOpen(true);
@@ -100,12 +117,14 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const handleSaveBudget = async (e: React.FormEvent) => {
     e.preventDefault();
     const limit = Number(budgetLimitStr.replace(",", "."));
+    if (editingBudget && conflict) return;
     if (!onSaveBudget || !budgetCat.trim() || !Number.isFinite(limit) || limit <= 0) return;
     setSavingBudget(true);
     try {
       await onSaveBudget({
         id: editingBudget?.id,
-        category: budgetCat.trim(),
+        // Remplacer vise l'enveloppe existante, même si elle porte un autre nom de la catégorie
+        category: conflict?.category ?? budgetCat.trim(),
         monthly_limit: limit,
         color: budgetColor,
       });
@@ -190,7 +209,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     const monthExpenses = data.transactions.filter(
       (t) =>
         t.occurred_on.startsWith(currentYm) &&
-        isDailyLivingExpense(t, data.recurringItems, data.commitments)
+        isDailyLivingExpense(t, data)
     );
 
     const budgetTarget = round2(summary.recommendedTransferToDaily);
@@ -286,7 +305,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
       chartBottom,
       lastCoord,
     };
-  }, [data.transactions, data.recurringItems, data.commitments, summary]);
+  }, [data, summary]);
 
   const activePoint =
     selectedDayIndex !== null && velocity.svgPoints[selectedDayIndex]
@@ -669,6 +688,24 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             </>
           )}
         </p>
+
+        {cashUse.withdrawn > 0 && (
+          <p className="mt-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/45 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
+            <strong className="text-[var(--text-primary)]">Espèces :</strong>{" "}
+            {formatEur(cashUse.withdrawn)} retirés ce mois, {formatEur(cashUse.noted)} d&apos;achats
+            notés.{" "}
+            {cashUse.toNote > 0 ? (
+              <>
+                <strong className="tabular-nums text-[var(--text-primary)]">
+                  {formatEur(cashUse.toNote)}
+                </strong>{" "}
+                restent à noter et ne sont pas dans tes dépenses.
+              </>
+            ) : (
+              "Tout est noté."
+            )}
+          </p>
+        )}
       </section>
 
       {/* 3. Enveloppes mensuelles par catégorie variable */}
@@ -938,11 +975,28 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             <AppleSelect
               value={budgetCat}
               onChange={setBudgetCat}
-              options={SMART_CATEGORIES.map((c) => ({
-                value: c.id,
-                label: c.id,
+              options={envelopeOptions.map((category) => ({
+                value: category,
+                label: category,
+                hint: SMART_CATEGORIES.some((c) => c.id === category)
+                  ? undefined
+                  : "Ta catégorie",
               }))}
             />
+            {conflict && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-[12px] border border-[var(--gold)]/35 bg-[var(--gold-soft)] px-3 py-2 text-[12px] leading-relaxed text-[var(--text-primary)]"
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--gold)]" />
+                <span>
+                  Tu as déjà une enveloppe {conflict.category} à {formatEur(conflict.monthly_limit)}.{" "}
+                  {editingBudget
+                    ? "Choisis une autre catégorie."
+                    : "Si tu continues, ce nouveau plafond la remplacera."}
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -981,10 +1035,14 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
           <button
             type="submit"
-            disabled={savingBudget}
+            disabled={savingBudget || Boolean(editingBudget && conflict)}
             className="apple-btn-primary w-full rounded-[15px] py-3 text-[14px] font-semibold"
           >
-            {savingBudget ? "Enregistrement..." : "Enregistrer l'enveloppe"}
+            {savingBudget
+              ? "Enregistrement..."
+              : conflict && !editingBudget
+                ? "Remplacer l'enveloppe"
+                : "Enregistrer l'enveloppe"}
           </button>
         </form>
       </BottomSheet>

@@ -1,4 +1,5 @@
 import { round2 } from "@/lib/budget";
+import { isCashWithdrawal as looksLikeWithdrawal } from "@/lib/cash-withdrawals";
 
 export interface StatementItem {
   title: string;
@@ -24,9 +25,6 @@ export interface PlannedImport {
   category: string;
   isCashWithdrawal: boolean;
 }
-
-const CASH_WITHDRAWAL_RE =
-  /retrait\s+(point\s+cash|bpost|crelan|belfius|bnp|ing|cbc|argenta|distributeur|dab)|retrait d['’]?esp[eè]ces|cash\s+avenue|\bbancontact\s*-\s*retrait\b/i;
 
 function cleanTitle(title: string): string {
   return (
@@ -83,7 +81,7 @@ export function planStatementImport(
     const isCashWithdrawal =
       item.kind === "expense" &&
       target.hasCashAccount &&
-      CASH_WITHDRAWAL_RE.test(`${item.title} ${item.category}`);
+      looksLikeWithdrawal(item);
     planned.push({
       title,
       amount: item.amount,
