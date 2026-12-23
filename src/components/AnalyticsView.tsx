@@ -365,7 +365,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
       chartBottom,
       lastCoord,
     };
-  }, [data.transactions, summary]);
+  }, [data.transactions, data.recurringItems, data.commitments, summary]);
 
   const activePoint =
     selectedDayIndex !== null && velocity.svgPoints[selectedDayIndex]

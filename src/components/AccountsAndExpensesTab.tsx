@@ -331,7 +331,7 @@ export function AccountsAndExpensesTab({
     [data.transactions, data.recurringItems, data.commitments]
   );
 
-  const goals = data.savingsGoals ?? [];
+  const goals = useMemo(() => data.savingsGoals ?? [], [data.savingsGoals]);
   const totalAllocatedGoals = useMemo(
     () => round2(goals.reduce((s, g) => s + g.current_amount, 0)),
     [goals]

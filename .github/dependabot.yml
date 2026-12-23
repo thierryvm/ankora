@@ -16,3 +16,13 @@ updates:
     labels:
       - "dependencies"
       - "security"
+    ignore:
+      # Follows the Node.js version used by CI and production.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Must match the Playwright container in ci.yml.
+      - dependency-name: "@playwright/test"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
