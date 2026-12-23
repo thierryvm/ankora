@@ -48,6 +48,7 @@ import {
   type UndoInstallmentMeta,
 } from "./CommitmentsAndTaxesTab";
 import { QuickExpenseSheet, type QuickExpensePreset } from "./QuickExpenseSheet";
+import { SavingsSheet } from "./SavingsSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { InteractiveGuideSheet } from "./InteractiveGuideSheet";
 import { OnboardingWizardModal } from "./OnboardingWizardModal";
@@ -95,6 +96,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   };
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [savingsOpen, setSavingsOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<
     "profile" | "accounts" | "app" | "security" | "feedback"
   >("profile");
@@ -833,10 +835,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               <OverviewTab
                 data={data}
                 onOpenQuickExpense={openQuickExpense}
-                onOpenSavingsSettings={() => {
-                  setProfileInitialTab("app");
-                  setProfileOpen(true);
-                }}
+                onOpenSavingsSettings={() => setSavingsOpen(true)}
                 onOpenMonthlyHistory={() => {
                   setAccountsSubView("history");
                   setActiveTab("accounts");
@@ -1316,6 +1315,13 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
       />
 
       {/* BottomSheet Profil, Sécurité & Réglages */}
+      <SavingsSheet
+        open={savingsOpen}
+        onClose={() => setSavingsOpen(false)}
+        data={data}
+        onSave={async (patch) => (await mutate("/api/settings", "PATCH", patch)).ok}
+      />
+
       <ProfileSheet
         open={profileOpen}
         initialSubTab={profileInitialTab}

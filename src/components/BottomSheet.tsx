@@ -10,9 +10,11 @@ interface BottomSheetProps {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
+  /** As tall as its content, for a short form. */
+  compact?: boolean;
 }
 
-export function BottomSheet({ open, onClose, title, subtitle, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, subtitle, children, compact = false }: BottomSheetProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -51,7 +53,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="animate-sheet apple-sheet relative outline-none flex h-[84dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-24px)] w-full max-w-lg flex-col rounded-t-[30px] sm:h-[78dvh] sm:max-h-[760px] sm:rounded-[30px]"
+        className={`animate-sheet apple-sheet relative outline-none flex ${compact ? "" : "h-[84dvh] sm:h-[78dvh]"} max-h-[calc(100dvh-env(safe-area-inset-top)-24px)] w-full max-w-lg flex-col rounded-t-[30px] sm:max-h-[760px] sm:rounded-[30px]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 justify-center pt-2.5 sm:hidden">
@@ -77,7 +79,7 @@ export function BottomSheet({ open, onClose, title, subtitle, children }: Bottom
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-36 pt-4 sm:pb-6 safe-pb">{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto px-5 pt-4 safe-pb sm:pb-6 ${compact ? "pb-8" : "pb-36"}`}>{children}</div>
       </div>
     </div>
   );
