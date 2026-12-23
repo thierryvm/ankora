@@ -1,4 +1,4 @@
-Contact: mailto:security@ankora.be
+Contact: https://ankora.be/mentions-legales#contact
 Preferred-Languages: fr, en
 Canonical: https://ankora.be/.well-known/security.txt
 Policy: https://ankora.be/confidentialite

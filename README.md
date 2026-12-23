@@ -47,14 +47,14 @@
   - Mots de passe hachés (`scrypt`), sessions `HttpOnly` / `SameSite=Lax` hachées en base, révocation des autres sessions au changement de mot de passe.
   - Chiffrement applicatif **AES-256-GCM** des champs sensibles (IBAN, secrets TOTP).
   - Protection anti-CSRF (`Sec-Fetch-Site` + contrôle `Origin`/`Host`) et blocage périmétrique des fichiers sensibles dans `src/proxy.ts`.
-  - En-têtes de sécurité stricts (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), validation **Zod v4**, conformité **RGPD** (export JSON/CSV, suppression transactionnelle du compte, gestion/reset des cookies) et isolation stricte par utilisateur (**PostgreSQL RLS**).
+  - En-têtes de sécurité stricts (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`), validation **Zod v4**, conformité **RGPD** (export JSON/CSV, suppression transactionnelle du compte, gestion/reset des cookies) et isolation par utilisateur : le serveur filtre chaque requête par compte, et l'accès direct aux tables est fermé (**PostgreSQL RLS**).
 - **SEO & Guides statiques** : 4 pages piliers dédiées (`/vrai-disponible-budget`, `/lissage-factures-annuelles`, `/simulateur-reste-a-vivre`, `/budget-spf-finances-tax-on-web`), `sitemap.xml`, `robots.txt` et `llms.txt`.
 
 ---
 
 ## Stack technique
 
-- **Framework** : Next.js `16.5` (App Router, Turbopack, `src/proxy.ts`) · React `19` · TypeScript `5.8`
+- **Framework** : Next.js `16.5` (App Router, Turbopack, `src/proxy.ts`) · React `19` · TypeScript `5.9`
 - **Style** : Tailwind CSS `4` · Lucide Icons
 - **Base de données** : PostgreSQL `16` (Docker en local · **Supabase** en production, schéma dédié `ankora_v2`)
 - **Validation & Sécurité** : Zod `4` · `@simplewebauthn` · `qrcode`
@@ -66,7 +66,7 @@
 ## Démarrage en local
 
 ### Prérequis
-- Node.js `20+`
+- Node.js `20.9+`
 - Docker Desktop (pour PostgreSQL local)
 
 ### Installation
@@ -112,6 +112,6 @@ Copiez `.env.example` vers `.env.local` : chaque variable y est expliquée. Ne c
 
 ## Déploiement (Vercel + Supabase)
 
-1. Initialisez le schéma PostgreSQL sur Supabase avec `db/init.sql` (puis configurez les politiques RLS).
+1. Initialisez le schéma PostgreSQL sur Supabase avec `db/init.sql`. RLS est activé sur chaque table, sans règle d'ouverture : seul le serveur lit les données.
 2. Renseignez les variables d'environnement dans **Vercel → Project Settings → Environment Variables** (`DATABASE_URL`, `ANKORA_ENCRYPTION_KEY`, `ANKORA_DB_SCHEMA`, et clés publiques Supabase si Google Sign-In est activé).
-3. Ouvrez une pull request : une fois les contrôles au vert, sa fusion dans `main` met le site en ligne. Les changements de schéma s'appliquent seuls au premier démarrage (`src/lib/schema-sql.ts`): la route `/api/health` permet de vérifier l'état de l'instance et de la connexion base de données.
+3. Ouvrez une pull request : une fois les contrôles au vert, sa fusion dans `main` met le site en ligne (les branches `claude/*` et `dependabot/**` ne sont pas déployées, voir `vercel.json`). Les changements de schéma s'appliquent seuls au premier démarrage (`src/lib/schema-sql.ts`). La route `/api/health` permet de vérifier l'état de l'instance et de la connexion base de données.

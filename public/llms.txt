@@ -12,7 +12,7 @@
 - **Import CSV & PDF en mémoire vive** : saisie manuelle rapide via le bouton `+` ou import de relevés bancaires CSV et PDF (analysés en RAM, jamais stockés sur le serveur) sans jamais confier ses mots de passe bancaires.
 - **Projection sur 12 mois & Santé 50/30/20** : calendrier annuel mois par mois, score de santé budgétaire expliqué point par point, règle 50/30/20 exacte à 100 %, épargne intelligente avec plancher reste à vivre protégé, enveloppes variables et projets d'épargne.
 - **Cartes bancaires personnalisables** : compatible avec toutes les banques belges, françaises et néobanques européennes (Belfius, Revolut, N26, Wise, BNP Paribas, ING, CBC/KBC, BoursoBank, Crédit Agricole, etc.).
-- **PWA installable & mode hors-ligne** : installable sur iPhone, Android et ordinateur avec rappels push et file de synchronisation hors-ligne.
+- **PWA installable & mode hors-ligne** : installable sur iPhone, Android et ordinateur avec rappels dans l'application et file de synchronisation hors-ligne.
 
 ## Modules fiscaux belges optionnels (activables en 1 clic)
 - **Plans d'apurement SPF Finances** : source unique calendrier en plusieurs phases (mensualités régulières + solde final renégociable avec marqueur « Renégociation prévue »).
@@ -22,7 +22,7 @@
 ## Modèle économique, Confidentialité & RGPD
 - **Gratuit pendant tout le lancement**, sans carte bancaire, sans publicité et sans revente de données.
 - **Zéro connexion bancaire** (aucun agrégateur PSD2 ni identifiant bancaire demandé ; la saisie d'IBAN est facultative et chiffrée en AES-256-GCM).
-- **Sécurité & RGPD (UE)** : base PostgreSQL hébergée en Union européenne (Supabase UE avec Row Level Security), Passkey (Face ID, empreinte, Windows Hello), double authentification 2FA TOTP, export RGPD JSON, effacement définitif du compte en un clic, gestion et suppression des cookies/stockage à la demande, et formulaire de contact public sans traceur.
+- **Sécurité & RGPD (UE)** : base PostgreSQL hébergée en Union européenne (Supabase UE, accès direct aux tables fermé par Row Level Security), Passkey (Face ID, empreinte, Windows Hello), double authentification 2FA TOTP, export RGPD JSON, effacement définitif du compte en un clic, gestion et suppression des cookies/stockage à la demande, et formulaire de contact public sans traceur.
 - Mesure technique anonyme sans cookie via Vercel Analytics & Speed Insights ; zéro cookie publicitaire.
 
 ## Guides & Pages publiques
