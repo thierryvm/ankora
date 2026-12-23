@@ -30,7 +30,7 @@ export function StructuredData() {
     featureList: [
       "Vrai disponible du jour calculé compte par compte après déduction des factures engagées",
       "Lissage automatique des grosses factures annuelles (assurance, eau, impôts, taxe voiture) avec alerte à 30 jours",
-      "Import de relevés bancaires CSV et PDF en quelques secondes et saisie rapide sans identifiants bancaires",
+      "Import de relevés bancaires CSV et PDF avec vérification des lignes, et saisie rapide sans identifiants bancaires",
       "Projection budgétaire mois par mois sur 12 mois et diagnostic de santé 50/30/20",
       "Modules fiscaux belges optionnels en 1 clic : plans SPF Finances, Tax-on-web et auditeur PDF MyMinfin",
       "Application installable PWA avec rappels dans l'application, mode hors-ligne, Passkey, 2FA et chiffrement AES-256-GCM en UE",

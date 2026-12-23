@@ -44,6 +44,18 @@ test("the bottom bar works with a finger and with the keyboard", async ({ page }
   await expect(bills).toHaveAttribute("aria-current", "page");
 });
 
+test("the logo shows the landing page without signing out, and leads back", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("link", { name: "Voir la page de présentation d'Ankora" }).tap();
+  await expect(page).toHaveURL(/\/bienvenue$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Ta banque montre le passé");
+  await expect(page.getByRole("button", { name: "Se connecter" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Ouvrir mon application" }).tap();
+  await expect(page.getByRole("navigation", { name: "Navigation principale" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Factures", exact: true })).toBeVisible();
+});
+
 test("an open window keeps the focus and gives it back", async ({ page }) => {
   await openApp(page);
   const add = page.getByRole("button", { name: "Nouvelle opération" });

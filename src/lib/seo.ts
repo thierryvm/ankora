@@ -30,28 +30,20 @@ export const SITE_KEYWORDS = [
 
 export const LANDING_FAQ_ITEMS = [
   {
-    q: "Combien coûte Ankora ?",
-    a: "Pendant toute la phase de lancement, Ankora est 100 % gratuit, sans carte bancaire, sans publicité et sans revente de données. Le cœur budgétaire manuel (multi-comptes, vrai disponible, lissage annuel, import CSV/PDF, projection 12 mois) a vocation à rester gratuit. D'éventuelles options avancées facultatives pourront être proposées plus tard, toujours de manière transparente avant toute activation.",
+    q: "Est-ce vraiment gratuit ?",
+    a: "Oui, sans carte bancaire et sans publicité. Si une option avancée voit le jour, elle sera facultative et annoncée avant toute activation.",
   },
   {
-    q: "Dans quels pays francophones puis-je utiliser Ankora ?",
-    a: "Ankora est une application 100 % francophone pensée pour la Belgique, la France et le Luxembourg. Tous les montants sont en euros : les francs suisses ne sont pas encore gérés. Son cœur budgétaire universel fonctionne avec toutes les banques et néobanques (Revolut, N26, Wise, Belfius, BNP Paribas, ING, BoursoBank, Crédit Agricole…), et les modules fiscaux belges (SPF Finances, Tax-on-web, audit PDF MyMinfin) sont optionnels et activables en un clic.",
+    q: "J'ai déjà l'application de ma banque. Pourquoi Ankora ?",
+    a: "Ta banque montre ce qui est déjà sorti. Ankora ajoute ce qui va sortir : les factures du mois et la part à garder pour les grosses factures de l'année.",
   },
   {
-    q: "Pourquoi utiliser Ankora alors que j'ai déjà l'application de ma banque ?",
-    a: "Une application bancaire affiche ce qui est déjà sorti, alors qu'Ankora révèle en direct ce qui est déjà engagé. En déduisant d'avance tes factures fixes à venir, tes provisions mensuelles lissées et ton épargne protégée, Ankora calcule ton vrai disponible du jour compte par compte.",
+    q: "Est-ce que ça marche avec ma banque ?",
+    a: "Oui, puisque rien n'est relié : tu notes tes soldes toi-même, en Belgique, en France ou au Luxembourg. Tous les montants sont en euros. L'import de relevés CSV ou PDF est une aide en plus : il est testé avec Belfius, et avec une autre banque il faut bien relire les lignes proposées.",
   },
   {
-    q: "Dois-je connecter mes identifiants bancaires ?",
-    a: "Non, Ankora ne demande jamais tes identifiants bancaires et n'utilise aucun agrégateur PSD2 tiers. Tu saisis tes dépenses en quelques secondes ou importes tes relevés bancaires CSV ou PDF (analysés en mémoire vive, jamais stockés) ; la saisie d'un IBAN est 100 % facultative et sert uniquement à faciliter tes virements entre comptes.",
-  },
-  {
-    q: "Où sont hébergées mes données et comment mon compte est-il protégé ?",
-    a: "Tes données sont hébergées en Union européenne (base PostgreSQL isolée par utilisateur) avec chiffrement AES-256-GCM des données sensibles au repos. Tu peux sécuriser l'accès par clé d'accès Passkey (Face ID, empreinte, Windows Hello) et double authentification (2FA), et exporter ou supprimer toutes tes données RGPD en un clic.",
-  },
-  {
-    q: "Ankora donne-t-il des conseils financiers ou fiscaux ?",
-    a: "Non, Ankora est exclusivement un outil personnel d'organisation et de clarté budgétaire. Il ne vend aucun crédit, ne donne aucun conseil de placement et ses modules fiscaux belges optionnels ne remplacent jamais un comptable ni la vérification officielle sur MyMinfin.",
+    q: "Je suis indépendant ou j'ai des impôts à étaler, c'est prévu ?",
+    a: "Oui. En Belgique, tu peux activer un module en option pour suivre un plan de paiement au SPF Finances et préparer Tax-on-web. Il ne remplace pas un comptable.",
   },
 ] as const;
 
