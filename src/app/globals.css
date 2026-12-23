@@ -83,7 +83,7 @@ body {
   scroll-behavior: smooth;
 }
 
-/* Marge d'ancrage globale pour que les liens #faq, #simulateur, #tarifs, #en-pratique ne glissent jamais sous l'en-tête sticky (mobile 122px / desktop 76px) */
+/* Anchors must not slide under a sticky header */
 section[id],
 div[id] {
   scroll-margin-top: 140px;
@@ -94,6 +94,11 @@ div[id] {
   div[id] {
     scroll-margin-top: 96px;
   }
+}
+
+/* The landing page header scrolls away: its sections need no such margin */
+#bienvenue section[id] {
+  scroll-margin-top: 0;
 }
 
 /* Verrouillage sombre de la vitrine publique (évite tout contraste blanc sur clair si data-theme="light" ou repli backdrop-filter) */
@@ -384,29 +389,37 @@ p {
   animation: tabFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* === Vitrine Ankora V2 : profondeur, halos atmosphériques & micro-animations === */
-.ankora-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 35%, transparent 100%);
-}
-
+/* === Public landing page and guides === */
 .ankora-title-gradient {
   background: linear-gradient(110deg, #5eead4 0%, #14b8a6 42%, #38bdf8 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-.ankora-phone-chassis {
-  background: linear-gradient(160deg, #272b35 0%, #101319 42%, #07090d 100%);
+.landing-btn-primary {
+  background: linear-gradient(180deg, #0c8579, #0a6f65);
   box-shadow:
-    0 36px 90px -20px rgba(0, 0, 0, 0.92),
-    0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 1px 1px rgba(255, 255, 255, 0.24),
-    0 0 80px -24px rgba(20, 184, 166, 0.42);
+    0 10px 24px -8px rgba(20, 184, 166, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: filter 160ms ease;
+}
+
+.landing-btn-primary:hover {
+  filter: brightness(1.1);
+}
+
+/* Phone frame that fades out at the bottom, around a real capture of the app */
+.landing-phone {
+  padding: 9px 9px 0;
+  border-radius: 48px 48px 0 0;
+  background: linear-gradient(160deg, #272b35, #101319 42%, #07090d);
+  -webkit-mask-image: linear-gradient(#000 82%, transparent);
+  mask-image: linear-gradient(#000 82%, transparent);
+}
+
+.landing-range {
+  accent-color: #14b8a6;
+  cursor: pointer;
 }
 
 .ankora-bento-card {
@@ -452,117 +465,7 @@ p {
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-/* Halo Aurora cinématique pour le Hero vitrine */
-.ankora-aurora {
-  background:
-    radial-gradient(52% 48% at 22% 18%, rgba(20, 184, 166, 0.28), transparent 64%),
-    radial-gradient(46% 42% at 78% 12%, rgba(56, 189, 248, 0.22), transparent 62%),
-    radial-gradient(40% 34% at 54% 48%, rgba(16, 185, 129, 0.14), transparent 66%);
-  filter: blur(52px);
-  animation: ankoraAuroraDrift 14s ease-in-out infinite alternate;
-}
-
-@keyframes ankoraAuroraDrift {
-  0% {
-    transform: translate3d(-1.5%, 0%, 0) scale(1);
-    opacity: 0.78;
-  }
-  50% {
-    transform: translate3d(1.5%, -2%, 0) scale(1.05);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(-0.5%, 1.5%, 0) scale(1.02);
-    opacity: 0.86;
-  }
-}
-
-/* Reflet lumineux discret façon Apple/Linear sur le CTA principal vitrine */
-.ankora-cta-shine {
-  position: relative;
-  overflow: hidden;
-}
-
-.ankora-cta-shine::after {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  transform: translateX(-120%) skewX(-20deg);
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
-    transparent 100%
-  );
-  animation: ankoraShine 4.8s ease-in-out infinite;
-}
-
-@keyframes ankoraShine {
-  0%, 72% {
-    transform: translateX(-125%) skewX(-20deg);
-  }
-  100% {
-    transform: translateX(145%) skewX(-20deg);
-  }
-}
-
-/* Entrée fluide au scroll (révélation cinématique sans surcharge) */
-.ankora-reveal {
-  opacity: 0;
-  transform: translateY(18px);
-  transition-property: opacity, transform;
-  transition-duration: 560ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ankora-reveal.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* Châssis iPhone droit et fidèle à l'application réelle (aucune torsion 3D) */
-.ankora-phone-stage {
-  position: relative;
-}
-
-.ankora-phone-tilt {
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes ankoraFloat {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes ankoraHaloPulse {
-  0%, 100% {
-    opacity: 0.65;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.06);
-  }
-}
-
-.ankora-float {
-  animation: ankoraFloat 5.6s ease-in-out infinite;
-}
-
-.ankora-float-delayed {
-  animation: ankoraFloat 6.4s ease-in-out 1.4s infinite;
-}
-
-.ankora-halo-pulse {
-  animation: ankoraHaloPulse 7s ease-in-out infinite;
-}
-
-/* Curseur fin haute précision pour le simulateur vitrine */
+/* Curseur fin haute précision pour le simulateur public */
 .ankora-range {
   -webkit-appearance: none;
   appearance: none;
@@ -597,21 +500,6 @@ p {
   border: 2.5px solid #14b8a6;
   box-shadow: 0 2px 10px rgba(20, 184, 166, 0.55);
   cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ankora-float,
-  .ankora-float-delayed,
-  .ankora-halo-pulse,
-  .ankora-aurora,
-  .ankora-cta-shine::after {
-    animation: none;
-  }
-  .ankora-reveal {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
 }
 
 /* Supprimer les vieilles flèches natives sur les champs numériques */

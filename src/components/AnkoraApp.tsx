@@ -29,6 +29,7 @@ import {
   removeOfflineOp,
   saveOfflineSnapshot,
 } from "@/lib/offline-sync";
+import Link from "next/link";
 import { AnkoraLogoMark } from "./AnkoraLogo";
 import { UserAvatar } from "./UserAvatar";
 import { OverviewTab, type TransferResultMeta } from "./OverviewTab";
@@ -621,14 +622,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         {/* Sidebar Desktop épurée (lg+) */}
         <aside className="apple-glass sticky top-0 hidden h-dvh w-64 shrink-0 flex-col justify-between border-r p-5 lg:flex">
           <div>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab("overview");
-                setAccountsSubView("accounts");
-              }}
-              aria-label="Retour à l'accueil Ankora"
-              className="flex w-full items-center gap-3 rounded-[16px] px-2 py-1 text-left transition hover:bg-[var(--bg-control)] active:scale-[0.99]"
+            <Link
+              href="/bienvenue"
+              prefetch={false}
+              aria-label="Voir la page de présentation d'Ankora"
+              className="flex w-full items-center gap-3 rounded-[16px] px-2 py-1 transition hover:bg-[var(--bg-control)] active:scale-[0.99]"
             >
               <AnkoraLogoMark className="h-10 w-10 shrink-0 drop-shadow-[0_6px_14px_rgba(20,184,166,0.35)]" />
               <div>
@@ -637,7 +635,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   {showBelgianTaxTab ? "Budget · Lissage · Impôts" : "Budget · Lissage · Projection"}
                 </p>
               </div>
-            </button>
+            </Link>
 
             <nav className="mt-8 space-y-1.5">
               {navItems.map((item) => {
@@ -696,6 +694,15 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           {/* Header opaque au défilement respectant la Safe Area iOS (encoche / Dynamic Island) */}
           <header className="ankora-sticky-header safe-pt sticky top-0 z-40 px-4 pb-3.5 sm:px-6 lg:px-8">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+              <Link
+                href="/bienvenue"
+                prefetch={false}
+                aria-label="Voir la page de présentation d'Ankora"
+                className="-m-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] transition active:scale-95 lg:hidden"
+              >
+                <AnkoraLogoMark className="h-9 w-9 drop-shadow-[0_4px_12px_rgba(20,184,166,0.35)]" />
+              </Link>
               <button
                 type="button"
                 onClick={() => {
@@ -703,9 +710,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   setAccountsSubView("accounts");
                 }}
                 aria-label="Retour à l'accueil Ankora"
-                className="flex items-center gap-3 rounded-[14px] text-left transition active:scale-[0.98]"
+                className="min-w-0 rounded-[14px] text-left transition active:scale-[0.98]"
               >
-                <AnkoraLogoMark className="h-9 w-9 shrink-0 drop-shadow-[0_4px_12px_rgba(20,184,166,0.35)] lg:hidden" />
                 <div className="min-w-0">
                   <h1 className="truncate text-[17px] font-bold leading-tight tracking-tight sm:text-[20px]">
                     {activeTab === "overview"
@@ -731,6 +737,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   </p>
                 </div>
               </button>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button
