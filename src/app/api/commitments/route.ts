@@ -8,8 +8,8 @@ import {
   getPool,
   loadBootstrapData,
   requireApiUser,
-  safeApiErrorMessage,
 } from "@/lib/db";
+import { apiErrorResponse, RequestRefused, runOnce } from "@/lib/db-transaction";
 
 const PhaseInputSchema = z.object({
   label: z.string().min(1).max(100),
@@ -36,8 +36,20 @@ const CreateCommitmentSchema = z.object({
 
 const PatchCommitmentSchema = z.object({
   id: z.string().uuid(),
-  action: z.enum(["pay_installment", "unpay_installment", "renegotiate", "update", "toggle_month_paid"]),
-  year_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  action: z.enum([
+    "pay_installment",
+    "unpay_installment",
+    "renegotiate",
+    "update",
+    "toggle_month_paid",
+  ]),
+  year_month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
+  /** State wanted by the user; without it, the month is simply switched. */
+  paid: z.boolean().optional(),
+  expected_remaining_balance: z.number().min(0).optional(),
   payment_amount: z.number().positive().optional(),
   undo_transaction_id: z.string().uuid().nullable().optional(),
   title: z.string().min(1).max(100).optional(),
@@ -61,47 +73,48 @@ export async function POST(request: Request) {
       if (!(await assertOwnedAccounts(auth.user.id, [body.account_id]))) {
         return NextResponse.json({ error: "Compte associé introuvable." }, { status: 404 });
       }
-      const pool = getPool();
       const uid = auth.user.id;
-      const inserted = await pool.query(
-        `INSERT INTO commitments
+      await runOnce(request, uid, async (client) => {
+        const inserted = await client.query(
+          `INSERT INTO commitments
           (user_id, title, creditor, commitment_type, total_initial, remaining_balance, account_id, tax_category, renegotiable, review_date, notes)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
          RETURNING id`,
-        [
-          uid,
-          body.title,
-          body.creditor,
-          body.commitment_type,
-          body.total_initial,
-          body.remaining_balance,
-          body.account_id ?? null,
-          body.tax_category ?? null,
-          body.renegotiable,
-          body.review_date ?? null,
-          body.notes,
-        ]
-      );
-      const commitmentId = inserted.rows[0].id as string;
-      for (let idx = 0; idx < body.phases.length; idx++) {
-        const p = body.phases[idx];
-        await pool.query(
-          `INSERT INTO commitment_phases
-            (user_id, commitment_id, phase_order, label, monthly_amount, months_count, months_paid, start_date, is_balloon_balance)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [
             uid,
-            commitmentId,
-            idx + 1,
-            p.label,
-            p.monthly_amount,
-            p.months_count,
-            p.months_paid,
-            p.start_date ?? null,
-            p.is_balloon_balance,
+            body.title,
+            body.creditor,
+            body.commitment_type,
+            body.total_initial,
+            body.remaining_balance,
+            body.account_id ?? null,
+            body.tax_category ?? null,
+            body.renegotiable,
+            body.review_date ?? null,
+            body.notes,
           ]
         );
-      }
+        const commitmentId = inserted.rows[0].id as string;
+        for (let idx = 0; idx < body.phases.length; idx++) {
+          const p = body.phases[idx];
+          await client.query(
+            `INSERT INTO commitment_phases
+            (user_id, commitment_id, phase_order, label, monthly_amount, months_count, months_paid, start_date, is_balloon_balance)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [
+              uid,
+              commitmentId,
+              idx + 1,
+              p.label,
+              p.monthly_amount,
+              p.months_count,
+              p.months_paid,
+              p.start_date ?? null,
+              p.is_balloon_balance,
+            ]
+          );
+        }
+      });
     } else {
       const store = getMemoryStore();
       const id = randomUUID();
@@ -135,10 +148,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
-    return NextResponse.json(
-      { error: safeApiErrorMessage(err, "Erreur de création d'engagement") },
-      { status: 400 }
-    );
+    return apiErrorResponse(err, "Erreur de création d'engagement");
   }
 }
 
@@ -150,42 +160,52 @@ export async function PATCH(request: Request) {
     const body = PatchCommitmentSchema.parse(await request.json());
 
     if (auth.isDb) {
-      const pool = getPool();
       const uid = auth.user.id;
-      const cRes = await pool.query(
-        "SELECT * FROM commitments WHERE id = $1 AND user_id = $2",
-        [body.id, uid]
-      );
-      const commitment = cRes.rows[0];
-      if (!commitment) {
-        return NextResponse.json({ error: "Engagement introuvable" }, { status: 404 });
-      }
-
-      if (body.action === "toggle_month_paid" && body.year_month) {
-        const current: string[] = Array.isArray(commitment.paid_months) ? commitment.paid_months : [];
-        const exists = current.includes(body.year_month);
-        const updated = exists
-          ? current.filter((m) => m !== body.year_month)
-          : [...current, body.year_month];
-        await pool.query(
-          "UPDATE commitments SET paid_months = $1 WHERE id = $2 AND user_id = $3",
-          [updated, body.id, uid]
+      const meta = await runOnce(request, uid, async (client) => {
+        // Locked, so that two taps at the same moment run one after the other.
+        const cRes = await client.query(
+          "SELECT * FROM commitments WHERE id = $1 AND user_id = $2 FOR UPDATE",
+          [body.id, uid]
         );
-      } else if (body.action === "pay_installment") {
-        const client = await pool.connect();
-        let paidAmount = 0;
-        let createdTxId: string | null = null;
-        try {
-          await client.query("BEGIN");
+        const commitment = cRes.rows[0];
+        if (!commitment) throw new RequestRefused(404, "Engagement introuvable");
+
+        if (body.action === "toggle_month_paid" && body.year_month) {
+          const current: string[] = Array.isArray(commitment.paid_months)
+            ? commitment.paid_months
+            : [];
+          const exists = current.includes(body.year_month);
+          if (body.paid === exists) return null;
+          const updated = exists
+            ? current.filter((m) => m !== body.year_month)
+            : [...current, body.year_month];
+          await client.query(
+            "UPDATE commitments SET paid_months = $1 WHERE id = $2 AND user_id = $3",
+            [updated, body.id, uid]
+          );
+        } else if (body.action === "pay_installment") {
+          // The app sends the balance it was showing: if it moved on, this payment is already saved.
+          if (
+            body.expected_remaining_balance !== undefined &&
+            round2(body.expected_remaining_balance) !== round2(Number(commitment.remaining_balance))
+          ) {
+            return null;
+          }
+          let paidAmount = 0;
+          let createdTxId: string | null = null;
           const phasesRes = await client.query(
             "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order ASC",
             [body.id, uid]
           );
-          const activePhase = phasesRes.rows.find((p) => Number(p.months_paid) < Number(p.months_count));
+          const activePhase = phasesRes.rows.find(
+            (p) => Number(p.months_paid) < Number(p.months_count)
+          );
           paidAmount = round2(
             body.payment_amount ?? (activePhase ? Number(activePhase.monthly_amount) : 0)
           );
-          const nextRemaining = round2(Math.max(0, Number(commitment.remaining_balance) - paidAmount));
+          const nextRemaining = round2(
+            Math.max(0, Number(commitment.remaining_balance) - paidAmount)
+          );
           const nextStatus = nextRemaining <= 0 ? "completed" : commitment.status;
           const todayIso = todayBrusselsIso();
           const currentYm = todayIso.slice(0, 7);
@@ -240,28 +260,22 @@ export async function PATCH(request: Request) {
             );
             createdTxId = txIns.rows[0]?.id ?? null;
           }
-          await client.query("COMMIT");
-        } catch (payErr) {
-          await client.query("ROLLBACK");
-          throw payErr;
-        } finally {
-          client.release();
-        }
-        const payload = await loadBootstrapData(uid);
-        return NextResponse.json({
-          ...payload,
-          lastActionMeta: {
+          return {
             type: "pay_installment",
             commitmentId: body.id,
             title: commitment.title,
             paidAmount,
             createdTransactionId: createdTxId,
-          },
-        });
-      } else if (body.action === "unpay_installment") {
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
+          };
+        } else if (body.action === "unpay_installment") {
+          if (body.undo_transaction_id) {
+            // The payment is undone together with its transaction, so only once.
+            const removed = await client.query(
+              "DELETE FROM transactions WHERE id = $1 AND user_id = $2",
+              [body.undo_transaction_id, uid]
+            );
+            if (removed.rowCount === 0) return null;
+          }
           const phasesRes = await client.query(
             "SELECT * FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2 ORDER BY phase_order DESC",
             [body.id, uid]
@@ -271,7 +285,10 @@ export async function PATCH(request: Request) {
             body.payment_amount ?? (lastPaidPhase ? Number(lastPaidPhase.monthly_amount) : 0)
           );
           const nextRemaining = round2(
-            Math.min(Number(commitment.total_initial), Number(commitment.remaining_balance) + refundAmount)
+            Math.min(
+              Number(commitment.total_initial),
+              Number(commitment.remaining_balance) + refundAmount
+            )
           );
           const currentYm = todayBrusselsIso().slice(0, 7);
           const curPaidMonths: string[] = Array.isArray(commitment.paid_months)
@@ -295,12 +312,7 @@ export async function PATCH(request: Request) {
               [refundAmount, commitment.account_id, uid]
             );
           }
-          if (body.undo_transaction_id) {
-            await client.query(
-              "DELETE FROM transactions WHERE id = $1 AND user_id = $2",
-              [body.undo_transaction_id, uid]
-            );
-          } else if (refundAmount > 0) {
+          if (!body.undo_transaction_id && refundAmount > 0) {
             await client.query(
               `DELETE FROM transactions
                WHERE id = (
@@ -312,51 +324,44 @@ export async function PATCH(request: Request) {
               [uid, `${commitment.title}%`, refundAmount]
             );
           }
-          await client.query("COMMIT");
-        } catch (unpayErr) {
-          await client.query("ROLLBACK");
-          throw unpayErr;
-        } finally {
-          client.release();
-        }
-      } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
-        const nextRemaining = body.remaining_balance ?? Number(commitment.remaining_balance);
-        await pool.query(
-          `UPDATE commitments
+        } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
+          const nextRemaining = body.remaining_balance ?? Number(commitment.remaining_balance);
+          await client.query(
+            `UPDATE commitments
            SET remaining_balance = $1,
                review_date = $2,
                notes = COALESCE($3, notes),
                status = CASE WHEN $1 <= 0 THEN 'completed' ELSE 'active' END
            WHERE id = $4 AND user_id = $5`,
-          [nextRemaining, body.review_date ?? null, body.notes ?? null, body.id, uid]
-        );
+            [nextRemaining, body.review_date ?? null, body.notes ?? null, body.id, uid]
+          );
 
-        await pool.query(
-          "DELETE FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2",
-          [body.id, uid]
-        );
-        for (let idx = 0; idx < body.phases.length; idx++) {
-          const p = body.phases[idx];
-          await pool.query(
-            `INSERT INTO commitment_phases
+          await client.query(
+            "DELETE FROM commitment_phases WHERE commitment_id = $1 AND user_id = $2",
+            [body.id, uid]
+          );
+          for (let idx = 0; idx < body.phases.length; idx++) {
+            const p = body.phases[idx];
+            await client.query(
+              `INSERT INTO commitment_phases
               (user_id, commitment_id, phase_order, label, monthly_amount, months_count, months_paid, start_date, is_balloon_balance)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-            [
-              uid,
-              body.id,
-              idx + 1,
-              p.label,
-              p.monthly_amount,
-              p.months_count,
-              p.months_paid,
-              p.start_date ?? null,
-              p.is_balloon_balance,
-            ]
-          );
-        }
-      } else {
-        await pool.query(
-          `UPDATE commitments
+              [
+                uid,
+                body.id,
+                idx + 1,
+                p.label,
+                p.monthly_amount,
+                p.months_count,
+                p.months_paid,
+                p.start_date ?? null,
+                p.is_balloon_balance,
+              ]
+            );
+          }
+        } else {
+          await client.query(
+            `UPDATE commitments
            SET title = COALESCE($1, title),
                creditor = COALESCE($2, creditor),
                total_initial = COALESCE($3, total_initial),
@@ -365,19 +370,23 @@ export async function PATCH(request: Request) {
                notes = COALESCE($6, notes),
                status = COALESCE($7, status)
            WHERE id = $8 AND user_id = $9`,
-          [
-            body.title ?? null,
-            body.creditor ?? null,
-            body.total_initial ?? null,
-            body.remaining_balance ?? null,
-            body.review_date === undefined ? commitment.review_date : body.review_date,
-            body.notes ?? null,
-            body.status ?? null,
-            body.id,
-            uid,
-          ]
-        );
-      }
+            [
+              body.title ?? null,
+              body.creditor ?? null,
+              body.total_initial ?? null,
+              body.remaining_balance ?? null,
+              body.review_date === undefined ? commitment.review_date : body.review_date,
+              body.notes ?? null,
+              body.status ?? null,
+              body.id,
+              uid,
+            ]
+          );
+        }
+        return null;
+      });
+      const payload = await loadBootstrapData(uid);
+      return NextResponse.json(meta ? { ...payload, lastActionMeta: meta } : payload);
     } else {
       const store = getMemoryStore();
       const commitment = store.commitments.find((c) => c.id === body.id);
@@ -390,13 +399,19 @@ export async function PATCH(request: Request) {
         } else if (body.action === "pay_installment") {
           const activePhase = commitment.phases.find((p) => p.months_paid < p.months_count);
           const paidAmount = round2(body.payment_amount ?? activePhase?.monthly_amount ?? 0);
-          commitment.remaining_balance = round2(Math.max(0, commitment.remaining_balance - paidAmount));
+          commitment.remaining_balance = round2(
+            Math.max(0, commitment.remaining_balance - paidAmount)
+          );
           if (commitment.remaining_balance <= 0) commitment.status = "completed";
           const currentYm = todayBrusselsIso().slice(0, 7);
           if (!commitment.paid_months.includes(currentYm)) {
             commitment.paid_months = [...commitment.paid_months, currentYm];
           }
-          if (activePhase) activePhase.months_paid = Math.min(activePhase.months_count, activePhase.months_paid + 1);
+          if (activePhase)
+            activePhase.months_paid = Math.min(
+              activePhase.months_count,
+              activePhase.months_paid + 1
+            );
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc && paidAmount > 0) acc.balance = round2(acc.balance - paidAmount);
           const txId = randomUUID();
@@ -443,7 +458,9 @@ export async function PATCH(request: Request) {
           const acc = store.accounts.find((a) => a.id === commitment.account_id);
           if (acc && refundAmount > 0) acc.balance = round2(acc.balance + refundAmount);
           if (body.undo_transaction_id) {
-            store.transactions = store.transactions.filter((t) => t.id !== body.undo_transaction_id);
+            store.transactions = store.transactions.filter(
+              (t) => t.id !== body.undo_transaction_id
+            );
           }
         } else if (body.action === "renegotiate" && body.phases && body.phases.length > 0) {
           commitment.remaining_balance = body.remaining_balance ?? commitment.remaining_balance;
@@ -465,7 +482,8 @@ export async function PATCH(request: Request) {
           if (body.title !== undefined) commitment.title = body.title;
           if (body.creditor !== undefined) commitment.creditor = body.creditor;
           if (body.total_initial !== undefined) commitment.total_initial = body.total_initial;
-          if (body.remaining_balance !== undefined) commitment.remaining_balance = body.remaining_balance;
+          if (body.remaining_balance !== undefined)
+            commitment.remaining_balance = body.remaining_balance;
           if (body.review_date !== undefined) commitment.review_date = body.review_date;
           if (body.notes !== undefined) commitment.notes = body.notes;
           if (body.status !== undefined) commitment.status = body.status;
@@ -475,10 +493,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
-    return NextResponse.json(
-      { error: safeApiErrorMessage(err, "Erreur de mise à jour de l'engagement") },
-      { status: 400 }
-    );
+    return apiErrorResponse(err, "Erreur de mise à jour de l'engagement");
   }
 }
 
@@ -494,10 +509,10 @@ export async function DELETE(request: Request) {
     }
 
     if (auth.isDb) {
-      const res = await getPool().query(
-        "DELETE FROM commitments WHERE id = $1 AND user_id = $2",
-        [id, auth.user.id]
-      );
+      const res = await getPool().query("DELETE FROM commitments WHERE id = $1 AND user_id = $2", [
+        id,
+        auth.user.id,
+      ]);
       if (res.rowCount === 0) {
         return NextResponse.json({ error: "Engagement introuvable." }, { status: 404 });
       }
@@ -508,9 +523,6 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json(await loadBootstrapData(auth.user.id));
   } catch (err) {
-    return NextResponse.json(
-      { error: safeApiErrorMessage(err, "Erreur de suppression") },
-      { status: 400 }
-    );
+    return apiErrorResponse(err, "Erreur de suppression");
   }
 }

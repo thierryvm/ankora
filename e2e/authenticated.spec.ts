@@ -85,3 +85,45 @@ test("every main screen opens on a phone", async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test("an operation whose answer was lost is saved once, and a refusal is shown", async ({ page }) => {
+  const { id } = mainAccount(await register(page.request));
+  await page.request.patch("/api/accounts", { headers: { origin: ORIGIN }, data: { id, balance: 1000 } });
+  const total = async () => {
+    const payload = (await (await page.request.get("/api/bootstrap")).json()) as Payload;
+    return payload.accounts.reduce((sum, account) => sum + Number(account.balance), 0);
+  };
+  await page.goto("/");
+  await page.getByRole("button", { name: "Passer l'assistant" }).click();
+  await page.getByRole("button", { name: "Compris" }).click();
+
+  const spend = async (amount: string) => {
+    await page.getByRole("button", { name: "Nouvelle opération" }).click();
+    await page.locator('form input[inputmode="decimal"]').first().fill(amount);
+    await page.getByRole("button", { name: /^Enregistrer ·/ }).click();
+    await expect(page.getByText(/Enregistré hors ligne/)).toBeVisible();
+  };
+  const goOnline = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+  // The server saves the operation, but the phone never gets the answer.
+  await page.route("**/api/transactions", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await spend("12");
+  expect(await total()).toBe(988);
+  await page.unroute("**/api/transactions");
+  await goOnline();
+  await expect(page.getByText(/Synchronisé/)).toBeVisible();
+  expect(await total()).toBe(988);
+
+  // The server refuses an operation that was waiting.
+  await page.route("**/api/transactions", (route) => route.abort());
+  await spend("7");
+  await page.unroute("**/api/transactions");
+  await page.route("**/api/transactions", (route) =>
+    route.fulfill({ status: 404, json: { error: "Compte cible introuvable." } })
+  );
+  await goOnline();
+  await expect(page.getByText(/Non enregistré, à refaire/)).toBeVisible();
+});

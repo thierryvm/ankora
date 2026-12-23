@@ -227,6 +227,30 @@ export async function ensureFeatureTables(): Promise<void> {
     ALTER TABLE savings_goals ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
     ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
 
+    -- Whether a transaction changed the balances. Older rows only said so in their notes.
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'transactions'::regclass AND attname = 'balance_applied' AND NOT attisdropped
+      ) THEN
+        ALTER TABLE transactions ADD COLUMN balance_applied BOOLEAN NOT NULL DEFAULT TRUE;
+        UPDATE transactions SET balance_applied = FALSE
+        WHERE notes ILIKE '%soldes inchang%' OR notes ILIKE '%soldes et jauges inchang%'
+           OR notes ILIKE '%déjà inclus dans les soldes%' OR notes ILIKE '%deja inclus dans les soldes%';
+      END IF;
+    END $$;
+    -- The bill that a transaction pays, so that one payment never settles two bills.
+    ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurring_item_id UUID REFERENCES recurring_items(id) ON DELETE SET NULL;
+    CREATE INDEX IF NOT EXISTS idx_transactions_recurring_item ON transactions(recurring_item_id);
+
+    CREATE TABLE IF NOT EXISTS request_log (
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      request_id TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, request_id)
+    );
+    ALTER TABLE request_log ENABLE ROW LEVEL SECURITY;
+
     -- Autoriser le rôle Portefeuille Espèces ('cash') sur les bases existantes
     ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_role_check;
     ALTER TABLE accounts ADD CONSTRAINT accounts_role_check CHECK (role IN ('main', 'savings', 'daily', 'cash', 'other'));
