@@ -105,6 +105,27 @@ test("the phone takes the bills away, then shows the app's own screen", async ({
   await expect(phone).toHaveClass(/is-done/);
 });
 
+test("on a tall window the yearly bill waits until the visitor reaches it", async ({ page }) => {
+  await page.setViewportSize({ width: 2550, height: 1300 });
+  await page.goto("/");
+  const chart = page.getByTestId("yearly-bill");
+  const result = chart.getByText("45 € par mois");
+  const moving = () => chart.evaluate((node) => node.getAnimations({ subtree: true }).length > 0);
+  // The chart already shows at the bottom of the window: it must not play unseen.
+  await expect(page.getByTestId("phone")).toHaveClass(/is-playing/);
+  expect(await moving()).toBe(false);
+  await expect(result).toHaveCSS("opacity", "1");
+
+  for (let visit = 0; visit < 2; visit++) {
+    await chart.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await expect.poll(moving).toBe(true);
+    await expect.poll(moving, { timeout: 10_000 }).toBe(false);
+    await expect(result).toHaveCSS("opacity", "1");
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(chart).not.toBeInViewport();
+  }
+});
+
 test("with reduced motion nothing moves and nothing stays hidden", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
