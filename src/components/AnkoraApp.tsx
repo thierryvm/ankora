@@ -20,6 +20,8 @@ import { formatEur } from "@/lib/budget";
 import {
   applyOptimisticMutation,
   clearAllOfflineData,
+  createRequestId,
+  sendChange,
   describeOfflineOp,
   enqueueOfflineOp,
   getOfflineQueue,
@@ -360,23 +362,21 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
   }, [data]);
 
   // Synchronisation FIFO de la file d'attente hors-ligne dès que le réseau revient
+  const flushingRef = useRef(false);
   const flushOfflineQueueRef = useRef<() => Promise<void>>(async () => {});
   flushOfflineQueueRef.current = async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-    const pending = await getOfflineQueue(userId);
-    setPendingSyncCount(pending.length);
-    if (pending.length === 0) return;
-
-    setSyncingOffline(true);
+    if (flushingRef.current || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+    flushingRef.current = true;
     let synced = 0;
+    const refused: string[] = [];
     try {
+      const pending = await getOfflineQueue(userId);
+      setPendingSyncCount(pending.length);
+      if (pending.length === 0) return;
+      setSyncingOffline(true);
       for (const op of pending) {
         try {
-          const res = await fetch(op.url, {
-            method: op.method,
-            headers: op.body ? { "Content-Type": "application/json" } : undefined,
-            body: op.body ? JSON.stringify(op.body) : undefined,
-          });
+          const res = await sendChange(op);
           if (res.ok) {
             await removeOfflineOp(op.id);
             synced += 1;
@@ -385,7 +385,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
               setData(next);
             }
           } else if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429) {
-            // Requête définitivement invalide : on la retire pour ne pas bloquer la file
+            // Requête définitivement refusée : on la retire pour ne pas bloquer la file, et on le dit
+            const refusal = (await res.json().catch(() => null)) as { error?: string } | null;
+            refused.push(refusal?.error ? `${op.label} : ${refusal.error}` : op.label);
             await removeOfflineOp(op.id);
           } else {
             break;
@@ -401,7 +403,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
           `Synchronisé : ${synced} opération${synced > 1 ? "s" : ""} hors ligne enregistrée${synced > 1 ? "s" : ""}.`
         );
       }
+      if (refused.length > 0) {
+        setErrorToast(`Non enregistré, à refaire : ${refused.join(" · ")}`);
+      }
     } finally {
+      flushingRef.current = false;
       setSyncingOffline(false);
     }
   };
@@ -507,11 +513,30 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     };
   }, []);
 
-  const mutate = async (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
+  // Un double tap envoie deux fois la même demande : la seconde attend la réponse de la première.
+  const inFlightRef = useRef(new Map<string, ReturnType<typeof sendMutation>>());
+  const mutate = (url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) => {
+    const signature = `${method} ${url} ${JSON.stringify(body ?? null)}`;
+    const running = inFlightRef.current.get(signature);
+    if (running) return running;
+    const sent = sendMutation(url, method, body).finally(() => {
+      inFlightRef.current.delete(signature);
+    });
+    inFlightRef.current.set(signature, sent);
+    return sent;
+  };
+
+  const sendMutation = async (
+    url: string,
+    method: "POST" | "PATCH" | "DELETE",
+    body?: unknown
+  ) => {
+    // Le même identifiant sert à l'envoi direct et à la file d'attente : jamais compté deux fois.
+    const requestId = createRequestId();
     const queueIfOffline = async () => {
       if (!isQueueableOfflineRoute(url, method)) return null;
       const label = describeOfflineOp(url, method, body);
-      await enqueueOfflineOp({ userId, url, method, body, label });
+      if (!(await enqueueOfflineOp({ id: requestId, userId, url, method, body, label }))) return null;
       const remaining = await getOfflineQueue(userId);
       setPendingSyncCount(remaining.length);
       setData((prev) => applyOptimisticMutation(prev, url, method, body));
@@ -528,11 +553,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
     }
 
     try {
-      const res = await fetch(url, {
-        method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
+      const res = await sendChange({ id: requestId, url, method, body });
       if (res.ok) {
         const next = (await res.json()) as BootstrapPayload & {
           lastActionMeta?:
@@ -878,6 +899,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     id,
                     action: "toggle_month_paid",
                     year_month: yearMonth,
+                    paid: !data.recurringItems
+                      .find((item) => item.id === id)
+                      ?.paid_months.includes(yearMonth),
                     sync_balance: Boolean(syncBalance),
                   });
                   return (res.meta as ToggleBillSyncMeta | null) ?? null;
@@ -887,6 +911,9 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     id,
                     action: "toggle_month_paid",
                     year_month: yearMonth,
+                    paid: !data.commitments
+                      .find((item) => item.id === id)
+                      ?.paid_months.includes(yearMonth),
                   });
                 }}
                 onFundProvisionMonth={async (id) => {
@@ -896,7 +923,12 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   await mutate("/api/recurring", "PATCH", { id, action: "unfund_month" });
                 }}
                 onMarkProvisionPaid={async (id) => {
-                  const res = await mutate("/api/recurring", "PATCH", { id, action: "mark_paid" });
+                  const res = await mutate("/api/recurring", "PATCH", {
+                    id,
+                    action: "mark_paid",
+                    expected_due_date: data.recurringItems.find((item) => item.id === id)
+                      ?.next_due_date,
+                  });
                   return (res.meta as UndoPaidMeta | null) ?? null;
                 }}
                 onUndoMarkProvisionPaid={async (meta) => {
@@ -1048,6 +1080,8 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     id,
                     action: "pay_installment",
                     payment_amount: amount,
+                    expected_remaining_balance: data.commitments.find((item) => item.id === id)
+                      ?.remaining_balance,
                   });
                   return (res.meta as UndoInstallmentMeta | null) ?? null;
                 }}
@@ -1318,6 +1352,17 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
         }}
         onAuthAction={async (payload) => {
           try {
+            if (payload.action === "logout") {
+              // La déconnexion vide l'appareil : envoyer d'abord ce qui attend encore.
+              await flushOfflineQueueRef.current();
+              const waiting = (await getOfflineQueue(userId)).length;
+              const confirmed =
+                waiting === 0 ||
+                window.confirm(
+                  `${waiting} opération(s) hors ligne ne sont pas encore enregistrées et seront perdues. Se déconnecter quand même ?`
+                );
+              if (!confirmed) return {};
+            }
             const res = await fetch("/api/auth", {
               method: "POST",
               headers: { "Content-Type": "application/json" },

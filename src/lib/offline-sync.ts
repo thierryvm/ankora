@@ -61,7 +61,10 @@ function openOfflineDb(): Promise<IDBDatabase | null> {
   });
 }
 
-export async function saveOfflineSnapshot(userId: string, payload: BootstrapPayload): Promise<void> {
+export async function saveOfflineSnapshot(
+  userId: string,
+  payload: BootstrapPayload
+): Promise<void> {
   const db = await openOfflineDb();
   if (!db) return;
   return new Promise((resolve) => {
@@ -98,45 +101,57 @@ export async function loadOfflineSnapshot(userId: string): Promise<BootstrapPayl
   });
 }
 
-export async function enqueueOfflineOp(
-  op: Omit<OfflineQueuedOp, "id" | "createdAt">
-): Promise<OfflineQueuedOp> {
-  const full: OfflineQueuedOp = {
-    ...op,
-    id:
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: Date.now(),
-  };
+/** Identifies one request for good: the server saves it once, however often it is sent. */
+export function createRequestId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `offline_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
-  const db = await openOfflineDb();
-  if (db) {
-    await new Promise<void>((resolve) => {
-      try {
-        const tx = db.transaction(STORE_QUEUE, "readwrite");
-        tx.objectStore(STORE_QUEUE).put(full);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      } catch {
-        resolve();
-      }
-    });
-  }
+/** Sends a change to the server with its request id. */
+export function sendChange(op: Pick<OfflineQueuedOp, "id" | "url" | "method" | "body">) {
+  return fetch(op.url, {
+    method: op.method,
+    headers: {
+      "Idempotency-Key": op.id,
+      ...(op.body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: op.body ? JSON.stringify(op.body) : undefined,
+  });
+}
 
-  // Demande Background Sync si supporté (Android/Chrome)
+/** Background Sync (Android/Chrome). Never awaited: without a service worker, `ready` never resolves. */
+async function requestBackgroundSync(): Promise<void> {
   try {
-    if ("serviceWorker" in navigator) {
-      const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
-        sync?: { register: (tag: string) => Promise<void> };
-      };
-      await reg.sync?.register("ankora-offline-sync");
-    }
+    if (!("serviceWorker" in navigator)) return;
+    const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
+      sync?: { register: (tag: string) => Promise<void> };
+    };
+    await reg.sync?.register("ankora-offline-sync");
   } catch {
-    // Non supporté sur Safari iOS : la synchro reprendra au retour réseau / visibilitychange
+    // Not supported on iOS Safari: the queue is sent when the network or the app comes back.
   }
+}
 
-  return full;
+/** Keeps a change for later. Returns false when the device could not store it. */
+export async function enqueueOfflineOp(op: Omit<OfflineQueuedOp, "createdAt">): Promise<boolean> {
+  const db = await openOfflineDb();
+  if (!db) return false;
+  const stored = await new Promise<boolean>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_QUEUE, "readwrite");
+      tx.objectStore(STORE_QUEUE).put({ ...op, createdAt: Date.now() } satisfies OfflineQueuedOp);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+  if (!stored) return false;
+
+  void requestBackgroundSync();
+  return true;
 }
 
 export async function getOfflineQueue(userId: string): Promise<OfflineQueuedOp[]> {
@@ -289,6 +304,7 @@ export function applyOptimisticMutation(
       recurringItems: prev.recurringItems.map((item) => {
         if (item.id !== b.id) return item;
         const exists = item.paid_months.includes(ym);
+        if (b.paid === exists) return item;
         return {
           ...item,
           paid_months: exists

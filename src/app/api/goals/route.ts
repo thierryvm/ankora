@@ -10,6 +10,7 @@ import {
   requireApiUser,
   safeApiErrorMessage,
 } from "@/lib/db";
+import { runOnce } from "@/lib/db-transaction";
 
 const CreateGoalSchema = z.object({
   title: z.string().min(1).max(80),
@@ -21,7 +22,11 @@ const CreateGoalSchema = z.object({
     .nullable()
     .optional(),
   icon: z.string().min(1).max(8).optional().default("🎯"),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().default("#5eead4"),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional()
+    .default("#5eead4"),
   notes: z.string().max(240).optional().default(""),
 });
 
@@ -38,7 +43,10 @@ const PatchGoalSchema = z.object({
     .nullable()
     .optional(),
   icon: z.string().min(1).max(8).optional(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
   notes: z.string().max(240).optional(),
 });
 
@@ -51,19 +59,21 @@ export async function POST(request: Request) {
 
     if (auth.isDb) {
       await ensureFeatureTables();
-      await getPool().query(
-        `INSERT INTO savings_goals (user_id, title, target_amount, current_amount, target_date, icon, color, notes)
+      await runOnce(request, auth.user.id, (client) =>
+        client.query(
+          `INSERT INTO savings_goals (user_id, title, target_amount, current_amount, target_date, icon, color, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          auth.user.id,
-          body.title.trim(),
-          body.target_amount,
-          body.current_amount,
-          body.target_date ?? null,
-          body.icon,
-          body.color,
-          body.notes,
-        ]
+          [
+            auth.user.id,
+            body.title.trim(),
+            body.target_amount,
+            body.current_amount,
+            body.target_date ?? null,
+            body.icon,
+            body.color,
+            body.notes,
+          ]
+        )
       );
     } else {
       const store = getMemoryStore();
@@ -100,11 +110,14 @@ export async function PATCH(request: Request) {
       const pool = getPool();
       let res;
       if (body.action === "contribute" && body.delta !== undefined) {
-        res = await pool.query(
-          `UPDATE savings_goals
+        const { delta, id } = body;
+        res = await runOnce(request, auth.user.id, (client) =>
+          client.query(
+            `UPDATE savings_goals
            SET current_amount = GREATEST(0, current_amount + $1)
            WHERE id = $2 AND user_id = $3`,
-          [body.delta, body.id, auth.user.id]
+            [delta, id, auth.user.id]
+          )
         );
       } else {
         res = await pool.query(
@@ -121,7 +134,7 @@ export async function PATCH(request: Request) {
             body.title?.trim() ?? null,
             body.target_amount ?? null,
             body.current_amount ?? null,
-            body.target_date === undefined ? null : body.target_date ?? "",
+            body.target_date === undefined ? null : (body.target_date ?? ""),
             body.icon ?? null,
             body.color ?? null,
             body.notes ?? null,
@@ -130,7 +143,7 @@ export async function PATCH(request: Request) {
           ]
         );
       }
-      if (res.rowCount === 0) {
+      if (res && res.rowCount === 0) {
         return NextResponse.json({ error: "Projet introuvable." }, { status: 404 });
       }
     } else {
