@@ -115,7 +115,8 @@ export default function ConfidentialitePage() {
               <li>
                 <strong className="text-[var(--text-primary)]">Données du compte &amp; budget</strong>{" "}
                 : conservées tant que ton compte reste actif, et supprimées immédiatement si tu
-                demandes la suppression de ton compte (en un clic depuis <em>Profil → Sécurité</em>{" "}
+                demandes la suppression de ton compte, avec la fiche de connexion Google ou V1 liée
+                à ton adresse vérifiée (en un clic depuis <em>Profil → Sécurité</em>{" "}
                 ou via le <a href="#contact" className="font-semibold text-[var(--brand-strong)] hover:underline">formulaire de contact RGPD</a>).
               </li>
               <li>
