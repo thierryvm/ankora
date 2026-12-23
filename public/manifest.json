@@ -1,7 +1,7 @@
 {
   "name": "Ankora — Gestion budgétaire",
   "short_name": "Ankora",
-  "description": "Application francophone de budget personnel : vrai disponible, lissage de factures annuelles, import CSV/PDF et projection 12 mois.",
+  "description": "Ankora est une application de budget gratuite, faite en Belgique, qui te montre ce que tu peux vraiment dépenser une fois tes factures déduites.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

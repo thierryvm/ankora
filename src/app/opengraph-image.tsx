@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 
 export const alt =
   "Ankora — Gestion budgétaire belge, lissage des factures et vrai disponible";
@@ -112,8 +113,7 @@ export default function OpenGraphImage() {
             <span style={{ color: "#2dd4bf" }}>Ankora révèle ce qui est déjà engagé.</span>
           </div>
           <div style={{ display: "flex", fontSize: "23px", lineHeight: 1.4, color: "#cbd5e1" }}>
-            Disponible réel compte par compte, lissage des grosses factures annuelles, plan SPF
-            Finances et préparation Tax-on-web — sans jamais connecter ta banque.
+            {SITE_DESCRIPTION}
           </div>
         </div>
 

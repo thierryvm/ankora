@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { LANDING_FAQ_ITEMS } from "../src/lib/seo";
+import { LANDING_FAQ_ITEMS, SITE_DESCRIPTION } from "../src/lib/seo";
 
 const GUIDES = [
   "/vrai-disponible-budget",
@@ -78,6 +78,23 @@ test("the simulator keeps the living floor and never shows a negative amount", a
   await simulator.getByLabel("Tes rentrées du mois", { exact: true }).fill("");
   await expect(simulator.getByText("soit environ 0")).toBeVisible();
 });
+
+for (const viewport of [
+  { width: 360, height: 640 },
+  { width: 1280, height: 720 },
+]) {
+  test(`what Ankora is can be read without scrolling at ${viewport.width} px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const definition = page.getByTestId("definition");
+    await expect(definition).toHaveText(SITE_DESCRIPTION);
+    await expect(definition).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      SITE_DESCRIPTION
+    );
+  });
+}
 
 for (const width of [320, 390, 768, 1280]) {
   test(`the landing page fits a ${width} px wide screen`, async ({ page }) => {

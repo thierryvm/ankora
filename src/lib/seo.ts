@@ -7,8 +7,14 @@ export const SITE_NAME = "Ankora";
 export const SITE_TITLE =
   "Ankora — Application budget gratuite, sans connexion bancaire";
 
-export const SITE_DESCRIPTION =
-  "Application budget gratuite conçue en Belgique : elle déduit tes factures à venir, lisse tes grosses dépenses annuelles et montre ce qui est vraiment libre.";
+/** What Ankora is, in one sentence: shown first on the landing page and given to search engines. */
+export const SITE_DEFINITION = {
+  what: "Ankora est une application de budget gratuite",
+  benefit:
+    ", faite en Belgique, qui te montre ce que tu peux vraiment dépenser une fois tes factures déduites.",
+} as const;
+
+export const SITE_DESCRIPTION = `${SITE_DEFINITION.what}${SITE_DEFINITION.benefit}`;
 
 export const SITE_KEYWORDS = [
   "Ankora",
