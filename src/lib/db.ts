@@ -355,6 +355,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     budgetsRes,
     goalsRes,
     feedbackRes,
+    readsRes,
   ] = await Promise.all([
     pool.query("SELECT * FROM app_settings WHERE user_id = $1 LIMIT 1", [uid]),
     pool.query(
@@ -393,6 +394,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
           "SELECT * FROM user_feedback WHERE user_id = $1 OR (LOWER(user_email) = $2 AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND email_verified)) ORDER BY created_at DESC LIMIT 50",
           [uid, viewerEmailLower]
         ),
+    pool.query("SELECT notification_id FROM notification_reads WHERE user_id = $1", [uid]),
   ]);
 
   const rawSettings = settingsRes.rows[0];
@@ -537,5 +539,6 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     categoryBudgets,
     savingsGoals,
     feedbackItems,
+    readNotificationIds: readsRes.rows.map((r) => String(r.notification_id)),
   };
 }
