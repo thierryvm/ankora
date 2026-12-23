@@ -20,7 +20,6 @@ export function StructuredData() {
       { "@type": "Country", name: "Belgium" },
       { "@type": "Country", name: "France" },
       { "@type": "Country", name: "Luxembourg" },
-      { "@type": "Country", name: "Switzerland" },
     ],
     offers: {
       "@type": "Offer",

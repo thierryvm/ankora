@@ -1,15 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SeoGuideShell } from "@/components/SeoGuideShell";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = publicPageMetadata({
   title: "Lissage des factures annuelles : méthode simple anti-imprévus",
   description:
     "Apprends à lisser tes factures annuelles (assurance auto, eau, taxe de circulation, entretien) mois par mois avec la méthode de la double poche d'épargne.",
-  alternates: {
-    canonical: "/lissage-factures-annuelles",
-  },
-};
+  path: "/lissage-factures-annuelles",
+  type: "article",
+});
 
 const EXAMPLES = [
   { label: "Assurance auto annuelle", freq: "1× / an", total: "600\u00A0€", monthly: "50\u00A0€ / mois" },
@@ -38,7 +37,7 @@ export default function LissageFacturesPage() {
     <SeoGuideShell
       slug="/lissage-factures-annuelles"
       breadcrumbLabel="Lissage des factures annuelles"
-      badge="Méthode budgétaire · Belgique, France, Luxembourg, Suisse"
+      badge="Méthode budgétaire · Belgique, France, Luxembourg"
       title="Lissage des factures annuelles : fini les mois qui font mal"
       lead="Assurance auto, décompte d'eau, taxe de circulation, poubelles ou entretien : ces factures ne sont pas des imprévus, juste des dépenses irrégulières. Voici comment les lisser sur 12 mois sans tableur."
       faqs={FAQS}

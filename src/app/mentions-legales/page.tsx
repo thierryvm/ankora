@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft, Scale, ShieldCheck, Mail, Server, FileText } from "lucide-react";
 import { PublicContactForm } from "@/components/PublicContactForm";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Mentions légales — Ankora",
+export const metadata = publicPageMetadata({
+  title: "Mentions légales",
   description:
     "Mentions légales, éditeur indépendant, hébergement européen et conditions d'utilisation de l'application budgétaire francophone Ankora.",
-  alternates: {
-    canonical: "/mentions-legales",
-  },
-};
+  path: "/mentions-legales",
+});
 
 export default function MentionsLegalesPage() {
   return (

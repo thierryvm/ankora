@@ -1,15 +1,14 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { SeoGuideShell } from "@/components/SeoGuideShell";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata = publicPageMetadata({
   title: "Vrai disponible budget : calculer ton reste à vivre réel",
   description:
     "Pourquoi le solde affiché par ta banque est trompeur : calcule ton vrai disponible du jour compte par compte, sans connexion bancaire ni identifiants.",
-  alternates: {
-    canonical: "/vrai-disponible-budget",
-  },
-};
+  path: "/vrai-disponible-budget",
+  type: "article",
+});
 
 const FAQS = [
   {

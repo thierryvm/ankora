@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck, Lock, Database, FileCheck2, Clock, UserCheck } from "lucide-react";
 import { PublicContactForm } from "@/components/PublicContactForm";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Confidentialité, Sécurité & RGPD — Ankora",
+export const metadata = publicPageMetadata({
+  title: "Confidentialité, Sécurité & RGPD",
   description:
     "Politique de confidentialité, responsable de traitement, durées de conservation, mesures de sécurité et droits RGPD de l'application Ankora.",
-  alternates: {
-    canonical: "/confidentialite",
-  },
-};
+  path: "/confidentialite",
+});
 
 export default function ConfidentialitePage() {
   return (

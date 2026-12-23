@@ -1,6 +1,6 @@
 # Ankora (https://ankora.be)
 
-> Ankora est une application web et mobile (PWA) 100 % francophone de gestion budgétaire personnelle conçue en Belgique pour toute l'Europe francophone (Belgique, France, Luxembourg, Suisse). Elle calcule ton vrai disponible du jour compte par compte, lisse les grosses factures annuelles et projette le budget sur 12 mois, sans connexion bancaire.
+> Ankora est une application web et mobile (PWA) 100 % francophone de gestion budgétaire personnelle conçue en Belgique pour toute l'Europe francophone (Belgique, France, Luxembourg), avec des montants en euros. Elle calcule ton vrai disponible du jour compte par compte, lisse les grosses factures annuelles et projette le budget sur 12 mois, sans connexion bancaire.
 
 ## Désambiguïsation d'entité
 - **Ankora (https://ankora.be)** est une application web/PWA indépendante de gestion budgétaire personnelle en français.

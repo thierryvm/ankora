@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft, Cookie, ShieldCheck, Lock, CheckCircle2 } from "lucide-react";
 import { CookieResetControls } from "@/components/CookieResetControls";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata = {
-  title: "Politique de cookies — Ankora",
+export const metadata = publicPageMetadata({
+  title: "Politique de cookies",
   description:
     "Politique de cookies transparente et conforme RGPD / ePrivacy (Belgique & UE) pour l'application Ankora.",
-  alternates: {
-    canonical: "/cookies",
-  },
-};
+  path: "/cookies",
+});
 
 export default function CookiesPage() {
   return (
