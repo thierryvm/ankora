@@ -45,6 +45,7 @@ export function CookieConsentBanner() {
     <div
       role="dialog"
       aria-label="Information cookies et RGPD"
+      data-cookie-notice={showDetails ? "asked" : "first-visit"}
       className="fixed inset-x-3 bottom-3 z-[70] mx-auto max-w-lg animate-sheet sm:bottom-5"
     >
       <div className="apple-card border border-[var(--border-strong)] bg-[var(--bg-elevated)]/95 p-3 shadow-2xl sm:p-4 backdrop-blur-2xl">

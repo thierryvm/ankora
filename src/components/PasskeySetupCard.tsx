@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 import { PasswordConfirmField } from "@/components/PasswordConfirmField";
 import { useEffect, useState } from "react";
 import { startRegistration } from "@simplewebauthn/browser";
@@ -8,7 +9,6 @@ import {
   Fingerprint,
   Plus,
   Smartphone,
-  Trash2,
 } from "lucide-react";
 import type { BootstrapPayload, UserProfile } from "@/lib/types";
 
@@ -244,15 +244,12 @@ export function PasskeySetupCard({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <ConfirmDeleteButton
+                  label={`Supprimer la clé d'accès ${pk.device_name}`}
                   disabled={deletingId === pk.id}
-                  onClick={() => handleDelete(pk.id)}
-                  aria-label={`Supprimer la clé d'accès ${pk.device_name}`}
+                  onConfirm={() => handleDelete(pk.id)}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--text-muted)] transition-[color,transform] hover:text-[var(--red)] active:scale-95 disabled:opacity-50"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                />
               </div>
             );
           })}

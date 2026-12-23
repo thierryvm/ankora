@@ -243,7 +243,7 @@ interface NotificationCenterSheetProps {
     toAccountId: string | null;
     provisionId?: string | null;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onNavigateTab: (
     tab: "overview" | "bills" | "accounts" | "commitments",
     options?: { scrollToId?: string; accountsSubView?: "accounts" | "history" }
@@ -514,7 +514,7 @@ export function NotificationCenterSheet({
                       onClick={async () => {
                         setBusyId(notif.id);
                         try {
-                          await onRepatriate({
+                          const done = await onRepatriate({
                             title: notif.repatriatePayload!.title,
                             amount: notif.repatriatePayload!.amount,
                             fromAccountId: savingsAcc?.id ?? null,
@@ -522,7 +522,7 @@ export function NotificationCenterSheet({
                             provisionId: notif.repatriatePayload!.provisionId ?? null,
                             notes: notif.repatriatePayload!.notes,
                           });
-                          onDismiss(notif.id);
+                          if (done) onDismiss(notif.id);
                         } finally {
                           setBusyId(null);
                         }

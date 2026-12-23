@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { IncomePresetIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
@@ -31,11 +32,13 @@ import {
   getActivePhase,
   getMonthlyCommitmentCost,
   round2,
+  getLocalYearMonth,
   TAX_CATEGORIES,
   toMonthlyAmount,
 } from "@/lib/budget";
 import { isWithinUndoWindow } from "@/lib/transfer-undo";
 import { useNow } from "@/lib/use-now";
+import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type { BootstrapPayload, Frequency, RecurringItem, RecurringKind } from "@/lib/types";
 
 export interface UndoPaidMeta {
@@ -100,7 +103,7 @@ interface BillsAndSmoothingTabProps {
     category: string;
     tax_category: string | null;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onUpdateRecurring: (payload: {
     id: string;
     title: string;
@@ -113,7 +116,7 @@ interface BillsAndSmoothingTabProps {
     category: string;
     tax_category: string | null;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteRecurring: (id: string) => Promise<void>;
 }
 
@@ -469,10 +472,15 @@ export function BillsAndSmoothingTab({
     setSheetOpen(true);
   };
 
+  const currentYearMonth = getLocalYearMonth();
+  const isFutureMonth = yearMonth > currentYearMonth;
+
   const handleMarkPastDue = async () => {
-    const todayDay = new Date().getDate();
+    if (isFutureMonth) return;
+    // In a month that is over, every bill has passed.
+    const lastPassedDay = yearMonth < currentYearMonth ? 31 : new Date().getDate();
     for (const bill of monthlyBills) {
-      if (bill.due_day <= todayDay && !bill.paid_months.includes(yearMonth)) {
+      if (bill.due_day <= lastPassedDay && !bill.paid_months.includes(yearMonth)) {
         await onToggleRecurringPaid(bill.id, yearMonth, syncBalanceOnCheck);
       }
     }
@@ -494,9 +502,17 @@ export function BillsAndSmoothingTab({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const amount = Number(amountStr.replace(",", "."));
-    const prov = Math.max(0, Number(provisionedStr.replace(",", ".")) || 0);
-    if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    const amount = parseAmount(amountStr);
+    const prov = Math.max(0, parseAmount(provisionedStr) || 0);
+    if (!title.trim()) return;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      reportInvalidAmount(e.currentTarget as HTMLFormElement, amountStr);
+      return;
+    }
+    if (kind === "smoothed_provision" && provisionedStr.trim() && !(parseAmount(provisionedStr) >= 0)) {
+      reportInvalidAmount(e.currentTarget as HTMLFormElement, provisionedStr);
+      return;
+    }
 
     const parsedDueDay = Math.min(31, Math.max(1, Number(dueDay) || 1));
     const effectiveFrequency: Frequency = kind === "fixed_bill" ? "monthly" : frequency;
@@ -505,8 +521,9 @@ export function BillsAndSmoothingTab({
 
     setSaving(true);
     try {
+      let saved = false;
       if (editingItem) {
-        await onUpdateRecurring({
+        saved = await onUpdateRecurring({
           id: editingItem.id,
           title: title.trim(),
           amount,
@@ -521,7 +538,7 @@ export function BillsAndSmoothingTab({
         });
       } else {
         const savId = data.accounts.find((a) => a.role === "savings")?.id ?? null;
-        await onCreateRecurring({
+        saved = await onCreateRecurring({
           title: title.trim(),
           kind,
           amount,
@@ -536,14 +553,14 @@ export function BillsAndSmoothingTab({
           notes: notes.trim(),
         });
       }
-      setSheetOpen(false);
+      if (saved) setSheetOpen(false);
     } finally {
       setSaving(false);
     }
   };
 
   const previewMonthly = useMemo(() => {
-    const a = Number(amountStr.replace(",", "."));
+    const a = parseAmount(amountStr);
     if (!Number.isFinite(a) || a <= 0) return null;
     const effFreq: Frequency = kind === "fixed_bill" ? "monthly" : frequency;
     return toMonthlyAmount(a, effFreq);
@@ -672,8 +689,9 @@ export function BillsAndSmoothingTab({
           </p>
           <button
             type="button"
+            disabled={isFutureMonth}
             onClick={handleMarkPastDue}
-            className="flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] active:scale-95"
+            className="disabled:opacity-50 flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-control)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] transition hover:border-[var(--border-strong)] active:scale-95"
           >
             <CheckCheck className="h-3.5 w-3.5 text-[var(--brand-strong)]" /> Pointer passées
           </button>
@@ -1526,14 +1544,11 @@ export function BillsAndSmoothingTab({
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteRecurring(item.id)}
-                      aria-label="Supprimer cette taxe"
+                    <ConfirmDeleteButton
+                      label="Supprimer cette taxe"
+                      onConfirm={() => onDeleteRecurring(item.id)}
                       className="rounded-full bg-[var(--bg-control)] p-1.5 text-[var(--text-muted)] hover:text-[var(--red)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    />
                   </div>
                 </div>
               </div>

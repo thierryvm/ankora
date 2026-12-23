@@ -93,19 +93,16 @@ test("the buttons disappear after 24 hours and the confirmations stay", async ({
   await expect(undo).toHaveCount(2);
 
   const bills = page.getByText(/^Provisions \S+ \d{4} validées/);
-  await page.goto("/#factures");
-  await page.reload();
+  await page.goto("/?visit=1#factures");
   await expect(bills).toBeVisible();
   await expect(undo).toHaveCount(1);
 
   for (const id of ids) await ageTransfer(id, 25);
-  await page.goto("/#accueil");
-  await page.reload();
+  await page.goto("/?visit=2#accueil");
   for (const text of confirmations) await expect(text).toBeVisible();
   await expect(undo).toHaveCount(0);
 
-  await page.goto("/#factures");
-  await page.reload();
+  await page.goto("/?visit=3#factures");
   await expect(bills).toBeVisible();
   await expect(undo).toHaveCount(0);
 });

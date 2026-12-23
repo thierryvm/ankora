@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Sparkles, X } from "lucide-react";
 import { formatEur, round2 } from "@/lib/budget";
+import { parseAmount } from "@/lib/parse-amount";
 import type { Account, Frequency, RecurringKind } from "@/lib/types";
 
 interface OnboardingWizardModalProps {
@@ -22,7 +23,7 @@ interface OnboardingWizardModalProps {
     category: string;
     tax_category: string | null;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 export function OnboardingWizardModal({
@@ -46,7 +47,7 @@ export function OnboardingWizardModal({
   const savingsAcc = accounts.find((a) => a.role === "savings") ?? accounts[1] ?? null;
 
   const parseNum = (s: string) => {
-    const n = Number(s.replace(/\s+/g, "").replace(",", "."));
+    const n = parseAmount(s);
     return Number.isFinite(n) && n > 0 ? round2(n) : 0;
   };
 

@@ -11,7 +11,6 @@ import {
   RotateCcw,
   Download,
   Printer,
-  Trash2,
   FileText,
   Sparkles,
   Copy,
@@ -23,6 +22,7 @@ import {
   FileSearch,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { TaxDeclarationAuditorModal } from "./TaxDeclarationAuditorModal";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
@@ -37,6 +37,7 @@ import {
   TAX_CATEGORIES,
 } from "@/lib/budget";
 import { buildTaxSummaryPdf } from "@/lib/tax-pdf";
+import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type { BootstrapPayload, Commitment, CommitmentType } from "@/lib/types";
 
 export interface UndoInstallmentMeta {
@@ -62,7 +63,7 @@ interface CommitmentsAndTaxesTabProps {
     remaining_balance: number;
     review_date: string | null;
     notes: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onRenegotiate: (payload: {
     id: string;
     remaining_balance: number;
@@ -76,7 +77,7 @@ interface CommitmentsAndTaxesTabProps {
       start_date: string | null;
       is_balloon_balance: boolean;
     }[];
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onCreateCommitment: (payload: {
     title: string;
     creditor: string;
@@ -96,7 +97,7 @@ interface CommitmentsAndTaxesTabProps {
       start_date: string | null;
       is_balloon_balance: boolean;
     }[];
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onDeleteCommitment: (id: string) => Promise<void>;
   onOpenQuickExpense: () => void;
 }
@@ -214,12 +215,14 @@ export function CommitmentsAndTaxesTab({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTarget) return;
-    const init = Number(editInitial.replace(",", "."));
-    const rem = Number(editRemaining.replace(",", "."));
-    if (!editTitle.trim() || !Number.isFinite(init) || !Number.isFinite(rem)) return;
+    const init = parseAmount(editInitial);
+    const rem = parseAmount(editRemaining);
+    if (!editTitle.trim()) return;
+    if (!(init >= 0)) return reportInvalidAmount(e.currentTarget as HTMLFormElement, editInitial);
+    if (!(rem >= 0)) return reportInvalidAmount(e.currentTarget as HTMLFormElement, editRemaining);
     setSavingEdit(true);
     try {
-      await onUpdateCommitment({
+      const saved = await onUpdateCommitment({
         id: editTarget.id,
         title: editTitle.trim(),
         creditor: editCreditor.trim() || "Organisme",
@@ -228,7 +231,7 @@ export function CommitmentsAndTaxesTab({
         review_date: editReviewDate || null,
         notes: editNotes.trim(),
       });
-      setEditTarget(null);
+      if (saved) setEditTarget(null);
     } finally {
       setSavingEdit(false);
     }
@@ -246,8 +249,8 @@ export function CommitmentsAndTaxesTab({
   };
 
   const renegBalloonPreview = useMemo(() => {
-    const rem = Number(renegRemaining.replace(",", ".")) || 0;
-    const m = Number(renegMonthly.replace(",", ".")) || 0;
+    const rem = parseAmount(renegRemaining) || 0;
+    const m = parseAmount(renegMonthly) || 0;
     const cnt = Number(renegMonths) || 0;
     return round2(Math.max(0, rem - m * cnt));
   }, [renegRemaining, renegMonthly, renegMonths]);
@@ -271,10 +274,12 @@ export function CommitmentsAndTaxesTab({
   const handleSaveRenegotiate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!renegTarget) return;
-    const rem = Number(renegRemaining.replace(",", "."));
-    const monthly = Number(renegMonthly.replace(",", "."));
+    const rem = parseAmount(renegRemaining);
+    const monthly = parseAmount(renegMonthly);
     const months = Math.max(1, Number(renegMonths) || 1);
-    if (!Number.isFinite(rem) || !Number.isFinite(monthly)) return;
+    const form = e.currentTarget as HTMLFormElement;
+    if (!(rem >= 0)) return reportInvalidAmount(form, renegRemaining);
+    if (!(monthly >= 0)) return reportInvalidAmount(form, renegMonthly);
 
     const phases: {
       label: string;
@@ -308,14 +313,14 @@ export function CommitmentsAndTaxesTab({
 
     setSavingReneg(true);
     try {
-      await onRenegotiate({
+      const saved = await onRenegotiate({
         id: renegTarget.id,
         remaining_balance: rem,
         review_date: renegReviewDate || null,
         notes: renegNotes.trim(),
         phases,
       });
-      setRenegTarget(null);
+      if (saved) setRenegTarget(null);
     } finally {
       setSavingReneg(false);
     }
@@ -323,10 +328,12 @@ export function CommitmentsAndTaxesTab({
 
   const handleCreateCommitment = async (e: React.FormEvent) => {
     e.preventDefault();
-    const total = Number(cTotal.replace(",", "."));
-    const monthly = Number(cMonthly.replace(",", "."));
+    const total = parseAmount(cTotal);
+    const monthly = parseAmount(cMonthly);
     const months = Math.max(1, Number(cMonths) || 1);
-    if (!cTitle.trim() || !Number.isFinite(total) || total <= 0) return;
+    if (!cTitle.trim()) return;
+    if (!(total > 0)) return reportInvalidAmount(e.currentTarget as HTMLFormElement, cTotal);
+    if (!(monthly >= 0)) return reportInvalidAmount(e.currentTarget as HTMLFormElement, cMonthly);
 
     const phases: {
       label: string;
@@ -359,7 +366,7 @@ export function CommitmentsAndTaxesTab({
 
     setSavingNew(true);
     try {
-      await onCreateCommitment({
+      const saved = await onCreateCommitment({
         title: cTitle.trim(),
         creditor: cCreditor.trim() || "Créancier",
         commitment_type: cType,
@@ -372,6 +379,7 @@ export function CommitmentsAndTaxesTab({
         notes: cNotes.trim(),
         phases,
       });
+      if (!saved) return;
       setCTitle("");
       setCTotal("");
       setCNotes("");
@@ -741,17 +749,14 @@ export function CommitmentsAndTaxesTab({
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <ConfirmDeleteButton
+                        label="Supprimer l'engagement"
+                        onConfirm={() => {
                           setUndoBanner(null);
                           onDeleteCommitment(com.id);
                         }}
-                        aria-label="Supprimer"
                         className="rounded-full bg-[var(--bg-control)] p-2 text-[var(--text-muted)] hover:text-[var(--red)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      />
                     </div>
                   </div>
 
@@ -1297,8 +1302,8 @@ export function CommitmentsAndTaxesTab({
                   Ce que ça change
                 </p>
                 {(() => {
-                  const nextRem = Number(editRemaining.replace(",", "."));
-                  const nextInit = Number(editInitial.replace(",", "."));
+                  const nextRem = parseAmount(editRemaining);
+                  const nextInit = parseAmount(editInitial);
                   const deltaRem = Number.isFinite(nextRem)
                     ? round2(nextRem - editTarget.remaining_balance)
                     : 0;

@@ -752,7 +752,7 @@ export function MonthlyExpensesHistoryView({
         {groupedByDate.length === 0 ? (
           <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/40 px-4 py-8 text-center">
             <p className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-              Aucune dépense de vie courante sur{" "}
+              {scope === "daily_only" ? "Aucune dépense de vie courante" : "Aucune opération"} sur{" "}
               {showAllMonths ? "cette recherche" : formatMonthLong(selectedYm)}
             </p>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">

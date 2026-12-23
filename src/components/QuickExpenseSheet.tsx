@@ -23,6 +23,7 @@ import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
 import { BankLogo } from "./BankLogos";
 import { formatEur, getLocalIsoDate, TAX_CATEGORIES } from "@/lib/budget";
+import { parseAmount } from "@/lib/parse-amount";
 import {
   detectSmartCategory,
   FREQUENT_MERCHANTS,
@@ -38,6 +39,8 @@ export interface QuickExpensePreset {
   toAccountId?: string;
   title?: string;
   category?: string;
+  /** Opens the tax options, for a document that must reach the tax file. */
+  taxDocument?: boolean;
 }
 
 interface QuickExpenseSheetProps {
@@ -156,6 +159,7 @@ export function QuickExpenseSheet({
     if (initialPreset.toAccountId) setToAccountId(initialPreset.toAccountId);
     if (initialPreset.title !== undefined) setTitle(initialPreset.title);
     setManualCategory(initialPreset.category ?? null);
+    if (initialPreset.taxDocument) setShowAdvanced(true);
   }, [open, initialPreset]);
 
   const updateCatPrefs = (updater: (prev: CategoryPrefs) => CategoryPrefs) => {
@@ -284,11 +288,6 @@ export function QuickExpenseSheet({
     return [...starts, ...contains].slice(0, 10);
   }, [title, allMerchants]);
 
-  const parseAmount = (raw: string) => {
-    const cleaned = raw.replace(/\s+/g, "").replace(/€/g, "").replace(",", ".");
-    return Number(cleaned);
-  };
-
   const addQuickAmount = (delta: number) => {
     const current = parseAmount(amountStr) || 0;
     const next = Math.round((current + delta) * 100) / 100;
@@ -402,6 +401,8 @@ export function QuickExpenseSheet({
                 setManualCategory(null);
                 if (item.id === "income" || item.id === "transfer") {
                   setAccountId(defaultMainAccount);
+                } else if (kind !== "expense") {
+                  setAccountId(defaultExpenseAccount);
                 }
               }}
               className={`rounded-[12px] py-2 transition ${
