@@ -54,9 +54,9 @@
 
 ## Stack technique
 
-- **Framework** : Next.js `16.5` (App Router, Turbopack, `src/proxy.ts`) · React `19` · TypeScript `5.9`
+- **Framework** : Next.js `16.5` (App Router, Turbopack, `src/proxy.ts`) · React `19` · TypeScript `6.0`
 - **Style** : Tailwind CSS `4` · Lucide Icons
-- **Base de données** : PostgreSQL `16` (Docker en local · **Supabase** en production, schéma dédié `ankora_v2`)
+- **Base de données** : PostgreSQL (`16` avec Docker en local · `17` avec **Supabase** en production, schéma dédié `ankora_v2`)
 - **Validation & Sécurité** : Zod `4` · `@simplewebauthn` · `qrcode`
 - **Médias & Documents** : `libheif-js` (WASM) + `jpeg-js` (HEIC) · `unpdf` (audit PDF MyMinfin)
 - **Observabilité** : `@vercel/analytics` & `@vercel/speed-insights` (actifs uniquement en production Vercel)
@@ -66,7 +66,7 @@
 ## Démarrage en local
 
 ### Prérequis
-- Node.js `20.9+`
+- Node.js `24` (version du site en ligne ; `20.9` au minimum)
 - Docker Desktop (pour PostgreSQL local)
 
 ### Installation
