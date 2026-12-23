@@ -25,7 +25,12 @@ import {
   isDailyLivingExpense,
   round2,
 } from "@/lib/budget";
-import { SMART_CATEGORIES, getCategoryMeta } from "@/lib/smart-categories";
+import {
+  computeBudgetShares,
+  computeEnvelopeSpending,
+  computeFinancialHealth,
+} from "@/lib/financial-health";
+import { SMART_CATEGORIES, getCategoryMeta, resolveCategoryId } from "@/lib/smart-categories";
 import type { BootstrapPayload, CategoryBudget } from "@/lib/types";
 
 interface AnalyticsViewProps {
@@ -71,15 +76,10 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const currentYm = useMemo(() => getLocalYearMonth(), []);
 
   // Dépenses réelles de vie courante du mois par catégorie (hors factures fixes & SPF)
-  const monthlySpentByCategory = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const tx of data.transactions) {
-      if (!isDailyLivingExpense(tx, data.recurringItems, data.commitments)) continue;
-      if (!tx.occurred_on.startsWith(currentYm)) continue;
-      map.set(tx.category, round2((map.get(tx.category) ?? 0) + tx.amount));
-    }
-    return map;
-  }, [data.transactions, data.recurringItems, data.commitments, currentYm]);
+  const monthlySpentByCategory = useMemo(
+    () => computeEnvelopeSpending(data, currentYm),
+    [data, currentYm]
+  );
 
   const openNewBudget = () => {
     setEditingBudget(null);
@@ -162,102 +162,23 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
 
   // Calcul du Score de Santé Financière (0..100) + points forts / alertes
   const health = useMemo(() => {
-    const income = Math.max(1, summary.monthlyIncome);
-    const fixedRatio = (summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / income;
-    const commitRatio = summary.monthlyCommitments / income;
-    const savingsRatio = summary.recommendedFreeSavings / income;
-
-    const smoothedItems = data.recurringItems.filter(
-      (i) => i.kind === "smoothed_provision" && i.active
-    );
-    const totalAnnualSmoothTarget = smoothedItems.reduce((s, i) => s + i.amount, 0);
-    const provisionCoverage =
-      totalAnnualSmoothTarget > 0
-        ? Math.min(1, summary.totalProvisionedReserve / totalAnnualSmoothTarget)
-        : 1;
-
-    let score = 50;
-    const fixedPts = fixedRatio <= 0.5 ? 18 : fixedRatio <= 0.6 ? 10 : -8;
-    const savingsPts = savingsRatio >= 0.1 ? 15 : savingsRatio >= 0.05 ? 8 : 0;
-    const provPts = provisionCoverage >= 0.5 ? 10 : 4;
-    const cushionPts =
-      summary.savingsFreePocket >= summary.monthlyFixedBills
-        ? 10
-        : summary.savingsFreePocket > 0
-          ? 5
-          : -12;
-    const commitPts = commitRatio > 0.15 ? -8 : 0;
-
-    score += fixedPts + savingsPts + provPts + cushionPts + commitPts;
-    score = Math.max(15, Math.min(98, Math.round(score)));
-
-    const breakdown = [
-      { label: "Base", pts: 50 },
-      { label: "Charges fixes", pts: fixedPts },
-      { label: "Épargne", pts: savingsPts },
-      { label: "Provisions", pts: provPts },
-      { label: "Coussin libre", pts: cushionPts },
-      ...(commitPts !== 0 ? [{ label: "Engagements > 15 %", pts: commitPts }] : []),
-    ];
-
-    const strengths: string[] = [];
-    const warnings: string[] = [];
-
-    if (savingsRatio >= 0.06) {
-      strengths.push(
-        `Épargne libre équilibrée : ${Math.round(savingsRatio * 100)} % de tes rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
-      );
-    } else {
-      warnings.push(
-        `Épargne libre modeste (${Math.round(savingsRatio * 100)} %). Repère confortable : 8 à 15 %.`
-      );
-    }
-
-    if (summary.savingsFreePocket > 0) {
-      strengths.push(
-        `Épargne libre (${formatEur(summary.savingsFreePocket)}) protégée au-delà de tes provisions (${formatEur(summary.totalProvisionedReserve)}).`
-      );
-    } else {
-      warnings.push(
-        `Le solde épargne ne couvre pas encore l'ensemble des provisions déjà cumulées.`
-      );
-    }
-
-    if (fixedRatio > 0.55) {
-      warnings.push(
-        `Charges fixes & lissage à ${Math.round(fixedRatio * 100)} % des rentrées (repère idéal : ≤ 50 %).`
-      );
-    } else {
-      strengths.push(
-        `Poids maîtrisé des charges fixes et du lissage (${Math.round(fixedRatio * 100)} %).`
-      );
-    }
-
-    if (summary.totalCommitmentsRemaining > 0) {
-      warnings.push(
-        `Engagements en cours (SPF / crédits) : ${formatEur(summary.totalCommitmentsRemaining)} restants à suivre.`
-      );
-    } else {
-      strengths.push("Aucun restant dû d'engagement ou de crédit.");
-    }
-
-    const label =
-      score >= 80 ? "Excellente santé" : score >= 65 ? "Équilibre serein" : "Vigilance douce";
-    const accent =
-      score >= 80 ? palette.sage : score >= 65 ? palette.slateBlue : palette.warmSand;
-
+    const result = computeFinancialHealth(summary, data.recurringItems);
+    const { score } = result;
+    if (score === null) return { ...result, label: "Score à compléter", accent: palette.mutedSlate };
     return {
-      score,
-      label,
-      accent,
-      breakdown,
-      strengths,
-      warnings,
-      fixedRatio,
-      commitRatio,
-      savingsRatio,
+      ...result,
+      label:
+        score >= 80 ? "Excellente santé" : score >= 65 ? "Équilibre serein" : "Vigilance douce",
+      accent: score >= 80 ? palette.sage : score >= 65 ? palette.slateBlue : palette.warmSand,
     };
-  }, [summary, data.recurringItems, palette.sage, palette.slateBlue, palette.warmSand]);
+  }, [
+    summary,
+    data.recurringItems,
+    palette.sage,
+    palette.slateBlue,
+    palette.warmSand,
+    palette.mutedSlate,
+  ]);
 
   // Courbe moderne de vélocité des dépenses du mois (courbe lissée + dégradé + point interactif)
   const velocity = useMemo(() => {
@@ -272,7 +193,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         isDailyLivingExpense(t, data.recurringItems, data.commitments)
     );
 
-    const budgetTarget = Math.max(100, round2(summary.recommendedTransferToDaily));
+    const budgetTarget = round2(summary.recommendedTransferToDaily);
 
     const chartLeft = 10;
     const chartRight = 350;
@@ -381,29 +302,8 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const netWorthReal = round2(summary.totalNetWorth - summary.totalCommitmentsRemaining);
   const liquidVsDebtMax = Math.max(1, summary.totalNetWorth, summary.totalCommitmentsRemaining);
 
-  // Règle 50 / 30 / 20 avec arrondi aux plus forts restes (totalise toujours exactement 100 %)
-  const hasIncome = summary.monthlyIncome > 0;
-  const [needsPct, wantsPct, saveDebtPct] = useMemo(() => {
-    if (!hasIncome) return [0, 0, 0] as const;
-    const rawVals = [
-      Math.max(0, summary.monthlyFixedBills + summary.monthlySmoothedProvisions),
-      Math.max(0, summary.recommendedTransferToDaily),
-      Math.max(0, summary.recommendedFreeSavings + summary.monthlyCommitments),
-    ];
-    const total = rawVals.reduce((s, v) => s + v, 0);
-    if (total <= 0) return [0, 0, 0] as const;
-    const exact = rawVals.map((v) => (v / total) * 100);
-    const floors = exact.map((v) => Math.floor(v));
-    let remainder = 100 - floors.reduce((s, v) => s + v, 0);
-    const order = exact
-      .map((v, idx) => ({ idx, frac: v - floors[idx] }))
-      .sort((a, b) => b.frac - a.frac);
-    for (let i = 0; i < order.length && remainder > 0; i++) {
-      floors[order[i].idx] += 1;
-      remainder -= 1;
-    }
-    return [floors[0], floors[1], floors[2]] as const;
-  }, [hasIncome, summary]);
+  // Règle 50 / 30 / 20, en parts des rentrées du mois
+  const [needsPct, wantsPct, saveDebtPct] = useMemo(() => computeBudgetShares(summary), [summary]);
 
   return (
     <div className="space-y-4 pb-6">
@@ -458,11 +358,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                 stroke="url(#ankoraHealthRing)"
                 strokeWidth="7"
                 strokeLinecap="round"
-                strokeDasharray={`${(health.score / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
+                strokeDasharray={`${((health.score ?? 0) / 100) * (2 * Math.PI * 40)} ${2 * Math.PI * 40}`}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="display-figure text-[24px] font-semibold">{health.score}</span>
+              <span className="display-figure text-[24px] font-semibold">{health.score ?? "–"}</span>
               <span className="text-[10px] font-medium text-[var(--text-muted)]">sur 100</span>
             </div>
           </div>
@@ -538,18 +438,20 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             <p className="display-figure text-[20px] font-semibold tabular-nums">
               {formatEur(activePoint?.cumulative ?? velocity.running)}
             </p>
-            <span
-              className="mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-              style={{
-                backgroundColor:
-                  activeDelta >= 0 ? "rgba(45, 212, 191, 0.12)" : "rgba(224, 122, 122, 0.14)",
-                color: velocityAccent,
-              }}
-            >
-              {activeDelta >= 0
-                ? `${formatEur(activeDelta)} sous le rythme`
-                : `+${formatEur(Math.abs(activeDelta))} au-dessus du rythme`}
-            </span>
+            {velocity.budgetTarget > 0 && (
+              <span
+                className="mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                style={{
+                  backgroundColor:
+                    activeDelta >= 0 ? "rgba(45, 212, 191, 0.12)" : "rgba(224, 122, 122, 0.14)",
+                  color: velocityAccent,
+                }}
+              >
+                {activeDelta >= 0
+                  ? `${formatEur(activeDelta)} sous le rythme`
+                  : `+${formatEur(Math.abs(activeDelta))} au-dessus du rythme`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -738,7 +640,14 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         </div>
 
         <p className="mt-2.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-control)]/45 px-3 py-2 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-          {velocity.delta >= 0 ? (
+          {velocity.budgetTarget <= 0 ? (
+            <>
+              <strong className="text-[var(--text-primary)]">Pas de budget libre calculé :</strong>{" "}
+              {summary.monthlyIncome > 0
+                ? "tes charges du mois prennent toutes tes rentrées."
+                : "ajoute tes rentrées dans Factures pour le connaître."}
+            </>
+          ) : velocity.delta >= 0 ? (
             <>
               <strong className="text-[var(--text-primary)]">Rythme maîtrisé :</strong> tu dépenses{" "}
               <strong className="tabular-nums text-[var(--text-primary)]">
@@ -792,7 +701,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         ) : (
           <div className="space-y-3">
             {(data.categoryBudgets ?? []).map((b) => {
-              const spent = monthlySpentByCategory.get(b.category) ?? 0;
+              const spent = monthlySpentByCategory.get(resolveCategoryId(b.category)) ?? 0;
               const pct = b.monthly_limit > 0 ? Math.round((spent / b.monthly_limit) * 100) : 0;
               const remaining = round2(b.monthly_limit - spent);
               const meta = getCategoryMeta(b.category);

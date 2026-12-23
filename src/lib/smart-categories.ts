@@ -234,3 +234,17 @@ export function getCategoryMeta(name: string): SmartCategory {
     SMART_CATEGORIES[SMART_CATEGORIES.length - 1]
   );
 }
+
+/** Names offered when correcting an imported statement, and the category they stand for. */
+const CATEGORY_ALIASES: Record<string, string> = {
+  "Shopping": "Maison & Shopping",
+  "Logement & Factures": "Logement & Énergie",
+  "Abonnements & Tech": "Télécom & Abos",
+  "Famille & Enfants": "Famille & Dons",
+};
+
+/** One category can be saved under several names; a personal category keeps its own. */
+export function resolveCategoryId(name: string): string {
+  const clean = name.trim();
+  return SMART_CATEGORIES.find((c) => c.label === clean)?.id ?? CATEGORY_ALIASES[clean] ?? clean;
+}
