@@ -94,6 +94,9 @@ L'application est ensuite accessible sur [http://localhost:3000](http://localhos
 | `npm run dev` | Démarre Next.js en mode développement sur le port `3000` |
 | `npm run build` | Compile l'application de production et vérifie TypeScript |
 | `npm run start` | Lance le build de production localement sur le port `3000` |
+| `npm test` | Tests rapides, dont celui qui bloque les données réelles (dépôt public) |
+| `npm run typecheck` | Vérifie les types TypeScript |
+| `npm run test:e2e` | Parcours complets dans un navigateur (build et base locale requis) |
 | `npm run db:up` | Démarre le conteneur PostgreSQL local via Docker Compose |
 | `npm run db:down` | Arrête le conteneur PostgreSQL local |
 | `npm run db:reset` | Réinitialise complètement la base PostgreSQL locale (données effacées) |

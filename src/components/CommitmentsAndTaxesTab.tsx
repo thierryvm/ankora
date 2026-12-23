@@ -182,7 +182,7 @@ export function CommitmentsAndTaxesTab({
   // Renégociation SPF / Engagement
   const [renegTarget, setRenegTarget] = useState<Commitment | null>(null);
   const [renegRemaining, setRenegRemaining] = useState("");
-  const [renegMonthly, setRenegMonthly] = useState("220");
+  const [renegMonthly, setRenegMonthly] = useState("100");
   const [renegMonths, setRenegMonths] = useState("6");
   const [renegReviewDate, setRenegReviewDate] = useState("");
   const [renegNotes, setRenegNotes] = useState("");
@@ -194,7 +194,7 @@ export function CommitmentsAndTaxesTab({
   const [cCreditor, setCCreditor] = useState("SPF Finances Belgique");
   const [cType, setCType] = useState<CommitmentType>("tax_plan");
   const [cTotal, setCTotal] = useState("");
-  const [cMonthly, setCMonthly] = useState("220");
+  const [cMonthly, setCMonthly] = useState("100");
   const [cMonths, setCMonths] = useState("6");
   const [cReviewDate, setCReviewDate] = useState("");
   const [cNotes, setCNotes] = useState("");
@@ -239,7 +239,7 @@ export function CommitmentsAndTaxesTab({
     setRenegTarget(com);
     setRenegRemaining(String(com.remaining_balance));
     const first = com.phases[0];
-    setRenegMonthly(String(first?.monthly_amount ?? 220));
+    setRenegMonthly(String(first?.monthly_amount ?? 100));
     setRenegMonths(String(first?.months_count ?? 6));
     setRenegReviewDate(com.review_date ?? "");
     setRenegNotes(com.notes);
@@ -1491,7 +1491,7 @@ export function CommitmentsAndTaxesTab({
                   type="text"
                   inputMode="decimal"
                   required
-                  placeholder="4820"
+                  placeholder="1500"
                   value={cTotal}
                   onChange={(e) => setCTotal(e.target.value)}
                   className="apple-input w-full px-3.5 py-2.5 text-[14px] tabular-nums"

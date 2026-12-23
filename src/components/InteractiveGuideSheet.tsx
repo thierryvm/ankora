@@ -230,7 +230,7 @@ const GUIDE_ARTICLES: GuideArticle[] = [
     category: "taxes",
     question: "Comment gérer un plan d'apurement SPF Finances renégociable ?",
     answer:
-      "Dans l'onglet SPF & Impôts, chaque engagement peut combiner une phase de mensualités fixes (ex. 220\u00A0€/mois × 6 mois) et un solde final renégociable. Si tu obtiens un nouvel accord, touche « Renégocier » pour ajuster la nouvelle mensualité et la durée sans perdre l'historique déjà payé.",
+      "Dans l'onglet SPF & Impôts, chaque engagement peut combiner une phase de mensualités fixes (ex. 100\u00A0€/mois × 6 mois) et un solde final renégociable. Si tu obtiens un nouvel accord, touche « Renégocier » pour ajuster la nouvelle mensualité et la durée sans perdre l'historique déjà payé.",
     keywords: "spf finances plan apurement credit renegocier mensualite impots tax-on-web",
   },
   {
