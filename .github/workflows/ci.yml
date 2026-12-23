@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       # Generates next-env.d.ts, which is not tracked.
       - run: npx next typegen
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
 
