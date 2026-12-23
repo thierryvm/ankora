@@ -5,6 +5,7 @@ import { round2, todayBrusselsIso, toMonthlyAmount } from "@/lib/budget";
 import { assertOwnedAccounts, getMemoryStore, loadBootstrapData, requireApiUser } from "@/lib/db";
 import { apiErrorResponse, applyMovement, RequestRefused, runOnce } from "@/lib/db-transaction";
 import { planStatementImport } from "@/lib/statement-import";
+import { isWithinUndoWindow, UNDO_EXPIRED_MESSAGE } from "@/lib/transfer-undo";
 import type { Frequency } from "@/lib/types";
 import { importStatement } from "./_import";
 
@@ -275,6 +276,7 @@ export async function POST(request: Request) {
         occurred_on: occurredOn,
         is_provision_transfer: body.is_provision_transfer,
         notes: body.notes,
+        created_at: new Date().toISOString(),
       });
 
       const fromAcc = store.accounts.find((a) => a.id === body.account_id);
@@ -499,6 +501,9 @@ export async function DELETE(request: Request) {
     const repatRestore = Number(searchParams.get("repat_restore") ?? "0");
     const rawFundIds = searchParams.get("fund_ids");
     const rawRepatRestores = searchParams.get("repat_restores");
+    // Only the "Annuler" buttons send these. Deleting a line from the history has no time limit.
+    const isUndo =
+      searchParams.get("undo") === "1" || unfundProvisions || Boolean(repatId || rawRepatRestores);
     if (!id || !z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Identifiant invalide" }, { status: 400 });
     }
@@ -538,6 +543,9 @@ export async function DELETE(request: Request) {
         );
         const tx = txRes.rows[0];
         if (!tx) throw new RequestRefused(404, "Opération introuvable.");
+        if (isUndo && !isWithinUndoWindow(tx.created_at)) {
+          throw new RequestRefused(409, UNDO_EXPIRED_MESSAGE);
+        }
         const skipGauge = hasNoGaugeSyncFlag(tx.notes);
         if (tx.balance_applied) {
           await applyMovement(client, uid, { ...tx, amount: Number(tx.amount) }, -1);
@@ -579,6 +587,9 @@ export async function DELETE(request: Request) {
     } else {
       const store = getMemoryStore();
       const tx = store.transactions.find((t) => t.id === id);
+      if (tx && isUndo && !isWithinUndoWindow(tx.created_at)) {
+        return NextResponse.json({ error: UNDO_EXPIRED_MESSAGE }, { status: 409 });
+      }
       if (tx) {
         const fromAcc = store.accounts.find((a) => a.id === tx.account_id);
         const toAcc = store.accounts.find((a) => a.id === tx.to_account_id);

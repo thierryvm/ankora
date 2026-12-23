@@ -865,18 +865,18 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   return (res.meta as TransferResultMeta | null) ?? null;
                 }}
                 onUndoTransfer={async (meta) => {
-                  if (!meta.transactionId) return;
-                  const qsParts: string[] = [];
+                  if (!meta.transactionId) return false;
+                  const qsParts: string[] = ["undo=1"];
                   if (meta.fundAllProvisions) qsParts.push("unfund=1");
                   if (meta.repatriateProvisionId && meta.repatriatedDeducted) {
                     qsParts.push(`repat_id=${encodeURIComponent(meta.repatriateProvisionId)}`);
                     qsParts.push(`repat_restore=${encodeURIComponent(String(meta.repatriatedDeducted))}`);
                   }
-                  const qs = qsParts.length > 0 ? `&${qsParts.join("&")}` : "";
-                  await mutate(
-                    `/api/transactions?id=${encodeURIComponent(meta.transactionId)}${qs}`,
+                  const res = await mutate(
+                    `/api/transactions?id=${encodeURIComponent(meta.transactionId)}&${qsParts.join("&")}`,
                     "DELETE"
                   );
+                  return res.ok;
                 }}
               />
             )}
@@ -965,7 +965,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   return null;
                 }}
                 onUndoMonthlyProvisions={async (payload) => {
-                  const qsParts: string[] = ["unfund=1"];
+                  const qsParts: string[] = ["undo=1", "unfund=1"];
                   if (payload.fundIds && payload.fundIds.length > 0) {
                     qsParts.push(`fund_ids=${encodeURIComponent(payload.fundIds.join(","))}`);
                   }
@@ -976,10 +976,11 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                       )}`
                     );
                   }
-                  await mutate(
+                  const res = await mutate(
                     `/api/transactions?id=${encodeURIComponent(payload.transactionId)}&${qsParts.join("&")}`,
                     "DELETE"
                   );
+                  return res.ok;
                 }}
                 onUpdateRecurring={async (payload) => {
                   await mutate("/api/recurring", "PATCH", {
