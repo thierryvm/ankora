@@ -78,7 +78,7 @@ async function subtractBills(stage: HTMLElement, isCurrent: () => boolean) {
 const clamp = (value: number) => Math.max(-1, Math.min(1, value));
 
 export function LandingPhone() {
-  const stage = usePlayOnView<HTMLDivElement>(subtractBills);
+  const stage = usePlayOnView<HTMLDivElement>(subtractBills, { visible: 0.5 });
 
   // With a mouse, the phone turns towards the pointer.
   useEffect(() => {
