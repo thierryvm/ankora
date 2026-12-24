@@ -5,6 +5,7 @@ import { formatEur, getLocalYearMonth } from "@/lib/budget";
 import { listBillLoans } from "@/lib/loan-debt";
 import { describeLoan, formatLoanMonth, getTrackedLoanStatus } from "@/lib/tracked-loans";
 import type { BootstrapPayload } from "@/lib/types";
+import { LoanMissedMonths } from "./LoanMissedMonths";
 
 interface LoansCardProps {
   data: BootstrapPayload;
@@ -44,10 +45,11 @@ export function LoansCard({ data, onOpenBills }: LoansCardProps) {
                 {loan.tracked_only
                   ? "Payé par quelqu'un d'autre, hors de tes totaux"
                   : "Mensualité déjà comptée dans tes factures"}
-                {remaining > 0 || isPaid
+                {loan.loan_end_month && currentYm <= loan.loan_end_month
                   ? ` · ${formatLoanMonth(currentYm)} : ${isPaid ? "payé" : "pas encore coché"}`
                   : ""}
               </p>
+              <LoanMissedMonths loan={loan} />
             </div>
           );
         })}

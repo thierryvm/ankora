@@ -1,32 +1,25 @@
 import { formatEur, round2 } from "./budget";
-import { countInstalmentsLeft, LOAN_RE } from "./loan-debt";
+import { LOAN_RE, listUnpaidMonths, type LoanSchedule } from "./loan-debt";
 import type { RecurringItem, Transaction } from "./types";
 
 export interface TrackedLoanStatus {
   instalmentsLeft: number;
   remaining: number;
-  /** Past months without a tick, counted from the first ticked one. */
+  /** Past months without a tick: still owed until the user says otherwise. */
   missedMonths: string[];
 }
 
-function nextMonth(ym: string): string {
-  const [year, month] = ym.split("-").map(Number);
-  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
-}
-
-/** Where a loan paid by someone else stands. Nothing here ever enters a total of the user. */
+/** Where a loan stands, whoever pays it. */
 export function getTrackedLoanStatus(
-  loan: Pick<RecurringItem, "amount" | "loan_end_month" | "paid_months">,
+  loan: LoanSchedule & Pick<RecurringItem, "amount">,
   currentYm: string
 ): TrackedLoanStatus {
-  const instalmentsLeft = countInstalmentsLeft(loan, currentYm);
-  const missedMonths: string[] = [];
-  const first = [...loan.paid_months].sort()[0];
-  const end = loan.loan_end_month ?? currentYm;
-  for (let ym = first; ym && ym < currentYm && ym <= end; ym = nextMonth(ym)) {
-    if (!loan.paid_months.includes(ym)) missedMonths.push(ym);
-  }
-  return { instalmentsLeft, remaining: round2(loan.amount * instalmentsLeft), missedMonths };
+  const unpaid = listUnpaidMonths(loan, currentYm);
+  return {
+    instalmentsLeft: unpaid.length,
+    remaining: round2(loan.amount * unpaid.length),
+    missedMonths: unpaid.filter((ym) => ym < currentYm),
+  };
 }
 
 export function formatLoanMonth(ym: string): string {
@@ -38,7 +31,7 @@ export function formatLoanMonth(ym: string): string {
 
 /** « 12 mensualités · fin mai 2029 », the same words on every screen. */
 export function describeLoan(
-  loan: Pick<RecurringItem, "amount" | "loan_end_month" | "paid_months">,
+  loan: LoanSchedule & Pick<RecurringItem, "amount">,
   currentYm: string,
   withRemaining = false
 ): string {

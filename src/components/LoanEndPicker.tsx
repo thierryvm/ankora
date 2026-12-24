@@ -66,7 +66,7 @@ export function LoanEndPicker({
       <p className="text-[11px] leading-snug text-[var(--text-muted)]">
         {year && trackedOnly
           ? "Il aura sa coche chaque mois, sans entrer dans tes factures ni tes dépenses."
-          : "Ce qu'il reste à rembourser s'affichera à part et baissera chaque mois."}
+          : "Ce qu'il reste à rembourser s'affichera à part et baissera à chaque mensualité cochée."}
       </p>
     </div>
   );

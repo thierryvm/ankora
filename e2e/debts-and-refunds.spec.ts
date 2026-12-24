@@ -13,15 +13,18 @@ const bill = (fields: Partial<RecurringItem>) =>
     active: true, provisioned_so_far: 0, paid_months: [], ...fields,
   }) as RecurringItem;
 
-test("what is left on a loan goes down month after month and stops at zero", () => {
+test("what is left on a loan goes down with its ticks, never with time alone", () => {
   const left = (now: string, fields: Partial<RecurringItem> = {}) =>
     computeLoanDebt(
-      { recurringItems: [bill({ loan_end_month: "2027-03", ...fields })], commitments: [] }, now
+      { recurringItems: [bill({ loan_end_month: "2027-03", loan_followed_from: "2026-12", ...fields })], commitments: [] }, now
     ).remaining;
   expect(left("2026-12")).toBe(400);
   expect(left("2026-12", { paid_months: ["2026-11", "2026-12"] })).toBe(300);
-  expect(left("2027-03")).toBe(100);
-  expect(left("2027-04")).toBe(0);
+  // December turns into January: only the tick makes the difference.
+  expect(left("2027-01")).toBe(400);
+  expect(left("2027-01", { paid_months: ["2026-12"] })).toBe(300);
+  expect(left("2027-04", { paid_months: ["2026-12", "2027-01", "2027-02"] })).toBe(100);
+  expect(left("2027-04", { paid_months: ["2026-12", "2027-01", "2027-02", "2027-03"] })).toBe(0);
   expect(left("2026-12", { active: false })).toBe(0);
 });
 

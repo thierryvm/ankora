@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { LoanMissedMonths } from "./LoanMissedMonths";
 import { LoanEndPicker } from "./LoanEndPicker";
 import { TrackedLoansSection } from "./TrackedLoansSection";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
@@ -927,6 +928,7 @@ export function BillsAndSmoothingTab({
                       {describeLoan(bill, currentYearMonth, true)}
                     </p>
                   )}
+                  <LoanMissedMonths loan={bill} />
                 </div>
 
                 <span

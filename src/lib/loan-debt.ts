@@ -11,18 +11,27 @@ export interface LoanDebt {
   undated: boolean;
 }
 
-/** Monthly payments left on a loan, this month included unless it is already ticked. */
-export function countInstalmentsLeft(
-  bill: Pick<RecurringItem, "loan_end_month" | "paid_months">,
-  currentYm: string
-): number {
-  if (!bill.loan_end_month || bill.loan_end_month < currentYm) return 0;
-  const index = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7));
-  const months = index(bill.loan_end_month) - index(currentYm) + 1;
-  const paidAhead = new Set(
-    bill.paid_months.filter((ym) => ym >= currentYm && ym <= bill.loan_end_month!)
-  );
-  return Math.max(0, months - paidAhead.size);
+export type LoanSchedule = Pick<
+  RecurringItem,
+  "loan_end_month" | "loan_followed_from" | "paid_months"
+>;
+
+function nextMonth(ym: string): string {
+  const [year, month] = ym.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Months still to pay on a loan: every one without a tick since the loan was entered.
+ * Time alone never pays anything, so a month that went by without a tick stays in the list.
+ */
+export function listUnpaidMonths(loan: LoanSchedule, currentYm: string): string[] {
+  if (!loan.loan_end_month) return [];
+  const unpaid: string[] = [];
+  for (let ym = loan.loan_followed_from ?? currentYm; ym <= loan.loan_end_month; ym = nextMonth(ym)) {
+    if (!loan.paid_months.includes(ym)) unpaid.push(ym);
+  }
+  return unpaid;
 }
 
 /** Active bills, without the ones that are also a commitment: those are already counted there. */
@@ -53,7 +62,7 @@ export function computeLoanDebt(
   const bills = listOwnBills(data);
   return {
     remaining: round2(
-      bills.reduce((sum, bill) => sum + bill.amount * countInstalmentsLeft(bill, currentYm), 0)
+      bills.reduce((sum, bill) => sum + bill.amount * listUnpaidMonths(bill, currentYm).length, 0)
     ),
     undated: bills.some((b) => !b.loan_end_month && LOAN_RE.test(b.title)),
   };
