@@ -26,6 +26,7 @@ import {
   type TransactionOrigin,
 } from "@/lib/budget";
 import { getCategoryMeta } from "@/lib/smart-categories";
+import { dailySpendingAmount, dailySpendingCategory } from "@/lib/daily-spending";
 import type { BootstrapPayload, Transaction } from "@/lib/types";
 
 interface MonthlyExpensesHistoryViewProps {
@@ -70,9 +71,13 @@ const ORIGIN_BADGES: Record<TransactionOrigin, { label: string; color: string }>
   fixed_bill: { label: "Facture", color: "var(--text-secondary)" },
   commitment: { label: "SPF / Crédit", color: "var(--gold)" },
   cash_withdrawal: { label: "Retrait d'espèces", color: "var(--blue)" },
+  refund: { label: "Remboursement", color: "var(--green)" },
   income: { label: "Rentrée", color: "var(--green)" },
   transfer: { label: "Virement", color: "var(--blue)" },
 };
+
+const isDailyOrigin = (origin: TransactionOrigin) =>
+  origin === "daily_expense" || origin === "refund";
 
 export function MonthlyExpensesHistoryView({
   data,
@@ -108,13 +113,15 @@ export function MonthlyExpensesHistoryView({
       data.transactions.map((tx) => ({
         tx,
         origin: classifyTransactionOrigin(tx, data),
+        spent: dailySpendingAmount(tx, data),
+        category: dailySpendingCategory(tx, data),
       })),
     [data]
   );
 
-  // Dépenses courantes pures uniquement (pour l'histogramme & les bilans)
-  const dailyExpensesOnly = useMemo(
-    () => classifiedTx.filter((item) => item.origin === "daily_expense").map((i) => i.tx),
+  // Achats de vie courante, moins les remboursements reçus (pour l'histogramme & les bilans)
+  const dailySpending = useMemo(
+    () => classifiedTx.filter((item) => isDailyOrigin(item.origin)),
     [classifiedTx]
   );
 
@@ -143,9 +150,9 @@ export function MonthlyExpensesHistoryView({
       const ym = shiftYearMonth(anchor, offset);
       let expenses = 0;
       let count = 0;
-      for (const tx of dailyExpensesOnly) {
+      for (const { tx, spent } of dailySpending) {
         if (!tx.occurred_on.startsWith(ym)) continue;
-        expenses = round2(expenses + tx.amount);
+        expenses = round2(expenses + spent);
         count += 1;
       }
       months.push({
@@ -156,7 +163,7 @@ export function MonthlyExpensesHistoryView({
       });
     }
     return months;
-  }, [dailyExpensesOnly, selectedYm]);
+  }, [dailySpending, selectedYm]);
 
   // Échelle proportionnelle aux dépenses réelles des 6 mois affichés (évite d'écraser un mois en cours)
   const maxBarExpense = useMemo(
@@ -174,19 +181,19 @@ export function MonthlyExpensesHistoryView({
     let count = 0;
     let prevSpent = 0;
 
-    for (const tx of dailyExpensesOnly) {
+    for (const { tx, spent: amount, origin } of dailySpending) {
       if (showAllMonths || tx.occurred_on.startsWith(selectedYm)) {
-        spent = round2(spent + tx.amount);
-        count += 1;
+        spent = round2(spent + amount);
+        if (origin === "daily_expense") count += 1;
       }
       if (!showAllMonths && tx.occurred_on.startsWith(prevYm)) {
         if (isCurrentPartialMonth) {
           const txDay = Number(tx.occurred_on.slice(8, 10)) || 31;
           if (txDay <= todayDay) {
-            prevSpent = round2(prevSpent + tx.amount);
+            prevSpent = round2(prevSpent + amount);
           }
         } else {
-          prevSpent = round2(prevSpent + tx.amount);
+          prevSpent = round2(prevSpent + amount);
         }
       }
     }
@@ -209,36 +216,36 @@ export function MonthlyExpensesHistoryView({
       isCurrentPartialMonth,
       todayDay,
     };
-  }, [dailyExpensesOnly, selectedYm, currentYm, showAllMonths, summary.recommendedTransferToDaily]);
+  }, [dailySpending, selectedYm, currentYm, showAllMonths, summary.recommendedTransferToDaily]);
 
   // Répartition par catégorie des dépenses courantes de la période
   const categoryBreakdown = useMemo(() => {
     const map = new Map<string, number>();
     let total = 0;
-    for (const tx of dailyExpensesOnly) {
+    for (const { tx, spent, category } of dailySpending) {
       if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) continue;
       if (selectedAccountId !== "all" && tx.account_id !== selectedAccountId) continue;
-      map.set(tx.category, round2((map.get(tx.category) ?? 0) + tx.amount));
-      total = round2(total + tx.amount);
+      map.set(category, round2((map.get(category) ?? 0) + spent));
+      total = round2(total + spent);
     }
     return {
       total,
       entries: Array.from(map.entries()).sort((a, b) => b[1] - a[1]),
     };
-  }, [dailyExpensesOnly, selectedYm, showAllMonths, selectedAccountId]);
+  }, [dailySpending, selectedYm, showAllMonths, selectedAccountId]);
 
   // Liste filtrée selon le périmètre choisi (Vie courante par défaut, ou Journal bancaire complet)
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return classifiedTx.filter(({ tx, origin }) => {
-      if (scope === "daily_only" && origin !== "daily_expense") return false;
+    return classifiedTx.filter(({ tx, origin, category }) => {
+      if (scope === "daily_only" && !isDailyOrigin(origin)) return false;
       if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) return false;
       if (selectedAccountId !== "all") {
         if (tx.account_id !== selectedAccountId && tx.to_account_id !== selectedAccountId) {
           return false;
         }
       }
-      if (selectedCategory && tx.category !== selectedCategory) return false;
+      if (selectedCategory && category !== selectedCategory) return false;
       if (q) {
         const hay = `${tx.title} ${tx.category} ${tx.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -258,7 +265,7 @@ export function MonthlyExpensesHistoryView({
   const hiddenNonDailyCount = useMemo(() => {
     if (scope !== "daily_only") return 0;
     return classifiedTx.filter(({ tx, origin }) => {
-      if (origin === "daily_expense") return false;
+      if (isDailyOrigin(origin)) return false;
       if (!showAllMonths && !tx.occurred_on.startsWith(selectedYm)) return false;
       return true;
     }).length;
@@ -833,7 +840,7 @@ export function MonthlyExpensesHistoryView({
                                   </span>
                                 )}
                                 <span className="whitespace-nowrap">{tx.category}</span>
-                                {scope === "bank_journal" && origin !== "daily_expense" && (
+                                {(scope === "bank_journal" || origin === "refund") && origin !== "daily_expense" && (
                                   <span
                                     className="whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold"
                                     style={{

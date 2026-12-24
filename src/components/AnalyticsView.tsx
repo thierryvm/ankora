@@ -22,7 +22,6 @@ import {
   computeMonthlySummary,
   formatEur,
   getLocalYearMonth,
-  isDailyLivingExpense,
   round2,
 } from "@/lib/budget";
 import {
@@ -32,6 +31,8 @@ import {
   computeFinancialHealth,
   listEnvelopeCategories,
 } from "@/lib/financial-health";
+import { dailySpendingAmount } from "@/lib/daily-spending";
+import { computeLoanDebt } from "@/lib/loan-debt";
 import { SMART_CATEGORIES, getCategoryMeta, resolveCategoryId } from "@/lib/smart-categories";
 import type { BootstrapPayload, CategoryBudget } from "@/lib/types";
 
@@ -179,9 +180,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const dailyAccountName =
     data.accounts.find((a) => a.role === "daily")?.name ?? "Compte quotidien";
 
+  const loans = useMemo(() => computeLoanDebt(data), [data]);
+
   // Calcul du Score de Santé Financière (0..100) + points forts / alertes
   const health = useMemo(() => {
-    const result = computeFinancialHealth(summary, data.recurringItems);
+    const result = computeFinancialHealth(summary, data.recurringItems, loans);
     const { score } = result;
     if (score === null) return { ...result, label: "Score à compléter", accent: palette.mutedSlate };
     return {
@@ -193,6 +196,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   }, [
     summary,
     data.recurringItems,
+    loans,
     palette.sage,
     palette.slateBlue,
     palette.warmSand,
@@ -206,11 +210,9 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     const today = Math.min(daysInMonth, now.getDate());
     const currentYm = getLocalYearMonth(now);
 
-    const monthExpenses = data.transactions.filter(
-      (t) =>
-        t.occurred_on.startsWith(currentYm) &&
-        isDailyLivingExpense(t, data)
-    );
+    const monthExpenses = data.transactions
+      .filter((t) => t.occurred_on.startsWith(currentYm))
+      .map((t) => ({ occurred_on: t.occurred_on, amount: dailySpendingAmount(t, data) }));
 
     const budgetTarget = round2(summary.recommendedTransferToDaily);
 
@@ -248,7 +250,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     const expectedToday = round2((budgetTarget / daysInMonth) * today);
     const delta = round2(expectedToday - running);
     const maxY = Math.max(budgetTarget * 1.05, running * 1.12, 100);
-    const projectedEndOfMonth = today > 0 ? round2((running / today) * daysInMonth) : 0;
+    const projectedEndOfMonth = today > 0 ? round2((Math.max(0, running) / today) * daysInMonth) : 0;
 
     const toX = (day: number) =>
       daysInMonth <= 1 ? chartLeft : chartLeft + ((day - 1) / (daysInMonth - 1)) * chartWidth;
@@ -318,8 +320,15 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
   const velocityAccent = activeDelta >= 0 ? palette.teal : palette.softCoral;
 
   // Patrimoine Net
-  const netWorthReal = round2(summary.totalNetWorth - summary.totalCommitmentsRemaining);
-  const liquidVsDebtMax = Math.max(1, summary.totalNetWorth, summary.totalCommitmentsRemaining);
+  const netWorthReal = round2(
+    summary.totalNetWorth - summary.totalCommitmentsRemaining - loans.remaining
+  );
+  const liquidVsDebtMax = Math.max(
+    1,
+    summary.totalNetWorth,
+    summary.totalCommitmentsRemaining,
+    loans.remaining
+  );
 
   // Règle 50 / 30 / 20, en parts des rentrées du mois
   const [needsPct, wantsPct, saveDebtPct] = useMemo(() => computeBudgetShares(summary), [summary]);
@@ -443,7 +452,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
                   <span>Vélocité du mois</span>
                   <InfoTooltip
                     label="Vélocité du mois"
-                    text="Compare ce que tu as déjà dépensé en vie courante (hors factures fixes) au rythme idéal pour tenir tout le mois sans dépasser ton budget libre."
+                    text="Compare ce que tu as déjà dépensé en vie courante (hors factures fixes, remboursements reçus déduits) au rythme idéal pour tenir tout le mois sans dépasser ton budget libre."
                   />
                 </h3>
                 <p className="text-[11px] text-[var(--text-muted)]">
@@ -620,10 +629,11 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             ))}
           </svg>
 
-          <div className="mt-1.5 flex items-center justify-between px-1 text-[10.5px] text-[var(--text-muted)]">
+          {/* Même largeur que la courbe : 160 px de haut pour un dessin de 360 × 150 */}
+          <div className="mx-auto mt-1.5 grid max-w-[384px] grid-cols-[1fr_auto_1fr] px-2.5 text-[10.5px] text-[var(--text-muted)]">
             <span>1er</span>
             <span>Milieu du mois</span>
-            <span>Fin ({velocity.daysInMonth})</span>
+            <span className="text-right">Fin ({velocity.daysInMonth})</span>
           </div>
         </div>
 
@@ -852,7 +862,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               label: "Charges essentielles & lissage",
               actual: needsPct,
               target: 50,
-              color: needsPct <= 55 ? palette.teal : palette.warmSand,
+              color: needsPct <= 50 ? palette.teal : palette.warmSand,
               amount: summary.monthlyFixedBills + summary.monthlySmoothedProvisions,
             },
             {
@@ -909,7 +919,7 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
               <span>Patrimoine net réel</span>
               <InfoTooltip
                 label="Patrimoine net réel"
-                text="Total de tes liquidités disponibles sur tous tes comptes, moins tes engagements ou crédits restants."
+                text="Total de tes liquidités disponibles sur tous tes comptes, moins tes engagements et ce qu'il reste à payer sur tes crédits, intérêts compris."
               />
             </h3>
           </div>
@@ -939,24 +949,36 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex justify-between tabular-nums">
-              <span className="text-[var(--text-secondary)]">Engagements restants (SPF)</span>
-              <strong style={{ color: palette.warmSand }}>
-                −{formatEur(summary.totalCommitmentsRemaining)}
-              </strong>
+          {[
+            { label: "Engagements restants (SPF)", amount: summary.totalCommitmentsRemaining },
+            ...(loans.remaining > 0
+              ? [{ label: "Crédits restants (factures)", amount: loans.remaining }]
+              : []),
+          ].map((debt) => (
+            <div key={debt.label} className="space-y-1.5">
+              <div className="flex justify-between tabular-nums">
+                <span className="text-[var(--text-secondary)]">{debt.label}</span>
+                <strong style={{ color: palette.warmSand }}>−{formatEur(debt.amount)}</strong>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
+                <div
+                  style={{
+                    width: `${Math.max(0, Math.min(100, Math.round((debt.amount / liquidVsDebtMax) * 100)))}%`,
+                    backgroundColor: palette.warmSand,
+                    opacity: 0.8,
+                  }}
+                  className="h-full rounded-full"
+                />
+              </div>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, Math.round((summary.totalCommitmentsRemaining / liquidVsDebtMax) * 100)))}%`,
-                  backgroundColor: palette.warmSand,
-                  opacity: 0.8,
-                }}
-                className="h-full rounded-full"
-              />
-            </div>
-          </div>
+          ))}
+
+          {loans.undated && (
+            <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
+              Un crédit de tes factures n&apos;est pas encore compté ici : ouvre-le dans Factures et
+              choisis sa dernière mensualité.
+            </p>
+          )}
         </div>
       </section>
 

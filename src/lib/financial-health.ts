@@ -1,4 +1,6 @@
 import { classifyTransactionOrigin, formatEur, isDailyLivingExpense, round2 } from "./budget";
+import { dailySpendingAmount, dailySpendingCategory } from "./daily-spending";
+import type { LoanDebt } from "./loan-debt";
 import { SMART_CATEGORIES, resolveCategoryId } from "./smart-categories";
 import type { BootstrapPayload, MonthlySummary, RecurringItem } from "./types";
 
@@ -47,7 +49,7 @@ export function listEnvelopeCategories(data: SpendingData): string[] {
   ];
 }
 
-/** Daily spending of one month, grouped by the category an envelope can follow. */
+/** Daily spending of one month minus refunds, grouped by the category an envelope can follow. */
 export function computeEnvelopeSpending(
   data: SpendingData,
   yearMonth: string
@@ -55,9 +57,10 @@ export function computeEnvelopeSpending(
   const spent = new Map<string, number>();
   for (const tx of data.transactions) {
     if (!tx.occurred_on.startsWith(yearMonth)) continue;
-    if (!isDailyLivingExpense(tx, data)) continue;
-    const category = resolveCategoryId(tx.category);
-    spent.set(category, round2((spent.get(category) ?? 0) + tx.amount));
+    const amount = dailySpendingAmount(tx, data);
+    if (amount === 0) continue;
+    const category = resolveCategoryId(dailySpendingCategory(tx, data));
+    spent.set(category, round2((spent.get(category) ?? 0) + amount));
   }
   return spent;
 }
@@ -84,10 +87,18 @@ export function computeBudgetShares(summary: MonthlySummary): [number, number, n
   return [shares[0], shares[1], shares[2]];
 }
 
+/** Shares of the income, in whole percents: the score and its texts share these limits. */
+const FIXED_IDEAL_PCT = 50;
+const FIXED_HIGH_PCT = 60;
+const SAVINGS_COMFORT_PCT = 8;
+const SAVINGS_MODEST_PCT = 5;
+
 function computePoints(summary: MonthlySummary, recurringItems: RecurringItem[]) {
   const income = summary.monthlyIncome;
-  const fixedRatio = (summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / income;
-  const savingsRatio = summary.recommendedFreeSavings / income;
+  const fixedPct = Math.round(
+    ((summary.monthlyFixedBills + summary.monthlySmoothedProvisions) / income) * 100
+  );
+  const savingsPct = Math.round((summary.recommendedFreeSavings / income) * 100);
   const smoothTarget = recurringItems
     .filter((i) => i.kind === "smoothed_provision" && i.active)
     .reduce((s, i) => s + i.amount, 0);
@@ -96,8 +107,14 @@ function computePoints(summary: MonthlySummary, recurringItems: RecurringItem[])
 
   const breakdown = [
     { label: "Base", pts: 50 },
-    { label: "Charges fixes", pts: fixedRatio <= 0.5 ? 18 : fixedRatio <= 0.6 ? 10 : -8 },
-    { label: "Épargne", pts: savingsRatio >= 0.1 ? 15 : savingsRatio >= 0.05 ? 8 : 0 },
+    {
+      label: "Charges fixes",
+      pts: fixedPct <= FIXED_IDEAL_PCT ? 18 : fixedPct <= FIXED_HIGH_PCT ? 10 : -8,
+    },
+    {
+      label: "Épargne",
+      pts: savingsPct >= SAVINGS_COMFORT_PCT ? 15 : savingsPct >= SAVINGS_MODEST_PCT ? 8 : 0,
+    },
     { label: "Provisions", pts: coverage >= 0.5 ? 10 : 4 },
     {
       label: "Coussin libre",
@@ -107,13 +124,14 @@ function computePoints(summary: MonthlySummary, recurringItems: RecurringItem[])
   if (summary.monthlyCommitments / income > 0.15) {
     breakdown.push({ label: "Engagements > 15 %", pts: -8 });
   }
-  return { fixedRatio, savingsRatio, breakdown };
+  return { fixedPct, savingsPct, breakdown };
 }
 
 /** Score out of 100 shown in « Analyse & Santé », with the reasons behind it. */
 export function computeFinancialHealth(
   summary: MonthlySummary,
-  recurringItems: RecurringItem[]
+  recurringItems: RecurringItem[],
+  loans: LoanDebt = { remaining: 0, undated: false }
 ): FinancialHealth {
   const strengths: string[] = [];
   const warnings: string[] = [];
@@ -122,27 +140,27 @@ export function computeFinancialHealth(
 
   if (summary.monthlyIncome > 0) {
     const points = computePoints(summary, recurringItems);
-    const { fixedRatio, savingsRatio } = points;
+    const { fixedPct, savingsPct } = points;
     breakdown = points.breakdown;
     const total = breakdown.reduce((s, b) => s + b.pts, 0);
     score = Math.max(15, Math.min(98, total));
 
-    if (savingsRatio >= 0.06) {
+    if (savingsPct >= SAVINGS_COMFORT_PCT) {
       strengths.push(
-        `Épargne libre équilibrée : ${Math.round(savingsRatio * 100)} % de tes rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
+        `Épargne libre équilibrée : ${savingsPct} % de tes rentrées (${formatEur(summary.recommendedFreeSavings)}/mois).`
       );
     } else {
       warnings.push(
-        `Épargne libre modeste (${Math.round(savingsRatio * 100)} %). Repère confortable : 8 à 15 %.`
+        `Épargne libre modeste (${savingsPct} %). Repère confortable : 8 à 15 %.`
       );
     }
-    if (fixedRatio > 0.55) {
+    if (fixedPct > FIXED_IDEAL_PCT) {
       warnings.push(
-        `Charges fixes & lissage à ${Math.round(fixedRatio * 100)} % des rentrées (repère idéal : ≤ 50 %).`
+        `Charges fixes & lissage à ${fixedPct} % des rentrées (repère idéal : ≤ 50 %).`
       );
     } else {
       strengths.push(
-        `Poids maîtrisé des charges fixes et du lissage (${Math.round(fixedRatio * 100)} %).`
+        `Poids maîtrisé des charges fixes et du lissage (${fixedPct} %).`
       );
     }
   } else {
@@ -159,11 +177,12 @@ export function computeFinancialHealth(
     warnings.push("Pas encore d'épargne libre au-delà de tes provisions.");
   }
 
-  if (summary.totalCommitmentsRemaining > 0) {
+  const debts = round2(summary.totalCommitmentsRemaining + loans.remaining);
+  if (debts > 0) {
     warnings.push(
-      `Engagements en cours (SPF / crédits) : ${formatEur(summary.totalCommitmentsRemaining)} restants à suivre.`
+      `Engagements en cours (SPF / crédits) : ${formatEur(debts)} restants à suivre.`
     );
-  } else {
+  } else if (!loans.undated) {
     strengths.push("Aucun restant dû d'engagement ou de crédit.");
   }
 

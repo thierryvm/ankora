@@ -3,9 +3,9 @@ import {
   formatEur,
   getLocalIsoDate,
   getLocalYearMonth,
-  isDailyLivingExpense,
   round2,
 } from "./budget";
+import { dailySpendingAmount } from "./daily-spending";
 import { computeLivePosition } from "./live-position";
 import type { BootstrapPayload } from "./types";
 
@@ -13,8 +13,7 @@ function dailySpending(data: BootstrapPayload, fromIso: string, toIso: string): 
   return round2(
     data.transactions
       .filter((t) => t.occurred_on >= fromIso && t.occurred_on <= toIso)
-      .filter((t) => isDailyLivingExpense(t, data))
-      .reduce((sum, t) => sum + t.amount, 0)
+      .reduce((sum, t) => sum + dailySpendingAmount(t, data), 0)
   );
 }
 

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
+import { LoanEndPicker } from "./LoanEndPicker";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { IncomePresetIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
@@ -100,6 +101,7 @@ interface BillsAndSmoothingTabProps {
     provisioned_so_far: number;
     due_day: number;
     next_due_date: string | null;
+    loan_end_month: string | null;
     category: string;
     tax_category: string | null;
     notes: string;
@@ -113,6 +115,7 @@ interface BillsAndSmoothingTabProps {
     due_day: number;
     provisioned_so_far: number;
     next_due_date: string | null;
+    loan_end_month: string | null;
     category: string;
     tax_category: string | null;
     notes: string;
@@ -240,6 +243,7 @@ export function BillsAndSmoothingTab({
   const [provisionedStr, setProvisionedStr] = useState("0");
   const [category, setCategory] = useState("Impôts & Admin");
   const [taxCategory, setTaxCategory] = useState("");
+  const [loanEnd, setLoanEnd] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -451,6 +455,7 @@ export function BillsAndSmoothingTab({
     setProvisionedStr("0");
     setCategory(presetKind === "income" ? "Revenus" : "Impôts & Admin");
     setTaxCategory("");
+    setLoanEnd("");
     setNotes("");
     setSheetOpen(true);
   };
@@ -468,6 +473,7 @@ export function BillsAndSmoothingTab({
     setProvisionedStr(String(item.provisioned_so_far));
     setCategory(item.category);
     setTaxCategory(item.tax_category ?? "");
+    setLoanEnd(item.loan_end_month ?? "");
     setNotes(item.notes);
     setSheetOpen(true);
   };
@@ -532,6 +538,7 @@ export function BillsAndSmoothingTab({
           due_day: parsedDueDay,
           provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
           next_due_date: nextDueDate || null,
+          loan_end_month: kind === "fixed_bill" ? loanEnd || null : null,
           category,
           tax_category: taxCategory || null,
           notes: notes.trim(),
@@ -548,6 +555,7 @@ export function BillsAndSmoothingTab({
           provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
           due_day: parsedDueDay,
           next_due_date: nextDueDate || null,
+          loan_end_month: kind === "fixed_bill" ? loanEnd || null : null,
           category,
           tax_category: taxCategory || null,
           notes: notes.trim(),
@@ -1771,6 +1779,8 @@ export function BillsAndSmoothingTab({
                     onChange={(d) => setDueDay(String(d))}
                   />
                 </div>
+
+                {kind === "fixed_bill" && <LoanEndPicker value={loanEnd} onChange={setLoanEnd} />}
 
                 {kind === "income" && data.accounts.length > 0 && (
                   <div className="space-y-1.5">
