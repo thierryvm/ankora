@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { isCashWithdrawal } from "./cash-withdrawals";
 import { isRefund } from "./refunds";
+import { isTrackedLoanDebit } from "./tracked-loans";
 
 export type TransactionOrigin =
   | "daily_expense"
@@ -27,7 +28,7 @@ export type TransactionOrigin =
 /** What is needed to tell a daily purchase from a bill, a debt or a cash withdrawal. */
 export type OriginContext = Pick<
   BootstrapPayload,
-  "accounts" | "recurringItems" | "commitments"
+  "accounts" | "recurringItems" | "commitments" | "trackedLoans"
 >;
 
 /**
@@ -37,9 +38,9 @@ export type OriginContext = Pick<
  */
 export function classifyTransactionOrigin(
   tx: Transaction,
-  { accounts, recurringItems, commitments }: OriginContext
+  { accounts, recurringItems, commitments, trackedLoans = [] }: OriginContext
 ): TransactionOrigin {
-  if (tx.kind === "income") return isRefund(tx, recurringItems) ? "refund" : "income";
+  if (tx.kind === "income") return isRefund(tx, [...recurringItems, ...trackedLoans]) ? "refund" : "income";
   if (tx.kind === "transfer") return "transfer";
 
   // Un retrait n'est pas encore une dépense : seul l'achat noté depuis les espèces compte
@@ -51,6 +52,7 @@ export function classifyTransactionOrigin(
 
   // 1. Mensualités d'engagements / SPF Finances (gérées dans SPF & Impôts)
   if (
+    isTrackedLoanDebit(tx, trackedLoans) ||
     tx.category === "Engagements & Crédits" ||
     tx.tax_category === "impots_versements" ||
     notesLower.includes("plan d'apurement") ||

@@ -18,6 +18,7 @@ export interface RecurringRow {
   category: string | null;
   tax_category: string | null;
   paid_months: string[] | null;
+  tracked_only: boolean;
 }
 
 /** Locks the row, so that two taps at the same moment run one after the other. */
@@ -108,6 +109,8 @@ export async function toggleMonthPaid(
     item.id,
     uid,
   ]);
+  // Someone else pays a tracked loan: ticking it never moves the user's money.
+  if (item.tracked_only) return meta;
   if (!input.syncBalance || amount <= 0 || !["fixed_bill", "income"].includes(item.kind))
     return meta;
 

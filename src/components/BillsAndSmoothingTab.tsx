@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { LoanEndPicker } from "./LoanEndPicker";
+import { TrackedLoansSection } from "./TrackedLoansSection";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 import { IncomePresetIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
@@ -102,6 +103,7 @@ interface BillsAndSmoothingTabProps {
     due_day: number;
     next_due_date: string | null;
     loan_end_month: string | null;
+    tracked_only: boolean;
     category: string;
     tax_category: string | null;
     notes: string;
@@ -116,6 +118,7 @@ interface BillsAndSmoothingTabProps {
     provisioned_so_far: number;
     next_due_date: string | null;
     loan_end_month: string | null;
+    tracked_only: boolean;
     category: string;
     tax_category: string | null;
     notes: string;
@@ -244,6 +247,7 @@ export function BillsAndSmoothingTab({
   const [category, setCategory] = useState("Impôts & Admin");
   const [taxCategory, setTaxCategory] = useState("");
   const [loanEnd, setLoanEnd] = useState("");
+  const [trackedOnly, setTrackedOnly] = useState(false);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -456,6 +460,7 @@ export function BillsAndSmoothingTab({
     setCategory(presetKind === "income" ? "Revenus" : "Impôts & Admin");
     setTaxCategory("");
     setLoanEnd("");
+    setTrackedOnly(false);
     setNotes("");
     setSheetOpen(true);
   };
@@ -474,6 +479,7 @@ export function BillsAndSmoothingTab({
     setCategory(item.category);
     setTaxCategory(item.tax_category ?? "");
     setLoanEnd(item.loan_end_month ?? "");
+    setTrackedOnly(Boolean(item.tracked_only));
     setNotes(item.notes);
     setSheetOpen(true);
   };
@@ -539,6 +545,7 @@ export function BillsAndSmoothingTab({
           provisioned_so_far: kind === "smoothed_provision" ? prov : 0,
           next_due_date: nextDueDate || null,
           loan_end_month: kind === "fixed_bill" ? loanEnd || null : null,
+          tracked_only: kind === "fixed_bill" && Boolean(loanEnd) && trackedOnly,
           category,
           tax_category: taxCategory || null,
           notes: notes.trim(),
@@ -556,6 +563,7 @@ export function BillsAndSmoothingTab({
           due_day: parsedDueDay,
           next_due_date: nextDueDate || null,
           loan_end_month: kind === "fixed_bill" ? loanEnd || null : null,
+          tracked_only: kind === "fixed_bill" && Boolean(loanEnd) && trackedOnly,
           category,
           tax_category: taxCategory || null,
           notes: notes.trim(),
@@ -962,6 +970,14 @@ export function BillsAndSmoothingTab({
           })}
         </div>
       </section>
+
+      <TrackedLoansSection
+        loans={data.trackedLoans ?? []}
+        yearMonth={yearMonth}
+        onToggle={(id) => void onToggleRecurringPaid(id, yearMonth, false)}
+        onEdit={openEditSheet}
+        onDelete={(id) => void onDeleteRecurring(id)}
+      />
 
       {/* Section 3 : Engagements du mois (SPF Finances, etc.) — synchronisés sur l'échéancier unique */}
       {commitmentsForSelectedMonth.some((c) => c.costForMonth > 0 || c.balloonSlot) && (
@@ -1780,7 +1796,14 @@ export function BillsAndSmoothingTab({
                   />
                 </div>
 
-                {kind === "fixed_bill" && <LoanEndPicker value={loanEnd} onChange={setLoanEnd} />}
+                {kind === "fixed_bill" && (
+                  <LoanEndPicker
+                    value={loanEnd}
+                    onChange={setLoanEnd}
+                    trackedOnly={trackedOnly}
+                    onTrackedOnlyChange={setTrackedOnly}
+                  />
+                )}
 
                 {kind === "income" && data.accounts.length > 0 && (
                   <div className="space-y-1.5">
@@ -1886,7 +1909,7 @@ export function BillsAndSmoothingTab({
               ? "Enregistrement..."
               : editingItem
                 ? "Enregistrer les modifications"
-                : "Ajouter au budget"}
+                : kind === "fixed_bill" && loanEnd && trackedOnly ? "Ajouter au suivi" : "Ajouter au budget"}
           </button>
         </form>
       </BottomSheet>

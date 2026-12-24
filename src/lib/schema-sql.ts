@@ -104,6 +104,8 @@ export const SCHEMA_SQL = `
     -- Month of the last payment (YYYY-MM) when a monthly bill is a loan.
     ALTER TABLE recurring_items ADD COLUMN IF NOT EXISTS loan_end_month TEXT
       CHECK (loan_end_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+    -- A loan paid by someone else: followed, never counted.
+    ALTER TABLE recurring_items ADD COLUMN IF NOT EXISTS tracked_only BOOLEAN NOT NULL DEFAULT FALSE;
 
     CREATE TABLE IF NOT EXISTS request_log (
       user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

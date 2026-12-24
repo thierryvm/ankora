@@ -2,7 +2,7 @@ import { getLocalYearMonth, round2 } from "./budget";
 import { findDoubleDebts } from "./double-debt";
 import type { BootstrapPayload, RecurringItem } from "./types";
 
-const LOAN_RE = /\b(cr[eé]dits?|pr[eê]ts?|emprunts?|leasing|financement|loan)(?![a-zà-ÿ])/i;
+export const LOAN_RE = /\b(cr[eé]dits?|pr[eê]ts?|emprunts?|leasing|financement|loan)(?![a-zà-ÿ])/i;
 
 export interface LoanDebt {
   /** Instalments still to pay on the loans entered as monthly bills. */

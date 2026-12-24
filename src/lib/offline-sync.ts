@@ -1,6 +1,11 @@
 "use client";
 
-import type { BootstrapPayload, Transaction, TransactionKind } from "@/lib/types";
+import type {
+  BootstrapPayload,
+  RecurringItem,
+  Transaction,
+  TransactionKind,
+} from "@/lib/types";
 
 const DB_NAME = "ankora_offline_v1";
 const DB_VERSION = 1;
@@ -299,19 +304,21 @@ export function applyOptimisticMutation(
     typeof b.year_month === "string"
   ) {
     const ym = b.year_month;
+    const toggle = (item: RecurringItem): RecurringItem => {
+      if (item.id !== b.id) return item;
+      const exists = item.paid_months.includes(ym);
+      if (b.paid === exists) return item;
+      return {
+        ...item,
+        paid_months: exists
+          ? item.paid_months.filter((m) => m !== ym)
+          : [...item.paid_months, ym],
+      };
+    };
     return {
       ...prev,
-      recurringItems: prev.recurringItems.map((item) => {
-        if (item.id !== b.id) return item;
-        const exists = item.paid_months.includes(ym);
-        if (b.paid === exists) return item;
-        return {
-          ...item,
-          paid_months: exists
-            ? item.paid_months.filter((m) => m !== ym)
-            : [...item.paid_months, ym],
-        };
-      }),
+      recurringItems: prev.recurringItems.map(toggle),
+      trackedLoans: prev.trackedLoans?.map(toggle),
     };
   }
 

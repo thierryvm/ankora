@@ -48,6 +48,8 @@ export interface RecurringItem {
   next_due_date: string | null;
   /** Month (YYYY-MM) of the last payment when the bill is a loan. */
   loan_end_month?: string | null;
+  /** Paid by someone else: shown on its own, never part of a total or a balance. */
+  tracked_only?: boolean;
   category: string;
   tax_category: string | null;
   paid_months: string[];
@@ -162,6 +164,8 @@ export interface BootstrapPayload {
   settings: AppSettings;
   accounts: Account[];
   recurringItems: RecurringItem[];
+  /** Kept apart from recurringItems so that no total can include them. */
+  trackedLoans?: RecurringItem[];
   commitments: Commitment[];
   transactions: Transaction[];
   categoryBudgets: CategoryBudget[];
