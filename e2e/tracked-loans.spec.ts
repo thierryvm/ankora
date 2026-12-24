@@ -8,7 +8,7 @@ const ORIGIN = "http://localhost:3000";
 const loan = (fields: Partial<RecurringItem> = {}) =>
   ({
     id: "loan", title: "Crédit de Paul", kind: "fixed_bill", amount: 100, frequency: "monthly",
-    active: true, paid_months: [], loan_end_month: "2027-03", tracked_only: true, ...fields,
+    active: true, paid_months: [], loan_end_month: "2027-03", loan_followed_from: "2026-12", tracked_only: true, ...fields,
   }) as RecurringItem;
 
 test("a tracked loan goes down with its ticks and shows the months left out", () => {
@@ -16,9 +16,13 @@ test("a tracked loan goes down with its ticks and shows the months left out", ()
     getTrackedLoanStatus(loan({ paid_months }), now);
   expect(status("2026-12", [])).toEqual({ instalmentsLeft: 4, remaining: 400, missedMonths: [] });
   expect(status("2026-12", ["2026-12"]).remaining).toBe(300);
-  expect(status("2027-02", ["2026-11", "2027-01"]).missedMonths).toEqual(["2026-12"]);
-  expect(status("2027-06", ["2027-02"])).toEqual({
-    instalmentsLeft: 0, remaining: 0, missedMonths: ["2027-03"],
+  // October was before the loan was entered: it is never asked for.
+  expect(status("2027-02", ["2026-09", "2026-11", "2027-01"])).toEqual({
+    instalmentsLeft: 3, remaining: 300, missedMonths: ["2026-12"],
+  });
+  // Past its end, a loan with a month left out is not over.
+  expect(status("2027-06", ["2026-12", "2027-01", "2027-02"])).toEqual({
+    instalmentsLeft: 1, remaining: 100, missedMonths: ["2027-03"],
   });
 });
 

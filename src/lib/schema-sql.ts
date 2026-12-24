@@ -106,6 +106,17 @@ export const SCHEMA_SQL = `
       CHECK (loan_end_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
     -- A loan paid by someone else: followed, never counted.
     ALTER TABLE recurring_items ADD COLUMN IF NOT EXISTS tracked_only BOOLEAN NOT NULL DEFAULT FALSE;
+    -- First month whose tick counts: the one in which the loan was entered. All older loans date from 2026-12.
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'recurring_items'::regclass AND attname = 'loan_followed_from' AND NOT attisdropped
+      ) THEN
+        ALTER TABLE recurring_items ADD COLUMN loan_followed_from TEXT
+          CHECK (loan_followed_from ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+        UPDATE recurring_items SET loan_followed_from = '2026-12' WHERE loan_end_month IS NOT NULL;
+      END IF;
+    END $$;
 
     CREATE TABLE IF NOT EXISTS request_log (
       user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -48,6 +48,8 @@ export interface RecurringItem {
   next_due_date: string | null;
   /** Month (YYYY-MM) of the last payment when the bill is a loan. */
   loan_end_month?: string | null;
+  /** Month (YYYY-MM) in which the loan was entered: earlier payments are taken as made. */
+  loan_followed_from?: string | null;
   /** Paid by someone else: shown on its own, never part of a total or a balance. */
   tracked_only?: boolean;
   category: string;

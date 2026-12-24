@@ -2,9 +2,10 @@
 
 import { Check, Pencil } from "lucide-react";
 import { formatEur, getLocalYearMonth } from "@/lib/budget";
-import { describeLoan, formatLoanMonth, getTrackedLoanStatus } from "@/lib/tracked-loans";
+import { describeLoan, formatLoanMonth } from "@/lib/tracked-loans";
 import type { RecurringItem } from "@/lib/types";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
+import { LoanMissedMonths } from "./LoanMissedMonths";
 
 interface TrackedLoansSectionProps {
   loans: RecurringItem[];
@@ -37,7 +38,6 @@ export function TrackedLoansSection({
         {loans.map((loan) => {
           const isPaid = loan.paid_months.includes(yearMonth);
           const isOver = Boolean(loan.loan_end_month && yearMonth > loan.loan_end_month);
-          const status = getTrackedLoanStatus(loan, getLocalYearMonth());
           return (
             <div key={loan.id} className="flex items-center gap-3 px-4 py-3">
               <button
@@ -67,11 +67,7 @@ export function TrackedLoansSection({
                 <p className="text-[12px] text-[var(--text-muted)]">
                   {describeLoan(loan, getLocalYearMonth(), true)}
                 </p>
-                {status.missedMonths.length > 0 && (
-                  <p className="text-[12px] font-medium text-[var(--gold)]">
-                    Pas coché : {status.missedMonths.map(formatLoanMonth).join(", ")}
-                  </p>
-                )}
+                <LoanMissedMonths loan={loan} />
               </div>
               <span className="shrink-0 whitespace-nowrap text-[14px] font-semibold tabular-nums text-[var(--text-secondary)]">
                 {formatEur(loan.amount)}

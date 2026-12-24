@@ -19,6 +19,8 @@ import {
 } from "./_db";
 import { advanceDueDate } from "./dates";
 
+const currentMonth = () => todayBrusselsIso().slice(0, 7);
+
 const LoanEndMonthSchema = z
   .string()
   .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
@@ -114,12 +116,13 @@ export async function POST(request: Request) {
         body.notes,
         body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
         body.tracked_only ?? false,
+        body.kind === "fixed_bill" && body.loan_end_month ? currentMonth() : null,
       ];
       await runOnce(request, auth.user.id, (client) =>
         client.query(
           `INSERT INTO recurring_items
-            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes, loan_end_month, tracked_only)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes, loan_end_month, tracked_only, loan_followed_from)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
           values
         )
       );
@@ -137,6 +140,8 @@ export async function POST(request: Request) {
         due_day: body.due_day,
         next_due_date: body.next_due_date ?? null,
         loan_end_month: body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
+        loan_followed_from:
+          body.kind === "fixed_bill" && body.loan_end_month ? currentMonth() : null,
         tracked_only: body.tracked_only ?? false,
         category: body.category,
         tax_category: body.tax_category ?? null,
@@ -202,6 +207,11 @@ export async function PATCH(request: Request) {
                active = COALESCE($10, active),
                notes = COALESCE($11, notes),
                loan_end_month = CASE WHEN $14 THEN $15 ELSE loan_end_month END,
+               loan_followed_from = CASE
+                 WHEN NOT $14 THEN loan_followed_from
+                 WHEN $15::text IS NULL THEN NULL
+                 ELSE COALESCE(loan_followed_from, $17)
+               END,
                tracked_only = CASE WHEN kind = 'fixed_bill' THEN COALESCE($16, tracked_only) ELSE FALSE END
            WHERE id = $12 AND user_id = $13`,
           [
@@ -221,6 +231,7 @@ export async function PATCH(request: Request) {
             body.loan_end_month !== undefined && item.kind === "fixed_bill",
             body.loan_end_month ?? null,
             body.tracked_only ?? null,
+            currentMonth(),
           ]
         );
         return null;
@@ -354,6 +365,9 @@ export async function PATCH(request: Request) {
           }
         } else {
           Object.assign(item, body);
+          item.loan_followed_from = item.loan_end_month
+            ? item.loan_followed_from ?? currentMonth()
+            : null;
         }
       }
     }
