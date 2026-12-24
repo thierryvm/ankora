@@ -1,4 +1,4 @@
-import { round2 } from "./budget";
+import { formatEur, round2 } from "./budget";
 import { countInstalmentsLeft, LOAN_RE } from "./loan-debt";
 import type { RecurringItem, Transaction } from "./types";
 
@@ -27,6 +27,29 @@ export function getTrackedLoanStatus(
     if (!loan.paid_months.includes(ym)) missedMonths.push(ym);
   }
   return { instalmentsLeft, remaining: round2(loan.amount * instalmentsLeft), missedMonths };
+}
+
+export function formatLoanMonth(ym: string): string {
+  return new Date(`${ym}-15T12:00:00`).toLocaleDateString("fr-BE", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/** « 12 mensualités · fin mai 2029 », the same words on every screen. */
+export function describeLoan(
+  loan: Pick<RecurringItem, "amount" | "loan_end_month" | "paid_months">,
+  currentYm: string,
+  withRemaining = false
+): string {
+  const { instalmentsLeft, remaining } = getTrackedLoanStatus(loan, currentYm);
+  const left = `${instalmentsLeft} mensualité${instalmentsLeft > 1 ? "s" : ""}`;
+  return [
+    instalmentsLeft === 0 ? "Terminé" : withRemaining ? `Reste ${formatEur(remaining)} · ${left}` : left,
+    loan.loan_end_month ? `fin ${formatLoanMonth(loan.loan_end_month)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** A debit of the exact amount that also looks like the loan, not a purchase of the same price. */

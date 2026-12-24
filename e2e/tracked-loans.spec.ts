@@ -96,7 +96,19 @@ test("a loan paid by someone else is ticked without touching any total", async (
   expect(after.transactions).toEqual([]);
   expect(after.accounts).toEqual(before.accounts);
 
+  await send("post", "/api/auth", {
+    action: "update_profile", display_name: "Test",
+    enabled_modules: { taxes: false, commitments: true, lissage: true, csvImport: true },
+  });
+  await page.reload();
   await page.getByRole("button", { name: "Accueil" }).first().click();
   await page.getByRole("button", { name: "Analyse & Santé" }).click();
   await expect(page.getByText("Aucun restant dû d'engagement ou de crédit.")).toBeVisible();
+  // The same loan is shown beside the commitments, without a second tick to keep in step.
+  await page.getByRole("button", { name: /Voir tes crédits/ }).click();
+  const loans = page.getByRole("region", { name: "Crédits", exact: true });
+  await expect(loans).toContainText("Crédit de Paul");
+  await expect(loans).toContainText("hors de tes totaux");
+  await expect(loans).toContainText(/: payé/);
+  await expect(loans.getByRole("checkbox")).toHaveCount(0);
 });

@@ -2,7 +2,7 @@
 
 import { Check, Pencil } from "lucide-react";
 import { formatEur, getLocalYearMonth } from "@/lib/budget";
-import { getTrackedLoanStatus } from "@/lib/tracked-loans";
+import { describeLoan, formatLoanMonth, getTrackedLoanStatus } from "@/lib/tracked-loans";
 import type { RecurringItem } from "@/lib/types";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
 
@@ -14,9 +14,6 @@ interface TrackedLoansSectionProps {
   onEdit: (loan: RecurringItem) => void;
   onDelete: (id: string) => void;
 }
-
-const monthLabel = (ym: string) =>
-  new Date(`${ym}-15T12:00:00`).toLocaleDateString("fr-BE", { month: "long", year: "numeric" });
 
 /** Loans paid by someone else: one tick a month, and no effect on any total. */
 export function TrackedLoansSection({
@@ -49,7 +46,7 @@ export function TrackedLoansSection({
                 aria-checked={isPaid}
                 disabled={isOver}
                 onClick={() => onToggle(loan.id)}
-                aria-label={`${loan.title} payé en ${monthLabel(yearMonth)}`}
+                aria-label={`${loan.title} payé en ${formatLoanMonth(yearMonth)}`}
                 className={`tap-area flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-40 ${
                   isPaid
                     ? "border-[var(--brand)] bg-[var(--brand)] text-white"
@@ -68,14 +65,11 @@ export function TrackedLoansSection({
                   )}
                 </p>
                 <p className="text-[12px] text-[var(--text-muted)]">
-                  {status.instalmentsLeft > 0
-                    ? `Reste ${formatEur(status.remaining)} · ${status.instalmentsLeft} mensualité${status.instalmentsLeft > 1 ? "s" : ""}`
-                    : "Terminé"}
-                  {loan.loan_end_month && ` · fin ${monthLabel(loan.loan_end_month)}`}
+                  {describeLoan(loan, getLocalYearMonth(), true)}
                 </p>
                 {status.missedMonths.length > 0 && (
                   <p className="text-[12px] font-medium text-[var(--gold)]">
-                    Pas coché : {status.missedMonths.map(monthLabel).join(", ")}
+                    Pas coché : {status.missedMonths.map(formatLoanMonth).join(", ")}
                   </p>
                 )}
               </div>

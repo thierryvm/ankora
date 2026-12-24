@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { ConfirmDeleteButton } from "./ConfirmDeleteButton";
+import { LoansCard } from "./LoansCard";
 import { TaxDeclarationAuditorModal } from "./TaxDeclarationAuditorModal";
 import { AppleSelect } from "./AppleSelect";
 import { AppleDatePicker } from "./AppleDatePicker";
@@ -100,6 +101,7 @@ interface CommitmentsAndTaxesTabProps {
   }) => Promise<boolean>;
   onDeleteCommitment: (id: string) => Promise<void>;
   onOpenQuickExpense: () => void;
+  onOpenBills: () => void;
 }
 
 const MONTH_NAMES_FR = [
@@ -143,6 +145,7 @@ export function CommitmentsAndTaxesTab({
   onCreateCommitment,
   onDeleteCommitment,
   onOpenQuickExpense,
+  onOpenBills,
 }: CommitmentsAndTaxesTabProps) {
   const [section, setSection] = useState<"commitments" | "taxes">("commitments");
   useEffect(() => {
@@ -889,6 +892,8 @@ export function CommitmentsAndTaxesTab({
               );
             })}
           </div>
+
+          <LoansCard data={data} onOpenBills={onOpenBills} />
         </>
       ) : (
         /* ESPACE IMPÔTS BELGIQUE / TAX-ON-WEB */

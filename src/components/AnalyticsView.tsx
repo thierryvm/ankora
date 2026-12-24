@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   TrendingUp,
   Scale,
-  ShieldCheck,
   Sparkles,
   SlidersHorizontal,
   Plus,
@@ -18,6 +17,7 @@ import { BottomSheet } from "./BottomSheet";
 import { CategoryIcon } from "./CategoryIcon";
 import { AppleSelect } from "./AppleSelect";
 import { InfoTooltip } from "./InfoTooltip";
+import { MonthlyMarginCard } from "./MonthlyMarginCard";
 import {
   computeMonthlySummary,
   formatEur,
@@ -45,6 +45,7 @@ interface AnalyticsViewProps {
     color: string;
   }) => Promise<void>;
   onDeleteBudget?: (id: string) => Promise<void>;
+  onOpenLoans: () => void;
 }
 
 /** Génère un chemin SVG fluide (Catmull-Rom → cubic Bézier) pour un rendu moderne façon Apple Stocks/Health. */
@@ -66,7 +67,12 @@ function buildSmoothSplinePath(pts: { x: number; y: number }[]): string {
   return d;
 }
 
-export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsViewProps) {
+export function AnalyticsView({
+  data,
+  onSaveBudget,
+  onDeleteBudget,
+  onOpenLoans,
+}: AnalyticsViewProps) {
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
   const [budgetSheetOpen, setBudgetSheetOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<CategoryBudget | null>(null);
@@ -318,17 +324,6 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
     ? round2(activePoint.expected - activePoint.cumulative)
     : velocity.delta;
   const velocityAccent = activeDelta >= 0 ? palette.teal : palette.softCoral;
-
-  // Patrimoine Net
-  const netWorthReal = round2(
-    summary.totalNetWorth - summary.totalCommitmentsRemaining - loans.remaining
-  );
-  const liquidVsDebtMax = Math.max(
-    1,
-    summary.totalNetWorth,
-    summary.totalCommitmentsRemaining,
-    loans.remaining
-  );
 
   // Règle 50 / 30 / 20, en parts des rentrées du mois
   const [needsPct, wantsPct, saveDebtPct] = useMemo(() => computeBudgetShares(summary), [summary]);
@@ -910,77 +905,17 @@ export function AnalyticsView({ data, onSaveBudget, onDeleteBudget }: AnalyticsV
         </div>
       </section>
 
-      {/* 4. Patrimoine Net Réel — sobriété Apple Card */}
-      <section className="apple-card p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4" style={{ color: palette.sage }} />
-            <h3 className="flex items-center gap-1.5 text-[14.5px] font-semibold">
-              <span>Patrimoine net réel</span>
-              <InfoTooltip
-                label="Patrimoine net réel"
-                text="Total de tes liquidités disponibles sur tous tes comptes, moins tes engagements et ce qu'il reste à payer sur tes crédits, intérêts compris."
-              />
-            </h3>
-          </div>
-          <span
-            className="display-figure text-[20px] font-semibold tabular-nums"
-            style={{ color: netWorthReal >= 0 ? palette.sage : palette.warmSand }}
-          >
-            {formatEur(netWorthReal)}
-          </span>
-        </div>
-
-        <div className="mt-4 space-y-3 text-[12.5px]">
-          <div className="space-y-1.5">
-            <div className="flex justify-between tabular-nums">
-              <span className="text-[var(--text-secondary)]">Liquidités cumulées</span>
-              <strong style={{ color: palette.sage }}>{formatEur(summary.totalNetWorth)}</strong>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, Math.round((summary.totalNetWorth / liquidVsDebtMax) * 100)))}%`,
-                  backgroundColor: palette.sage,
-                  opacity: 0.85,
-                }}
-                className="h-full rounded-full"
-              />
-            </div>
-          </div>
-
-          {[
-            { label: "Engagements restants (SPF)", amount: summary.totalCommitmentsRemaining },
-            ...(loans.remaining > 0
-              ? [{ label: "Crédits restants (factures)", amount: loans.remaining }]
-              : []),
-          ].map((debt) => (
-            <div key={debt.label} className="space-y-1.5">
-              <div className="flex justify-between tabular-nums">
-                <span className="text-[var(--text-secondary)]">{debt.label}</span>
-                <strong style={{ color: palette.warmSand }}>−{formatEur(debt.amount)}</strong>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-control-strong)]">
-                <div
-                  style={{
-                    width: `${Math.max(0, Math.min(100, Math.round((debt.amount / liquidVsDebtMax) * 100)))}%`,
-                    backgroundColor: palette.warmSand,
-                    opacity: 0.8,
-                  }}
-                  className="h-full rounded-full"
-                />
-              </div>
-            </div>
-          ))}
-
-          {loans.undated && (
-            <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-              Un crédit de tes factures n&apos;est pas encore compté ici : ouvre-le dans Factures et
-              choisis sa dernière mensualité.
-            </p>
-          )}
-        </div>
-      </section>
+      {/* 4. Ce qu'un mois normal laisse ; les dettes étalées restent à part */}
+      <MonthlyMarginCard
+        summary={summary}
+        undatedLoan={loans.undated}
+        hasDebts={
+          summary.totalCommitmentsRemaining > 0 ||
+          loans.remaining > 0 ||
+          (data.trackedLoans ?? []).length > 0
+        }
+        onOpenLoans={onOpenLoans}
+      />
 
       {/* BottomSheet Ajout / Édition d'une enveloppe variable */}
       <BottomSheet

@@ -92,6 +92,7 @@ const FIXED_IDEAL_PCT = 50;
 const FIXED_HIGH_PCT = 60;
 const SAVINGS_COMFORT_PCT = 8;
 const SAVINGS_MODEST_PCT = 5;
+const COMMITMENTS_HIGH_PCT = 15;
 
 function computePoints(summary: MonthlySummary, recurringItems: RecurringItem[]) {
   const income = summary.monthlyIncome;
@@ -121,10 +122,11 @@ function computePoints(summary: MonthlySummary, recurringItems: RecurringItem[])
       pts: pocket >= summary.monthlyFixedBills ? 10 : pocket > 0 ? 5 : -12,
     },
   ];
-  if (summary.monthlyCommitments / income > 0.15) {
-    breakdown.push({ label: "Engagements > 15 %", pts: -8 });
+  const commitmentsPct = (summary.monthlyCommitments / income) * 100;
+  if (commitmentsPct > COMMITMENTS_HIGH_PCT) {
+    breakdown.push({ label: `Engagements > ${COMMITMENTS_HIGH_PCT} %`, pts: -8 });
   }
-  return { fixedPct, savingsPct, breakdown };
+  return { fixedPct, savingsPct, commitmentsPct, breakdown };
 }
 
 /** Score out of 100 shown in « Analyse & Santé », with the reasons behind it. */
@@ -140,7 +142,7 @@ export function computeFinancialHealth(
 
   if (summary.monthlyIncome > 0) {
     const points = computePoints(summary, recurringItems);
-    const { fixedPct, savingsPct } = points;
+    const { fixedPct, savingsPct, commitmentsPct } = points;
     breakdown = points.breakdown;
     const total = breakdown.reduce((s, b) => s + b.pts, 0);
     score = Math.max(15, Math.min(98, total));
@@ -163,6 +165,16 @@ export function computeFinancialHealth(
         `Poids maîtrisé des charges fixes et du lissage (${fixedPct} %).`
       );
     }
+    if (summary.availableAfterCommitted < 0) {
+      warnings.unshift(
+        `Mois en déficit : il manque ${formatEur(-summary.availableAfterCommitted)} pour couvrir tes charges.`
+      );
+    }
+    if (commitmentsPct > COMMITMENTS_HIGH_PCT) {
+      warnings.push(
+        `Tes engagements prennent plus de ${COMMITMENTS_HIGH_PCT} % de tes rentrées chaque mois.`
+      );
+    }
   } else {
     warnings.push("Ajoute tes rentrées dans Factures : sans elles, aucun score n'est possible.");
   }
@@ -177,12 +189,9 @@ export function computeFinancialHealth(
     warnings.push("Pas encore d'épargne libre au-delà de tes provisions.");
   }
 
-  const debts = round2(summary.totalCommitmentsRemaining + loans.remaining);
-  if (debts > 0) {
-    warnings.push(
-      `Engagements en cours (SPF / crédits) : ${formatEur(debts)} restants à suivre.`
-    );
-  } else if (!loans.undated) {
+  // A debt paid month after month is no warning: its payments already count above.
+  const hasDebts = summary.totalCommitmentsRemaining + loans.remaining > 0;
+  if (!hasDebts && !loans.undated) {
     strengths.push("Aucun restant dû d'engagement ou de crédit.");
   }
 

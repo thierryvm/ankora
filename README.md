@@ -12,7 +12,7 @@
 - **Disponible réel aujourd'hui** : solde des comptes courants + **Portefeuille Espèces** moins les factures encore à passer ce mois-ci, isolé par compte (ex. Belfius Principal + Revolut + Espèces).
 - **Plan mensuel interactif** : anneau de répartition (*donut*) réactif au survol et au clic, synchronisé avec les 5 postes (*Fixes*, *Lissage*, *SPF / Crédits*, *Épargne cible*, *Budget mois cible*).
 - **Projection sur 12 mois (`Annuel`)** : graphique interactif, vue détaillée mois par mois avec rapatriements d'épargne compacts et cascade complète au clic.
-- **Analyse & Santé financière** : score de santé sur 100, courbe de **vélocité du mois** (avec explication claire du rythme, du repère journalier et de la tendance fin de mois), règle indicative 50/30/20, patrimoine net réel et enveloppes mensuelles variables.
+- **Analyse & Santé financière** : score de santé sur 100, courbe de **vélocité du mois** (avec explication claire du rythme, du repère journalier et de la tendance fin de mois), règle indicative 50/30/20, ce qu'il te reste chaque mois et enveloppes mensuelles variables.
 
 ### 2. Factures mensuelles & Lissage intelligent
 - **Pointage rapide avec débit automatique anti-doublon** : cocher une facture fixe *Payée* débite automatiquement le compte lié (option **Débit solde auto : ON/OFF** avec garde anti-doublon si déjà importée par CSV/PDF) et annule proprement au dépointage.
