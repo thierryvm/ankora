@@ -65,8 +65,8 @@ export function LoanEndPicker({
       )}
       <p className="text-[11px] leading-snug text-[var(--text-muted)]">
         {year && trackedOnly
-          ? "Il aura sa coche chaque mois, sans entrer dans tes factures, tes dépenses ni ton patrimoine."
-          : "Le reste à rembourser sera retiré de ton patrimoine net et baissera chaque mois."}
+          ? "Il aura sa coche chaque mois, sans entrer dans tes factures ni tes dépenses."
+          : "Ce qu'il reste à rembourser s'affichera à part et baissera chaque mois."}
       </p>
     </div>
   );

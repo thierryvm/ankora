@@ -1066,6 +1066,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
             {activeTab === "commitments" && (
               <CommitmentsAndTaxesTab
                 data={data}
+                onOpenBills={() => setActiveTab("bills")}
                 onOpenQuickExpense={() =>
                   openQuickExpenseWithPreset({ kind: "expense", taxDocument: true })
                 }

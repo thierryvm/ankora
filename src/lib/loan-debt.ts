@@ -25,17 +25,32 @@ export function countInstalmentsLeft(
   return Math.max(0, months - paidAhead.size);
 }
 
-/** Loans entered as bills; one that is also a commitment is already counted there. */
-export function computeLoanDebt(
-  { recurringItems, commitments }: Pick<BootstrapPayload, "recurringItems" | "commitments">,
-  currentYm = getLocalYearMonth()
-): LoanDebt {
+/** Active bills, without the ones that are also a commitment: those are already counted there. */
+function listOwnBills({
+  recurringItems,
+  commitments,
+}: Pick<BootstrapPayload, "recurringItems" | "commitments">): RecurringItem[] {
   const alreadyCounted = new Set(
     findDoubleDebts(recurringItems, commitments).map(({ bill }) => bill.id)
   );
-  const bills = recurringItems.filter(
+  return recurringItems.filter(
     (i) => i.active && i.kind === "fixed_bill" && !alreadyCounted.has(i.id)
   );
+}
+
+/** Bills whose last payment month is known. */
+export function listBillLoans(
+  data: Pick<BootstrapPayload, "recurringItems" | "commitments">
+): RecurringItem[] {
+  return listOwnBills(data).filter((bill) => bill.loan_end_month);
+}
+
+/** What is left on the loans entered as bills. */
+export function computeLoanDebt(
+  data: Pick<BootstrapPayload, "recurringItems" | "commitments">,
+  currentYm = getLocalYearMonth()
+): LoanDebt {
+  const bills = listOwnBills(data);
   return {
     remaining: round2(
       bills.reduce((sum, bill) => sum + bill.amount * countInstalmentsLeft(bill, currentYm), 0)

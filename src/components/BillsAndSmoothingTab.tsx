@@ -39,6 +39,7 @@ import {
   toMonthlyAmount,
 } from "@/lib/budget";
 import { isWithinUndoWindow } from "@/lib/transfer-undo";
+import { describeLoan } from "@/lib/tracked-loans";
 import { useNow } from "@/lib/use-now";
 import { parseAmount, reportInvalidAmount } from "@/lib/parse-amount";
 import type { BootstrapPayload, Frequency, RecurringItem, RecurringKind } from "@/lib/types";
@@ -921,6 +922,11 @@ export function BillsAndSmoothingTab({
                     Jour {bill.due_day} · Mensuel
                     {bill.tax_category ? " · Déductible" : ""}
                   </p>
+                  {bill.loan_end_month && (
+                    <p className="text-[12px] text-[var(--text-muted)]">
+                      {describeLoan(bill, currentYearMonth, true)}
+                    </p>
+                  )}
                 </div>
 
                 <span

@@ -247,6 +247,17 @@ export function OverviewTab({
       // Ignore
     }
   };
+  /** Loans sit beside the commitments; without that module, the bills show them. */
+  const openLoans = () => {
+    const modules = data.user?.enabled_modules;
+    if (modules && !modules.commitments && !modules.taxes) return onNavigate("bills");
+    try {
+      window.sessionStorage.setItem("ankora_commitments_section_v1", "commitments");
+    } catch {
+      // Ignore
+    }
+    onNavigate("commitments");
+  };
   const [selectedAnnualMonth, setSelectedAnnualMonth] = useState<AnnualMonthProjection | null>(null);
   const [busyTransfer, setBusyTransfer] = useState<string | null>(null);
   const [showSavingsBreakdown, setShowSavingsBreakdown] = useState(false);
@@ -486,6 +497,7 @@ export function OverviewTab({
           data={data}
           onSaveBudget={onSaveBudget}
           onDeleteBudget={onDeleteBudget}
+          onOpenLoans={openLoans}
         />
       ) : mode === "monthly" ? (
         <>
