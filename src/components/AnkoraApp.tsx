@@ -998,6 +998,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   provisioned_so_far: number;
                   due_day: number;
                   next_due_date: string | null;
+                  loan_end_month: string | null;
                   category: string;
                   tax_category: string | null;
                   notes: string;

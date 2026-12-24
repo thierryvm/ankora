@@ -19,6 +19,12 @@ import {
 } from "./_db";
 import { advanceDueDate } from "./dates";
 
+const LoanEndMonthSchema = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+  .nullable()
+  .optional();
+
 const CreateRecurringSchema = z.object({
   title: z.string().min(1).max(100),
   kind: z.enum(["income", "fixed_bill", "smoothed_provision"]),
@@ -29,6 +35,7 @@ const CreateRecurringSchema = z.object({
   provisioned_so_far: z.number().min(0).optional().default(0),
   due_day: z.number().int().min(1).max(31).optional().default(1),
   next_due_date: z.string().nullable().optional(),
+  loan_end_month: LoanEndMonthSchema,
   category: z.string().max(60).optional().default("Autre"),
   tax_category: z.string().nullable().optional(),
   notes: z.string().max(300).optional().default(""),
@@ -65,6 +72,7 @@ const PatchRecurringSchema = z.object({
   due_day: z.number().int().min(1).max(31).optional(),
   provisioned_so_far: z.number().min(0).optional(),
   next_due_date: z.string().nullable().optional(),
+  loan_end_month: LoanEndMonthSchema,
   category: z.string().max(60).optional(),
   tax_category: z.string().nullable().optional(),
   active: z.boolean().optional(),
@@ -98,12 +106,13 @@ export async function POST(request: Request) {
         body.category,
         body.tax_category ?? null,
         body.notes,
+        body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
       ];
       await runOnce(request, auth.user.id, (client) =>
         client.query(
           `INSERT INTO recurring_items
-            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes, loan_end_month)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
           values
         )
       );
@@ -120,6 +129,7 @@ export async function POST(request: Request) {
         provisioned_so_far: body.provisioned_so_far,
         due_day: body.due_day,
         next_due_date: body.next_due_date ?? null,
+        loan_end_month: body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
         category: body.category,
         tax_category: body.tax_category ?? null,
         paid_months: [],
@@ -182,7 +192,8 @@ export async function PATCH(request: Request) {
                category = COALESCE($8, category),
                tax_category = $9,
                active = COALESCE($10, active),
-               notes = COALESCE($11, notes)
+               notes = COALESCE($11, notes),
+               loan_end_month = CASE WHEN $14 THEN $15 ELSE loan_end_month END
            WHERE id = $12 AND user_id = $13`,
           [
             body.title ?? null,
@@ -198,6 +209,8 @@ export async function PATCH(request: Request) {
             body.notes ?? null,
             body.id,
             uid,
+            body.loan_end_month !== undefined && item.kind === "fixed_bill",
+            body.loan_end_month ?? null,
           ]
         );
         return null;

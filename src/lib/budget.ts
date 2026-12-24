@@ -13,6 +13,7 @@ import type {
   UpcomingAlert,
 } from "./types";
 import { isCashWithdrawal } from "./cash-withdrawals";
+import { isRefund } from "./refunds";
 
 export type TransactionOrigin =
   | "daily_expense"
@@ -20,6 +21,7 @@ export type TransactionOrigin =
   | "commitment"
   | "cash_withdrawal"
   | "income"
+  | "refund"
   | "transfer";
 
 /** What is needed to tell a daily purchase from a bill, a debt or a cash withdrawal. */
@@ -37,7 +39,7 @@ export function classifyTransactionOrigin(
   tx: Transaction,
   { accounts, recurringItems, commitments }: OriginContext
 ): TransactionOrigin {
-  if (tx.kind === "income") return "income";
+  if (tx.kind === "income") return isRefund(tx, recurringItems) ? "refund" : "income";
   if (tx.kind === "transfer") return "transfer";
 
   // Un retrait n'est pas encore une dépense : seul l'achat noté depuis les espèces compte

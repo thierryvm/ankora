@@ -480,7 +480,7 @@ export function QuickExpenseSheet({
             {kind === "expense"
               ? "Courses, essence, sorties… (les factures fixes se gèrent dans Factures)"
               : kind === "income"
-                ? "Prime, remboursement… (les revenus mensuels se gèrent dans Factures)"
+                ? "Prime… ou « Remboursement » + magasin, déduit de tes dépenses (revenus mensuels : dans Factures)"
                 : "Déplace de l'argent d'un de tes comptes vers un autre"}
           </p>
           <div className="mt-1 flex items-center justify-center gap-1">

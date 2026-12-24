@@ -439,6 +439,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     provisioned_so_far: num(r.provisioned_so_far),
     due_day: Number(r.due_day ?? 1),
     next_due_date: isoDateOnly(r.next_due_date),
+    loan_end_month: r.loan_end_month ?? null,
     category: r.category || "Autre",
     tax_category: r.tax_category || null,
     paid_months: Array.isArray(r.paid_months) ? r.paid_months : [],

@@ -101,6 +101,10 @@ export const SCHEMA_SQL = `
     ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurring_item_id UUID REFERENCES recurring_items(id) ON DELETE SET NULL;
     CREATE INDEX IF NOT EXISTS idx_transactions_recurring_item ON transactions(recurring_item_id);
 
+    -- Month of the last payment (YYYY-MM) when a monthly bill is a loan.
+    ALTER TABLE recurring_items ADD COLUMN IF NOT EXISTS loan_end_month TEXT
+      CHECK (loan_end_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+
     CREATE TABLE IF NOT EXISTS request_log (
       user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       request_id TEXT NOT NULL,

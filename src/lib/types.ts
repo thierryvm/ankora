@@ -46,6 +46,8 @@ export interface RecurringItem {
   provisioned_so_far: number;
   due_day: number;
   next_due_date: string | null;
+  /** Month (YYYY-MM) of the last payment when the bill is a loan. */
+  loan_end_month?: string | null;
   category: string;
   tax_category: string | null;
   paid_months: string[];
