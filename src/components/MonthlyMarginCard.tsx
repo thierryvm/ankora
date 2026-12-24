@@ -67,11 +67,10 @@ export function MonthlyMarginCard({
             </dd>
           </div>
         ))}
-        <div className="flex justify-between gap-3 border-t border-[var(--border-subtle)] pt-2">
-          <dt className="text-[var(--text-secondary)]">Sur tous tes comptes aujourd&apos;hui</dt>
-          <dd className="font-semibold">{formatEur(summary.totalNetWorth)}</dd>
-        </div>
       </dl>
+      <p className="mt-3 text-[12px] leading-relaxed text-[var(--text-muted)]">
+        Tous tes comptes réunis, aujourd&apos;hui : {formatEur(summary.totalNetWorth)}
+      </p>
 
       {hasDebts && (
         <button
