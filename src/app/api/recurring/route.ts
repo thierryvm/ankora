@@ -36,9 +36,12 @@ const CreateRecurringSchema = z.object({
   due_day: z.number().int().min(1).max(31).optional().default(1),
   next_due_date: z.string().nullable().optional(),
   loan_end_month: LoanEndMonthSchema,
+  tracked_only: z.boolean().optional(),
   category: z.string().max(60).optional().default("Autre"),
   tax_category: z.string().nullable().optional(),
   notes: z.string().max(300).optional().default(""),
+}).refine((b) => !b.tracked_only || (b.kind === "fixed_bill" && b.loan_end_month), {
+  message: "Un crédit suivi doit avoir une dernière mensualité.",
 });
 
 const PatchRecurringSchema = z.object({
@@ -73,10 +76,13 @@ const PatchRecurringSchema = z.object({
   provisioned_so_far: z.number().min(0).optional(),
   next_due_date: z.string().nullable().optional(),
   loan_end_month: LoanEndMonthSchema,
+  tracked_only: z.boolean().optional(),
   category: z.string().max(60).optional(),
   tax_category: z.string().nullable().optional(),
   active: z.boolean().optional(),
   notes: z.string().max(300).optional(),
+}).refine((b) => !b.tracked_only || b.loan_end_month, {
+  message: "Un crédit suivi doit avoir une dernière mensualité.",
 });
 
 export async function POST(request: Request) {
@@ -107,12 +113,13 @@ export async function POST(request: Request) {
         body.tax_category ?? null,
         body.notes,
         body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
+        body.tracked_only ?? false,
       ];
       await runOnce(request, auth.user.id, (client) =>
         client.query(
           `INSERT INTO recurring_items
-            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes, loan_end_month)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+            (user_id, title, kind, amount, frequency, account_id, provision_account_id, provisioned_so_far, due_day, next_due_date, category, tax_category, notes, loan_end_month, tracked_only)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
           values
         )
       );
@@ -130,6 +137,7 @@ export async function POST(request: Request) {
         due_day: body.due_day,
         next_due_date: body.next_due_date ?? null,
         loan_end_month: body.kind === "fixed_bill" ? body.loan_end_month ?? null : null,
+        tracked_only: body.tracked_only ?? false,
         category: body.category,
         tax_category: body.tax_category ?? null,
         paid_months: [],
@@ -193,7 +201,8 @@ export async function PATCH(request: Request) {
                tax_category = $9,
                active = COALESCE($10, active),
                notes = COALESCE($11, notes),
-               loan_end_month = CASE WHEN $14 THEN $15 ELSE loan_end_month END
+               loan_end_month = CASE WHEN $14 THEN $15 ELSE loan_end_month END,
+               tracked_only = CASE WHEN kind = 'fixed_bill' THEN COALESCE($16, tracked_only) ELSE FALSE END
            WHERE id = $12 AND user_id = $13`,
           [
             body.title ?? null,
@@ -211,6 +220,7 @@ export async function PATCH(request: Request) {
             uid,
             body.loan_end_month !== undefined && item.kind === "fixed_bill",
             body.loan_end_month ?? null,
+            body.tracked_only ?? null,
           ]
         );
         return null;
@@ -228,6 +238,7 @@ export async function PATCH(request: Request) {
             : [...item.paid_months, body.year_month];
           if (
             body.sync_balance &&
+            !item.tracked_only &&
             item.amount > 0 &&
             (item.kind === "fixed_bill" || item.kind === "income")
           ) {

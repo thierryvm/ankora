@@ -311,13 +311,22 @@ export function safeApiErrorMessage(err: unknown, fallback: string): string {
  * Charge l'espace complet d'un utilisateur authentifié, strictement isolé par user_id.
  * Retourne `null` si aucun utilisateur n'est connecté en mode PostgreSQL (affichera l'écran de connexion).
  */
+/** Loans paid by someone else leave the list that every total is worked out from. */
+function splitTrackedLoans(items: RecurringItem[]) {
+  return {
+    recurringItems: items.filter((item) => !item.tracked_only),
+    trackedLoans: items.filter((item) => item.tracked_only),
+  };
+}
+
 export async function loadBootstrapData(overrideUserId?: string): Promise<BootstrapPayload | null> {
   const dbReady = await isDatabaseReady();
   if (!dbReady) {
     if (process.env.VERCEL === "1" || process.env.ANKORA_STRICT_DB === "true") {
       return null;
     }
-    return getMemoryStore();
+    const store = getMemoryStore();
+    return { ...store, ...splitTrackedLoans(store.recurringItems) };
   }
 
   const pool = getPool();
@@ -428,7 +437,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     sort_order: Number(r.sort_order ?? 0),
   }));
 
-  const recurringItems: RecurringItem[] = recurringRes.rows.map((r) => ({
+  const allRecurringItems: RecurringItem[] = recurringRes.rows.map((r) => ({
     id: r.id,
     title: r.title,
     kind: r.kind,
@@ -440,6 +449,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     due_day: Number(r.due_day ?? 1),
     next_due_date: isoDateOnly(r.next_due_date),
     loan_end_month: r.loan_end_month ?? null,
+    tracked_only: Boolean(r.tracked_only),
     category: r.category || "Autre",
     tax_category: r.tax_category || null,
     paid_months: Array.isArray(r.paid_months) ? r.paid_months : [],
@@ -535,7 +545,7 @@ export async function loadBootstrapData(overrideUserId?: string): Promise<Bootst
     user,
     settings,
     accounts,
-    recurringItems,
+    ...splitTrackedLoans(allRecurringItems),
     commitments,
     transactions,
     categoryBudgets,

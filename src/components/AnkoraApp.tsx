@@ -892,7 +892,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                     id,
                     action: "toggle_month_paid",
                     year_month: yearMonth,
-                    paid: !data.recurringItems
+                    paid: ![...data.recurringItems, ...(data.trackedLoans ?? [])]
                       .find((item) => item.id === id)
                       ?.paid_months.includes(yearMonth),
                     sync_balance: Boolean(syncBalance),
@@ -999,6 +999,7 @@ export function AnkoraApp({ initialData }: AnkoraAppProps) {
                   due_day: number;
                   next_due_date: string | null;
                   loan_end_month: string | null;
+                  tracked_only: boolean;
                   category: string;
                   tax_category: string | null;
                   notes: string;

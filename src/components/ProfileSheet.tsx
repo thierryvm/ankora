@@ -275,6 +275,7 @@ export function ProfileSheet({
       settings: data.settings,
       accounts: data.accounts,
       recurring_items: data.recurringItems,
+      tracked_loans: data.trackedLoans ?? [],
       commitments: data.commitments,
       transactions: data.transactions,
       category_budgets: data.categoryBudgets,

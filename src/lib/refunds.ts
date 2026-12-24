@@ -19,7 +19,8 @@ export function isRefund(
       const known = item.title.trim().toLowerCase();
       return known.length >= 3 && title.startsWith(known);
     }
-    return Math.abs(item.amount - tx.amount) < 0.01;
+    // Someone giving back a loan followed here often rounds the amount.
+    return Math.abs(item.amount - tx.amount) < (item.tracked_only ? 1 : 0.01);
   });
 }
 

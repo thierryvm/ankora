@@ -11,10 +11,17 @@ interface LoanEndPickerProps {
   /** YYYY-MM, or empty when the bill is not a loan. */
   value: string;
   onChange: (value: string) => void;
+  trackedOnly: boolean;
+  onTrackedOnlyChange: (trackedOnly: boolean) => void;
 }
 
 /** Month of the last payment, so that what is left to repay can be worked out. */
-export function LoanEndPicker({ value, onChange }: LoanEndPickerProps) {
+export function LoanEndPicker({
+  value,
+  onChange,
+  trackedOnly,
+  onTrackedOnlyChange,
+}: LoanEndPickerProps) {
   const [year, month] = value ? value.split("-") : ["", ""];
   const thisYear = new Date().getFullYear();
   const years = new Set(Array.from({ length: 31 }, (_, i) => String(thisYear + i)));
@@ -45,8 +52,21 @@ export function LoanEndPicker({ value, onChange }: LoanEndPickerProps) {
           />
         )}
       </div>
+      {year && (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px]">
+          <input
+            type="checkbox"
+            checked={trackedOnly}
+            onChange={(e) => onTrackedOnlyChange(e.target.checked)}
+            className="h-5 w-5 shrink-0 accent-[var(--brand)]"
+          />
+          Quelqu&apos;un d&apos;autre le paye : le suivre sans le compter
+        </label>
+      )}
       <p className="text-[11px] leading-snug text-[var(--text-muted)]">
-        Le reste à rembourser sera retiré de ton patrimoine net et baissera chaque mois.
+        {year && trackedOnly
+          ? "Il aura sa coche chaque mois, sans entrer dans tes factures, tes dépenses ni ton patrimoine."
+          : "Le reste à rembourser sera retiré de ton patrimoine net et baissera chaque mois."}
       </p>
     </div>
   );
